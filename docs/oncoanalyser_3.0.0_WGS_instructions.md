@@ -827,6 +827,23 @@ fusions and REPORTED breakends), with the ORANGE fields unchanged, each
 placed on its SV table event with the event's FILTER and its SV report
 flags. `docs/SV_REPORT.md` section 13 describes it.
 
+Collect the copy number records of the ORANGE JSON files the same way
+(seconds; needs only `res/prism/db/samples.tsv`):
+
+```bash
+Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
+```
+
+It writes `res/prism/cnv/orange_cnv_report.xlsx` (sheets
+`somatic_gains_dels`, `germline_gains_dels`, `driver_gene_panel`,
+`arm_gains_losses`, `samples`, `about`, `glossary`): every somatic and
+germline gain or deletion and every arm gain or loss ORANGE lists, with
+the ORANGE fields unchanged and the PURPLE values each was built from,
+and the driver gene panel the run used. It stops if any
+ORANGE value differs from what ORANGE's rules give from the PURPLE
+files. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
+driver rules.
+
 ## 8. Optional controls
 
 - Skip tools: `--processes_exclude virusinterpreter,orange`

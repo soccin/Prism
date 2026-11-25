@@ -116,7 +116,11 @@ Found in the source code and confirmed in the JSON files:
 
 Misleading names: `samplingDate` holds the date ORANGE ran;
 `purple.characteristics.lohPercentage` holds
-a fraction (0 to 1), rounded to 3 significant digits.
+a fraction (0 to 1), rounded to 3 significant digits;
+`purple.germlineGainsDels[].driver.type` is GERMLINE_DELETION also for
+germline amplifications, because PURPLE 4.4 writes that type for every
+germline amplification or deletion (`CNV_REPORT.md` 4.2); the event is
+in `germlineAmpDelFields.germlineStatus`.
 
 ## For post-processing
 
@@ -128,6 +132,10 @@ flags (REPORTED in the VCF, `reportedStatus`, `reported`).
 `scripts/orangeSvReport.R` collects the JSON's `linx` records of all
 samples and checks on every run that they are exactly those flagged
 LINX rows (`SV_REPORT.md` section 13). ORANGE tests no SV FILTER value.
+`scripts/orangeCnvReport.R` does the same for the copy number records
+(`purple.somaticGainsDels`, `germlineGainsDels`,
+`armCopyNumberAbberations`) and recomputes each of their values from the
+PURPLE files (`CNV_REPORT.md`).
 
 Tumor-only samples have `referenceId`, `chord`, `cuppa`, `peach`,
 `sigAllocations` and all germline sections null, because the tools

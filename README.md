@@ -238,6 +238,20 @@ All commands are run from the project folder.
    event's FILTER and its SV report flags and `high_confidence`. It
    also needs `jsonlite`. Details: `docs/SV_REPORT.md` section 13.
 
+9. Collect the copy number records of the ORANGE JSON files (seconds;
+   needs only `res/prism/db/samples.tsv` from step 6):
+
+   ```
+   Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
+   ```
+
+   It writes `res/prism/cnv/orange_cnv_report.xlsx`: every ORANGE
+   somatic and germline gain or deletion and every arm gain or loss of
+   every sample, with the ORANGE fields unchanged and the PURPLE values
+   each was built from, and the driver gene panel the run used. It stops if any record or value differs from
+   what ORANGE's rules give from the PURPLE files. Details:
+   `docs/CNV_REPORT.md`.
+
 Outputs go to the project folder, not to `Prism/`:
 
 - `out/`: pipeline results (`outdir` in `conf/params.yaml`)
@@ -245,7 +259,8 @@ Outputs go to the project folder, not to `Prism/`:
   (`res/prism/qc/hmf/` from `qcCohort.sh`, `res/prism/cohort/` from
   `cohortReport.sh`, `res/prism/db/` from `postOA.sh`,
   `res/prism/sv/` from `scripts/svReport.R` and
-  `scripts/orangeSvReport.R`); their logs go to
+  `scripts/orangeSvReport.R`, `res/prism/cnv/` from
+  `scripts/orangeCnvReport.R`); their logs go to
   `out/logs/other/`
 - `oncoanalyser.<jobid>.out`: head job log (sbatch only)
 - `.nextflow.log`, `.nextflow/`: Nextflow log and run history
@@ -308,6 +323,7 @@ Prism/
     tsvToParquet.py          writes its typed Parquet copy (run by postOA.sh)
     svReport.R               SV report workbook from the SV event table, into res/prism/sv/
     orangeSvReport.R         ORANGE JSON SV records linked to the SV report, into res/prism/sv/
+    orangeCnvReport.R        ORANGE JSON copy number records checked against PURPLE, into res/prism/cnv/
     bamEvidence.py           counts the reads of one BAM at every breakend (run by bamEvidence.sh)
     fetchTracks.sh           downloads the region tracks and population SV call sets postOA.sh uses
     popSvSites.sh            reduces the population SV call sets to site tables (job)
@@ -382,6 +398,10 @@ are not removed automatically.
   and the issues met building it; section 13: the ORANGE SV report
   (`scripts/orangeSvReport.R`) and what ORANGE lists (checked in the
   ORANGE code)
+- `docs/CNV_REPORT.md`: the copy number files (primary and selected),
+  how PURPLE calls copy number drivers (checked in the PURPLE code), the
+  ORANGE CNV report (`scripts/orangeCnvReport.R`) and the traps in the
+  PURPLE and ORANGE copy number output
 - `docs/OA_AlgoKey.md`: what each Hartwig tool name (PURPLE, AMBER,
   ...) means in plain words
 - `docs/dbScheme/`: which output file first holds each per-sample

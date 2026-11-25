@@ -40,7 +40,7 @@ event with every value it shows.
 | LINX | 2.3.1 | same file; also `samples.tsv` column `linx_version` |
 | R | 4.5.1 | `Rscript` on the `PATH` of the job |
 | Bioconductor | 3.22: GenomicRanges 1.62.1, IRanges 2.44.0, S4Vectors 0.48.1 | same |
-| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`) | same |
+| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`) | same |
 | Python | 3.10.14, pyarrow 25.0.1 | `python3` on the `PATH` of the job |
 | pysam | 0.24.0 (its own htslib 1.23.1) | `python3` on the `PATH` of the `bamEvidence.sh` job |
 | bcftools | 1.20 | `/admin/software/bcftools/bcftools-1.20/bin/bcftools` (`BCFTOOLS` in `popSvSites.sh` and `spotCheckSvCohort.R`); first line of the `popSvSites.sh` log |
@@ -1415,3 +1415,38 @@ the SV table. Full description: `SV_REPORT.md` section 13.
 fusions on 9 PASS events (3 high confidence), 159 somatic breakend
 records on 152 PASS events (71 high confidence), 2 germline breakends;
 no record on an INFERRED or PON event.
+
+## 4. `scripts/orangeCnvReport.R`: the ORANGE CNV report
+
+ORANGE's JSON lists the pipeline's own short list of copy number
+events (ORANGE 5.0.1 source, `PurpleDataLoader`, `PurpleInterpreter`,
+`GermlineGainDeletionFactory`):
+
+- `purple.somaticGainsDels`: PURPLE somatic driver catalog rows of type
+  AMP, PARTIAL_AMP, DEL, HET_DEL or LOH that are not NOT_REPORTED;
+- `purple.germlineGainsDels`: REPORTED germline catalog rows with their
+  `germline_amp_del.tsv` rows (groups with a normal only);
+- `purple.armCopyNumberAbberations`: arms of `chromosome_arm.tsv` whose
+  mean copy number is above 1.25 or below 0.75 x the expected ploidy.
+
+This script collects those records of every sample, with the ORANGE
+fields unchanged, and adds the PURPLE values each was built from (the
+`cnv.gene.tsv` row of the gene, the `germline_amp_del.tsv` rows, the
+arm's mean copy number), plus the driver gene panel PURPLE used (sheet
+`driver_gene_panel`). There is no Prism CNV event table yet, so
+records are not linked to Prism events. It writes
+`res/prism/cnv/orange_cnv_report.xlsx`:
+
+```
+Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
+```
+
+It stops if the JSON records are not exactly the PURPLE rows the ORANGE
+code selects, or if any ORANGE value differs from the value ORANGE's
+rule gives from the PURPLE files. Full description, with PURPLE's
+copy number driver rules (checked at `purple-v4.4`): `CNV_REPORT.md`.
+
+**Result.** 2026-11-25: 82 somatic records (AMP 25, PARTIAL_AMP 9,
+DEL 42, LOH 6) in 10 of 14 samples; 54 germline records in 6 of 9
+samples with a normal, all germline amplifications, which PURPLE 4.4
+types GERMLINE_DELETION; 144 arm records (79 GAIN, 65 LOSS).

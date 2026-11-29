@@ -238,6 +238,37 @@ All commands are run from the project folder.
    event's FILTER and its SV report flags and `high_confidence`. It
    also needs `jsonlite`. Details: `docs/SV_REPORT.md` section 13.
 
+9. Collect the copy number records of the ORANGE JSON files (seconds;
+   needs only `res/prism/db/samples.tsv` from step 6):
+
+   ```
+   Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
+   ```
+
+   It writes `res/prism/cnv/orange_cnv_report.xlsx`: every ORANGE
+   somatic and germline gain or deletion and every arm gain or loss of
+   every sample, with the ORANGE fields unchanged and the PURPLE values
+   each was built from, and the driver gene panel the run used. It stops if any record or value differs from
+   what ORANGE's rules give from the PURPLE files. Details:
+   `docs/CNV_REPORT.md`.
+
+10. Build the unified SV + CNV report (seconds; needs steps 7 to 9):
+
+    ```
+    Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+    ```
+
+    It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` and one CSV
+    for each of its first three sheets: `genes` (tumor counts per
+    gene, for every gene with a record; no tumor-count cutoff),
+    `gene_by_tumor` (one row per gene and tumor) and `records`
+    (every SV event, copy number segment and arm gain or loss by
+    position, with segments linked to the SV events at their ends). A
+    gene is counted once per tumor however many records it has. The
+    copy number side is the ORANGE CNV report of step 9, a stand-in for
+    the planned Prism CNV report. Details: `docs/SV_CNV_REPORT.md`;
+    limits and open points: `docs/SV_CNV_ISSUES.md`.
+
 Outputs go to the project folder, not to `Prism/`:
 
 - `out/`: pipeline results (`outdir` in `conf/params.yaml`)
@@ -245,7 +276,9 @@ Outputs go to the project folder, not to `Prism/`:
   (`res/prism/qc/hmf/` from `qcCohort.sh`, `res/prism/cohort/` from
   `cohortReport.sh`, `res/prism/db/` from `postOA.sh`,
   `res/prism/sv/` from `scripts/svReport.R` and
-  `scripts/orangeSvReport.R`); their logs go to
+  `scripts/orangeSvReport.R`, `res/prism/cnv/` from
+  `scripts/orangeCnvReport.R`, `res/prism/sv_cnv/` from
+  `scripts/svCnvReport.R`); their logs go to
   `out/logs/other/`
 - `oncoanalyser.<jobid>.out`: head job log (sbatch only)
 - `.nextflow.log`, `.nextflow/`: Nextflow log and run history
@@ -308,6 +341,8 @@ Prism/
     tsvToParquet.py          writes its typed Parquet copy (run by postOA.sh)
     svReport.R               SV report workbook from the SV event table, into res/prism/sv/
     orangeSvReport.R         ORANGE JSON SV records linked to the SV report, into res/prism/sv/
+    orangeCnvReport.R        ORANGE JSON copy number records checked against PURPLE, into res/prism/cnv/
+    svCnvReport.R            unified SV + CNV report (genes and genomic coordinates), into res/prism/sv_cnv/
     bamEvidence.py           counts the reads of one BAM at every breakend (run by bamEvidence.sh)
     fetchTracks.sh           downloads the region tracks and population SV call sets postOA.sh uses
     popSvSites.sh            reduces the population SV call sets to site tables (job)
@@ -382,6 +417,17 @@ are not removed automatically.
   and the issues met building it; section 13: the ORANGE SV report
   (`scripts/orangeSvReport.R`) and what ORANGE lists (checked in the
   ORANGE code)
+- `docs/CNV_REPORT.md`: the copy number files (primary and selected),
+  how PURPLE calls copy number drivers (checked in the PURPLE code), the
+  ORANGE CNV report (`scripts/orangeCnvReport.R`) and the traps in the
+  PURPLE and ORANGE copy number output
+- `docs/SV_CNV_REPORT.md`: the unified SV + CNV report
+  (`scripts/svCnvReport.R`): its sheets, how copy number segments are
+  linked to SV events, the rule for counting a gene as altered, checks
+  and results
+- `docs/SV_CNV_ISSUES.md`: limits of that report, the shortcomings of
+  the ORANGE copy number data the Prism CNV report must address, and
+  points to revisit
 - `docs/OA_AlgoKey.md`: what each Hartwig tool name (PURPLE, AMBER,
   ...) means in plain words
 - `docs/dbScheme/`: which output file first holds each per-sample

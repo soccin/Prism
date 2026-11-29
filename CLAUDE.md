@@ -40,6 +40,8 @@ Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR
 Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 10 minutes)
 Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set) into res/prism/sv/; about a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
+Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; seconds
+Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]  # unified SV + CNV report from prism_sv_events.csv, prism_sv_report.xlsx and orange_cnv_report.xlsx (run svReport.R and orangeCnvReport.R first), into res/prism/sv_cnv/prism_sv_cnv_report.xlsx and three CSVs; seconds
 Rscript Prism/docs/dbScheme/scripts/fetchOrangeDatamodel.R orange-v5.0.1 DATAMODEL_DIR  # ORANGE data model sources
 Rscript Prism/docs/dbScheme/scripts/buildScheme.R --datamodel DATAMODEL_DIR --out-dir out  # rebuild docs/dbScheme tables
 ```
@@ -175,14 +177,51 @@ fusions and REPORTED breakends and tests no FILTER value; the script
 stops if the JSON is not exactly those LINX rows. Run it after
 `svReport.R`; described in `docs/SV_REPORT.md` section 13.
 
+`scripts/orangeCnvReport.R` writes `res/prism/cnv/orange_cnv_report.xlsx`:
+the copy number records of every ORANGE JSON
+(`purple.somaticGainsDels`, `purple.germlineGainsDels`,
+`purple.armCopyNumberAbberations`), ORANGE fields unchanged, with the
+PURPLE values each was built from (`cnv.gene.tsv` row,
+`germline_amp_del.tsv` rows, arm mean copy number), and the driver
+gene panel PURPLE used (path read from
+`out/logs/<group>/purple.<group>.command.*`; replaceable with
+oncoanalyser's `driver_gene_panel` parameter). It recomputes every
+ORANGE value from the PURPLE files by ORANGE 5.0.1's rules and stops on
+any difference. There is no Prism CNV event table yet, so records are
+not linked to Prism events. Described in `docs/CNV_REPORT.md`, with
+PURPLE's copy number driver rules (checked at `purple-v4.4`). PURPLE
+4.4 types germline amplifications GERMLINE_DELETION in its germline
+driver catalog; read `germlineStatus` instead.
+
+`scripts/svCnvReport.R` writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx`
+(sheets `genes`, `gene_by_tumor`, `records`, `about`, `glossary`; the
+first three also as CSV): the PASS somatic SV events of the SV report
+and the somatic records of the ORANGE CNV report in one workbook. It
+reads the two finished reports, not pipeline files (plus PURPLE
+`cnv.somatic.tsv` for arm bounds); the ORANGE CNV report stands in for
+the planned Prism CNV report. Rules (user decisions of 2026-11-25):
+every gene count is distinct tumors, made from `gene_by_tumor` (key
+gene and tumor, unique); a gene is altered in a tumor when an SV
+disrupts it, it is in a fusion of two different genes, or it has an
+AMP, PARTIAL_AMP, DEL or LOH record; at-breakend only is not altered;
+the SV events at the ends of a copy number segment (same tumor and
+chromosome, within 1 base) are linked and add no count; a copy number
+count is empty, not 0, when ORANGE cannot report that kind for the
+gene; sheet `genes` lists every gene with a record, with no tumor-count
+cutoff; germline records are left out. It stops if its SV counts differ
+from sheet `genes` of the SV report. Described in
+`docs/SV_CNV_REPORT.md`; limits and points to revisit, including what
+the Prism CNV report must address, in `docs/SV_CNV_ISSUES.md`. Update
+both with any change to the script.
+
 Any statement about what a Hartwig tool does goes into
-`docs/ACTUAL_METHODS.md` (or `SV_REPORT.md`) only after it is checked
-in the tool's source at the tag the run used (sparse clone of
-`hartwigmedical/hmftools` at e.g. `linx-v2.3.1`) and, where possible,
-against the run's files; cite the class and method. Where the README
-disagrees, record it in `ACTUAL_METHODS.md` section 5. The LINX README
-is wrong about `svs.tsv` `geneStart`/`geneEnd`, `breakend.tsv` rows and
-the artifact rules.
+`docs/ACTUAL_METHODS.md` (or `SV_REPORT.md`, `CNV_REPORT.md`) only
+after it is checked in the tool's source at the tag the run used
+(sparse clone of `hartwigmedical/hmftools` at e.g. `linx-v2.3.1`) and,
+where possible, against the run's files; cite the class and method.
+Where the README disagrees, record it in `ACTUAL_METHODS.md` section 5.
+The LINX README is wrong about `svs.tsv` `geneStart`/`geneEnd`,
+`breakend.tsv` rows and the artifact rules.
 
 Post-pipeline layout (user decision): deliverables go under
 `res/prism/` in the folder that holds `out/` (the project folder), with
@@ -201,7 +240,7 @@ Checks after a change (there is no test suite):
 ```
 bash -n Prism/runOncoanalyser.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
 shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
-Rscript --vanilla -e "for (f in c('Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
+Rscript --vanilla -e "for (f in c('Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/svCnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/bamEvidence.py

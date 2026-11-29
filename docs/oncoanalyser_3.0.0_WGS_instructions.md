@@ -844,6 +844,21 @@ ORANGE value differs from what ORANGE's rules give from the PURPLE
 files. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
 driver rules.
 
+Then build the unified SV + CNV report from the SV report and the
+ORANGE CNV report (seconds):
+
+```bash
+Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+```
+
+It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` (sheets `genes`,
+`gene_by_tumor`, `records`, `about`, `glossary`) and a CSV of each of
+the first three: tumor counts per gene (every gene with a record, no
+tumor-count cutoff), one row per gene and tumor, and every SV event,
+copy number segment and arm record by position.
+`docs/SV_CNV_REPORT.md` describes it; `docs/SV_CNV_ISSUES.md` lists its
+limits.
+
 ## 8. Optional controls
 
 - Skip tools: `--processes_exclude virusinterpreter,orange`

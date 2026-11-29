@@ -40,7 +40,7 @@ event with every value it shows.
 | LINX | 2.3.1 | same file; also `samples.tsv` column `linx_version` |
 | R | 4.5.1 | `Rscript` on the `PATH` of the job |
 | Bioconductor | 3.22: GenomicRanges 1.62.1, IRanges 2.44.0, S4Vectors 0.48.1 | same |
-| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`) | same |
+| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `svCnvReport.R`), readxl 1.5.0.1 (`svCnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`) | same |
 | Python | 3.10.14, pyarrow 25.0.1 | `python3` on the `PATH` of the job |
 | pysam | 0.24.0 (its own htslib 1.23.1) | `python3` on the `PATH` of the `bamEvidence.sh` job |
 | bcftools | 1.20 | `/admin/software/bcftools/bcftools-1.20/bin/bcftools` (`BCFTOOLS` in `popSvSites.sh` and `spotCheckSvCohort.R`); first line of the `popSvSites.sh` log |
@@ -1450,3 +1450,66 @@ copy number driver rules (checked at `purple-v4.4`): `CNV_REPORT.md`.
 DEL 42, LOH 6) in 10 of 14 samples; 54 germline records in 6 of 9
 samples with a normal, all germline amplifications, which PURPLE 4.4
 types GERMLINE_DELETION; 144 arm records (79 GAIN, 65 LOSS).
+
+## 5. `scripts/svCnvReport.R`: the unified SV + CNV report
+
+One workbook with the somatic SV events of the SV report (section 2)
+and the somatic copy number records of the ORANGE CNV report
+(section 4), at two levels: genes and genomic coordinates. The ORANGE
+CNV report stands in for the Prism CNV report, which does not exist
+yet. The script reads the two finished reports, not the pipeline files
+(and PURPLE's `cnv.somatic.tsv` only for the centromere and length of
+each chromosome). Germline records are left out.
+
+```
+Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+```
+
+It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` and one CSV for
+each of the first three sheets:
+
+- `records`: one row per PASS SV event, per copy number segment holding
+  ORANGE gene records (the PURPLE segment with the lowest copy number in
+  each gene; genes on one segment share a row), and per ORANGE arm gain
+  or loss. A segment row names the PASS events with a breakend within 1
+  base of its start and of its end, in the same tumor and chromosome;
+  an SV row names the segments it bounds.
+- `gene_by_tumor`: one row per gene and tumor with any record.
+- `genes`: one row per gene with any record. There is no tumor-count
+  cutoff (user decision of 2026-11-25, replacing a 2-tumor rule: with
+  14 tumors it may be too strict); the count columns are there to
+  filter on.
+
+Rules set by the user on 2026-11-25:
+
+- Every gene count is a number of distinct tumors; a tumor counts once
+  per gene however many records it has.
+- A gene is altered in a tumor when an SV disrupts it, it is a partner
+  in a LINX fusion of two different genes, or ORANGE has an AMP,
+  PARTIAL_AMP, DEL or LOH record for it. A gene only at or near a
+  breakend is not altered.
+- The SV events at the ends of a copy number segment are listed with it
+  and add no count.
+- All PASS events are kept; counts are made over all PASS events and
+  over high-confidence events.
+
+A copy number count is empty, not 0, when ORANGE cannot report that
+kind for the gene (not on the panel, or the panel does not report it).
+
+The script stops if its SV counts differ from sheet `genes` of the SV
+report, if its copy number counts differ from the ORANGE sheet, if a
+gene and tumor pair repeats, or if an altered count is outside the
+range its per-kind counts allow. The altered counts were also
+recomputed by a different route for all genes with no difference, and
+the script was run on 11 changed copies of its inputs, each of which it
+rejected. Full description: `SV_CNV_REPORT.md`. Limits, including what
+the ORANGE copy number data lacks and the Prism CNV report must
+address: `SV_CNV_ISSUES.md`.
+
+**Result.** 2026-11-25: 12,427 records (12,216 SV events, 67 copy
+number segments from 82 ORANGE gene records, 144 arm records); all 115
+segment ends with SV support are linked to a PASS event, 72 to a
+high-confidence one; 12,563 gene and tumor rows, 7,402 altered (2,826
+by high-confidence events); 8,249 genes on sheet `genes`, 5,123 altered
+in at least one tumor, 1,450 altered in 2 or more tumors over all PASS
+events and 338 over high-confidence events.

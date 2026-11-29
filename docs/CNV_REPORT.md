@@ -275,6 +275,9 @@ unchanged copy.
   somatic catalog, and 29,031 `germline_amp_del.tsv` rows that are not
   REPORTED (6,935 of them not PASS).
 - PURPLE's two sex calls differ in 1 sample (4.5).
+- The 5 AMP records of CRLF2, all in male tumors, were made with the
+  halved chrX threshold and would not be made with the unhalved one
+  (4.6).
 
 ## 4. Traps in the PURPLE and ORANGE output
 
@@ -315,3 +318,22 @@ PURPLE's chrX amplification threshold uses AMBER's sex (`purple.qc`
 COBALT's sex for a group with a normal and AMBER's for a tumor-only
 group (`PurpleApplication`). Both are on the `samples` sheet. Neither
 comes from the manifest.
+
+### 4.6 Pseudoautosomal genes in male tumors
+
+PURPLE 4.4 and COBALT 3.0 give all of chrX one germline copy in a male,
+the pseudoautosomal regions included, and the halved chrX amplification
+threshold (2.1) has no exception there. A male has two copies of a
+pseudoautosomal gene. The effect on its copy number depends on the
+case: too high without a matched normal (by 1/purity - 1 copies), too
+low when the region is merged into the chrX segment next to it, about
+right when an SV bounds the segment. The panel has two such genes,
+CRLF2 and PPP2R3B, both in pseudoautosomal region 1.
+
+All 5 CRLF2 AMP records of this run are in male tumors. With two
+germline copies and the unhalved ratio of 3, PURPLE would make none of
+them. Two of the tumors show no gain at the gene; three show a gain
+below the threshold, and in two of those the stretch upstream of the
+gene is higher than the gene and not resolved by depth. The same code is in purple-v4.5-beta.5 and on
+master of 2026-11-18. Full account, with the per-tumor values:
+`SV_CNV_ISSUES.md`, issue 1.2. The report lists the records unchanged.

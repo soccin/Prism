@@ -25,9 +25,9 @@ The per-sample outputs fall into seven groups:
 | F | Display files | ORANGE PDF, LINX HTML, QSEE PDF, PNGs | Not for aggregation |
 | G | Multi-sample outputs that exist now | MultiQC report, QSEE cohort run (`qcCohort.sh`), cohort report (`cohortReport.sh`) | Outside this scheme |
 
-The full file list with formats and row counts is in the per-sample
-readout catalog that started this work; this folder takes it group by
-group.
+The full file list with formats and row counts is in
+`readouts_catalog.md`, the per-sample readout catalog that started
+this work; this folder takes it group by group.
 
 ## What is known so far
 

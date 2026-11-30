@@ -1,0 +1,82 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). Each run
+writes the Prism version (`git describe`) on the `PRISM=` line of its
+log.
+
+## v1.0.0 (2026-11-29)
+
+First release. Prism runs nf-core/oncoanalyser on IRIS and builds
+cohort tables and reports from its output. Built and checked on one
+cohort run (14 groups, 23 WGS samples).
+
+### Pinned versions
+
+- nf-core/oncoanalyser 3.0.0, mode `wgts`, genome `GRCh38_hmf`
+- Nextflow 25.10.4 (`NXF_VER` in `conf/ENV.sh`), installed into `bin/`
+  by `00.SETUP.sh`
+- Hartwig tools as shipped with oncoanalyser 3.0.0; the docs cite
+  LINX 2.3.1, PURPLE 4.4 and ORANGE 5.0.1, whose source was checked at
+  those tags
+
+### Pipeline
+
+- `runOncoanalyser.sh`: run script, as a SLURM job or in the current
+  shell; resume from a work folder; finds the Prism folder inside
+  `sbatch`; no writes to a node's `/tmp`.
+- `conf/`: environment (`ENV.sh`), IRIS SLURM and Singularity settings
+  (`iris.config`: partition and QOS rules, resource limits, memory per
+  attempt, retries), local reference paths, pipeline parameters.
+- `scripts/makeOncoanalyserInput.R`: samplesheet from the IGO FASTQ
+  layout, with the flowcell in the read group.
+
+### After the pipeline
+
+- `deliverLocal.sh`: hard links the ORANGE, QSEE, LINX, PURPLE and
+  CUPPA reports into `results/`.
+- `qcCohort.sh`: QSEE over all groups, into `res/prism/qc/hmf/`.
+- `cohortReport.sh`: cohort report `res/prism/cohort/prism_report.xlsx`
+  (per-sample results and events, genes of interest, same-breakpoint
+  workbook).
+- `postOA.sh`, with `bamEvidence.sh`, `scripts/fetchTracks.sh` and
+  `scripts/popSvSites.sh`: stacked LINX tables and the SV event table
+  `sv_cohort_filtered` (TSV and Parquet, with its column dictionary)
+  in `res/prism/db/`. Every PURPLE somatic SV record is kept, with
+  PURPLE, ESVEE and LINX fields, region tracks, calls in other groups,
+  BAM read counts and population SV sites. Each build ends with a full
+  check against the source files (`docs/scripts/checkSvCohort.R`).
+- `scripts/svReport.R`: SV report `res/prism/sv/prism_sv_report.xlsx`
+  (PASS events, LINX genes and fusions, five evidence flags,
+  high-confidence set).
+- `scripts/orangeSvReport.R`, `scripts/orangeCnvReport.R`: ORANGE SV
+  and copy number records, linked to the SV table and checked against
+  PURPLE, into `res/prism/sv/` and `res/prism/cnv/`.
+- `scripts/svCnvReport.R`: unified SV and copy number report
+  `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` (by gene, by gene and
+  tumor, by position).
+- `examples/readSvCohort.R`: loads the SV event table in R.
+
+### Docs
+
+Methods records checked against code and run files
+(`docs/ACTUAL_METHODS.md`, `docs/prism_methods.md`), one document per
+report (`docs/SV_REPORT.md`, `docs/CNV_REPORT.md`,
+`docs/SV_CNV_REPORT.md`), the per-sample data scheme
+(`docs/dbScheme/`), and the rules for Nextflow wrappers on IRIS
+(`docs/NF_SCRIPTING_INFO.md`).
+
+### Known limits
+
+- Site-specific: paths, partitions and QOS are for IRIS and user
+  `soccin` (README, "Site settings").
+- The copy number side of the reports uses ORANGE's records (driver
+  panel genes only) until a Prism CNV report exists
+  (`docs/SV_CNV_ISSUES.md`).
+- `deliverLocal.sh` is to be redesigned around `res/prism/`.
+- No per-gene count in `prism_report.xlsx`; small variants are not in
+  the gene counts of the SV + CNV report (`ISSUES.md` 1).
+- The resource settings of `conf/iris.config` have run only in a
+  resume, not in a full run from FASTQ (`ISSUES.md` 2).
+- Four columns of the SV table dictionary have wrong descriptions, and
+  the region tracks are read with readr's default NA handling; fixes
+  in `TODO_PostOA.md`.

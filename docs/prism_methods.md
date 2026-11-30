@@ -53,7 +53,7 @@ To record them for a run, use the same environment as the job and run
 (a few seconds):
 
 ```
-Rscript --vanilla -e "cat(R.version.string, '\n'); for (p in c('BiocVersion', 'GenomicRanges', 'IRanges', 'S4Vectors', 'tidyverse', 'dplyr', 'readr', 'tidyr', 'stringr', 'purrr', 'fs', 'nanoparquet')) cat(p, as.character(packageVersion(p)), '\n')"
+Rscript --vanilla -e "cat(R.version.string, '\n'); for (p in c('BiocVersion', 'GenomicRanges', 'IRanges', 'S4Vectors', 'tidyverse', 'dplyr', 'readr', 'tidyr', 'stringr', 'purrr', 'fs', 'nanoparquet', 'openxlsx', 'readxl', 'jsonlite')) cat(p, as.character(packageVersion(p)), '\n')"
 python3 -c "import sys, pyarrow; print(sys.version.split()[0], 'pyarrow', pyarrow.__version__)"
 python3 -c "import pysam, pysam.version; print('pysam', pysam.__version__, 'htslib', pysam.version.__htslib_version__)"
 samtools --version
@@ -140,6 +140,11 @@ stacked into `data/linx_<mode>_<table>.tsv.gz`:
   `clusters`, `links`, `driver_catalog`, from
   `linx/germline_annotations/<sample_id>.linx.germline.<table>.tsv`.
 
+The `driver_catalog` table is read from
+`<sample_id>.linx.driver.catalog.tsv` (germline:
+`<sample_id>.linx.germline.driver.catalog.tsv`); only its output name
+uses `_`.
+
 The output header is `group_id`, `sample_id` and the header of the
 files. Each data line is `group_id`, `sample_id` and the line as LINX
 wrote it: the lines are not parsed, so no value is changed, reformatted
@@ -189,6 +194,9 @@ that file is in the table, whatever its FILTER value.
 
 Every file is read as text (`col_character`, no quote handling, no
 value turned into NA), so values reach the table exactly as written.
+Exception: the BED region tracks and the RepeatMasker file are read as
+text with readr's default quote and NA handling, so a label written
+`NA` or in double quotes would not be kept as written.
 The one exception is the VCF missing value `.`: in QUAL, FILTER, INFO
 and FORMAT it is stored as an empty cell. The BAM read counts and the
 population sites are Prism's own intermediate files: their numbers are
@@ -485,8 +493,8 @@ the column's separator (`list_sep` in the dictionary):
 
 | Columns | Separator | Elements |
 |---|---|---|
-| `start_linx_bnd_*`, `end_linx_bnd_*` | `\|` | one per LINX `breakend.tsv` row placed on the breakend |
-| `linx_fusion_*`, `linx_link_*`, `linx_cluster_driver_*` | `\|` | one per fusion, link or driver row of the event |
+| `start_linx_bnd_*`, `end_linx_bnd_*`, `start_gene_role`, `end_gene_role` | `\|` | one per LINX `breakend.tsv` row placed on the breakend |
+| `linx_fusion_*`, `fusion_gene_5p`, `fusion_gene_3p`, `linx_link_*`, `linx_cluster_driver_*` | `\|` | one per fusion, link or driver row of the event |
 | `region_rmsk_name`, `_class`, `_family` | `\|` | distinct labels of the repeats at the position |
 | `*_group_list_w50` | `\|` | distinct group IDs, sorted |
 | `<source>_bp100_ids`, `<source>_ro50_ids` | `\|` | IDs of the matching population sites, each once; a set, the order carries no meaning |
@@ -548,7 +556,9 @@ type is set as follows, in this order:
 2. LINX `svs.tsv` fields that hold `;`-joined items (above):
    `list<string>`.
 3. List families (`linx_bnd_*`, `linx_fusion_*`, `linx_link_*`,
-   `linx_cluster_driver_*`): the count column is integer; the element
+   `linx_cluster_driver_*`, with `{start,end}_gene_role` counted by
+   `{start,end}_linx_bnd_n` and `fusion_gene_5p`/`_3p` by
+   `linx_fusion_n`): the count column is integer; the element
    type of each list is taken from all of its values, except VCF ID
    columns (`vcfId`, `*VcfId`), which are string.
 4. VCF fields follow the header's `Number` and `Type`: `Number=0` is
@@ -772,8 +782,8 @@ therefore not evidence that the event is absent there
 (`SV_REPORT.md` section 6.7).
 
 A task stops if the read groups of its BAM do not all name the sample
-(`SM`), if a PURPLE VCF is missing, if a record lacks one ID, REF or
-ALT, if an ID occurs twice in a VCF, if ALT neither starts nor ends
+(`SM`), if a PURPLE VCF is missing, if a record lacks an ID or REF or
+does not have exactly one ALT, if an ID occurs twice in a VCF, if ALT neither starts nor ends
 with REF, if a `MATEID` names no record, if a breakend's chromosome is
 not in the BAM, or if the array has a different number of tasks than
 there are BAMs.
@@ -966,7 +976,8 @@ The table (TSV and Parquet) and the dictionary replace their rows in
 
 `svCohort.R` stops, and writes no table, when:
 
-1. an argument is missing or unknown;
+1. an argument is missing or unknown, or the `--dict-ref` file does
+   not exist;
 2. the PURPLE SV VCF has no column named `sample_id`, or more than two
    sample columns;
 3. a VCF ID occurs twice in a group;
@@ -1000,7 +1011,8 @@ The table (TSV and Parquet) and the dictionary replace their rows in
 20. `--bam-dir` does not exist, holds a file for a sample not in
     `samples.tsv`, or lacks the file of a tumor or normal; a file's
     columns are not the expected ones; or a file's rows do not match
-    the cohort's PURPLE records one to one (see BAM evidence);
+    the cohort's PURPLE records one to one, or, after the join,
+    `bam_tumor_depth` is empty on a breakend (see BAM evidence);
 21. a population site table is missing, has other columns, or has an
     AF that is neither one number nor `.` (see Population SV call
     sets).
@@ -1224,8 +1236,8 @@ the region and cross-sample columns.
     SV and listed twice on it), other 0. 9 distinct reported fusions
     (group, name).
 
-  These counts are the ones `SV_Cohort_Code_Changes.md` (project
-  folder) predicted from the previous table. The spot check (section
+  These counts are the ones predicted from the previous table before
+  the change (in a planning note that is not kept). The spot check (section
   1.5) was run on this table too (job 13361310), with every value
   equal.
 

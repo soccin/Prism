@@ -40,15 +40,17 @@ Decision (2026-11-14):
 Prism/
   runOncoanalyser.sh    run script (sbatch or direct)
   00.SETUP.sh           installs Nextflow into bin/, once per clone
+  deliverLocal.sh, qcCohort.sh, cohortReport.sh, postOA.sh, bamEvidence.sh
+                        post-pipeline steps
   bin/                  nextflow (installed, not tracked)
   conf/
     ENV.sh                   environment variables
     iris.config              SLURM and Singularity settings
     genome_GRCh38_hmf.config reference data paths
     params.yaml              pipeline parameters
-  scripts/              helpers (the samplesheet builder)
-  examples/             input templates
-  docs/                 pipeline instructions and this file
+  scripts/              helpers (samplesheet builder, post-pipeline R, Python and bash scripts)
+  examples/             input templates, R bootstrap for the SV table
+  docs/                 pipeline instructions, methods records and this file
   README.md
   CLAUDE.md
 ```
@@ -558,8 +560,9 @@ Values that appear in more than one file and must agree:
 - The Singularity cache path: three lines in `conf/ENV.sh` and
   `singularity.cacheDir` in `conf/iris.config`.
 - The temp root `/localscratch/soccin/<pipeline>`: the run script,
-  `00.SETUP.sh`, and twice in `conf/iris.config` (`beforeScript` and
-  `runOptions`).
+  `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
+  `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and twice in
+  `conf/iris.config` (`beforeScript` and `runOptions`).
 - The pipeline version: `-revision` in the run script and the reference
   data path in the genome config.
 
@@ -568,10 +571,13 @@ Values that appear in more than one file and must agree:
 Copy Prism's files into the new repo, then change:
 - **Names:** the run script's file name, `#SBATCH -J` and `-o`, the
   header comment and usage text, the `PRISM=` label, and
-  `is_prism_dir` (and its marker, if the config file is renamed).
+  `is_prism_dir` (and its marker, if the config file is renamed) in
+  every script that has it (run script, `qcCohort.sh`,
+  `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`).
 - **Temp root** `/localscratch/soccin/oncoanalyser`: in the run script,
-  `00.SETUP.sh`, and `beforeScript` and `runOptions` in
-  `conf/iris.config`.
+  `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
+  `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and `beforeScript`
+  and `runOptions` in `conf/iris.config`.
 - **`conf/ENV.sh`:** `NXF_HOME` and `NXF_WORK` go under
   `/scratch/core001/bic/socci/<Pipeline>/`. Set `NXF_VER` from the new
   pipeline's `manifest.nextflowVersion` (section 12). Keep the three

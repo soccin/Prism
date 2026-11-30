@@ -883,7 +883,7 @@ columns), the stacked LINX tables in `DB_DIR/data` and
 `SV_DIR/orange_sv_report.xlsx`. It takes a few seconds. It needs the R
 packages `tidyverse`, `fs`, `nanoparquet`, `jsonlite` and `openxlsx`.
 The workbook has an explicit window size, Arial font, a frozen header
-row on every sheet and filters on the data sheets.
+row on every sheet and filters on every sheet except `about` and `glossary`.
 
 ### 13.3 The workbook
 
@@ -937,8 +937,16 @@ The run stops, naming the problem, if:
 - the fusions do not match the reported `fusion.tsv` rows one to one,
   or `geneUp`/`geneDown` differ from the LINX breakend genes (by the
   rule in 13.1);
+- an ORANGE `rnaSupport` value is neither null nor an object;
+- a reported `fusion.tsv` row has a 5' or 3' breakend ID that is not
+  in `breakend.tsv`;
+- no sample has an ORANGE fusion, or no sample has a somatic breakend
+  (not handled);
+- a LINX `svId` is not unique within a sample in the SV table;
 - a record's SV is not in the SV table, or its position is at neither
   end of its event (germline: of its LINX germline SV);
+- a germline breakend has no LINX germline `disruption.tsv` row with
+  the same sample, `svId` and gene;
 - `prism_sv_events.csv` does not hold exactly the PASS events of the
   SV table (rerun `svReport.R`);
 - a column has no glossary entry, or an entry matches no column.

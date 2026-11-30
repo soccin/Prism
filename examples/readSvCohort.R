@@ -14,8 +14,8 @@
 # Defines:
 #   sv        the table: one row per somatic SV event, typed (integer,
 #             double, logical, character; list columns hold vectors)
-#   sv_dict   the column dictionary: column, description, type, list_sep,
-#             list_count_column, non_empty
+#   sv_dict   the column dictionary: column, description, non_empty, type,
+#             list_sep, list_count_column
 #   sv_find(pattern)        dictionary rows whose column or description
 #                           matches PATTERN (regex, case-insensitive)
 #   sv_transcripts(events)  LINX breakend rows: one row per event, breakend

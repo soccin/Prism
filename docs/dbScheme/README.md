@@ -1,8 +1,9 @@
 # dbScheme: which file holds each per-sample value
 
 oncoanalyser runs each sample (tumor, with or without a matched normal)
-on its own and has no multi-sample step. A planned post-processing step
-will collect the per-sample results into cohort tables. It should read
+on its own and has no multi-sample step. The post-processing step
+`postOA.sh` collects the per-sample results into cohort tables (so far
+the LINX tables and the SV event table). It should read
 each value once, from the file that first holds it (the primary file),
 and skip files that only repackage other files. This folder records
 which file that is.
@@ -23,11 +24,11 @@ The per-sample outputs fall into seven groups:
 | D | QC distributions, for plots | `bam_metric.coverage.tsv` and other bam-tools tables, `redux.*.tsv`, `cobalt.gc.median.tsv`, `purple.purity.range.tsv` | Not described |
 | E | Intermediate files read by later pipeline steps | SAGE, PAVE and ESVEE VCFs, AMBER and COBALT per-site files | Not for aggregation |
 | F | Display files | ORANGE PDF, LINX HTML, QSEE PDF, PNGs | Not for aggregation |
-| G | Multi-sample outputs that exist now | MultiQC report, QSEE cohort run (`qcCohort.sh`), cohort report (`cohortReport.sh`) | Outside this scheme |
+| G | Multi-sample outputs that exist now | MultiQC report, QSEE cohort run (`qcCohort.sh`), cohort report (`cohortReport.sh`), cohort tables and SV table (`postOA.sh`) | Outside this scheme |
 
-The full file list with formats and row counts is in the per-sample
-readout catalog that started this work; this folder takes it group by
-group.
+The full file list with formats and row counts is in
+`readouts_catalog.md`, the per-sample readout catalog that started
+this work; this folder takes it group by group.
 
 ## What is known so far
 

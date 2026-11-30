@@ -18,8 +18,9 @@ to the Prism folder.
 - SAGE (somatic + germline SNV/indel), PAVE (annotation)
 - ESVEE (structural variants)
 - PURPLE (purity, ploidy, copy number)
-- LINX, CHORD, LILAC (HLA), CUPPA, VIRUSBREAKEND/VIRUSINTERPRETER,
-  TEAL, PEACH, ORANGE (summary report)
+- LINX, CHORD, SIGS, LILAC (HLA), NEO, CIDER, CUPPA,
+  VIRUSBREAKEND/VIRUSINTERPRETER, TEAL, PEACH, bam-tools, QSEE,
+  ORANGE (summary report)
 
 Supported sample setups: tumor/normal DNA, tumor-only DNA, with or
 without tumor RNA, and tumor/normal/donor.
@@ -229,7 +230,9 @@ CSV with header. Columns:
 | `filepath` | Absolute path; for FASTQ, `R1;R2` |
 
 Optional `info` keys: `cancer_type` (used by NEO and the ORANGE
-header), `read_group_overrides` (e.g. `ID=id-1|SM=sample-1|LB=lib-1`).
+header), `read_group_overrides` (e.g. `ID=id-1|SM=sample-1|LB=lib-1`),
+`flowcell` (part of the read group ID; Prism's samplesheet builder
+always sets it, because lane numbers repeat across flowcells).
 
 ### 5a. FASTQ, tumor/normal (one row per lane per sample)
 

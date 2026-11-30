@@ -4,7 +4,62 @@ Open work on Prism. Add new items at the end.
 
 ## 1. Revisit the gene summary table in prism_report
 
-**Status:** open. The tables were taken out of the report.
+**Status:** mostly addressed by `scripts/svCnvReport.R` (2026-11-25);
+reviewed 2026-11-29. Open: small variants and the pipeline driver
+count, and whether `prism_report.xlsx` gets a per-gene table again
+(see "What is still open" below).
+
+### Where the per-gene count is now
+
+Sheet `genes` of `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` is a
+per-gene count over the cohort: one row per gene, every count a number
+of distinct tumors, built from sheet `gene_by_tumor`
+(`docs/SV_CNV_REPORT.md` sections 5 and 6). The points to decide,
+listed further below, against that sheet:
+
+| Point to decide | State in sheet `genes` |
+|---|---|
+| The question and for whom | Decided: which genes are altered by an SV or a copy number record, in how many tumors |
+| Which events count; one ranking per type | Decided: disruption, fusion of two different genes, AMP, PARTIAL_AMP, DEL, LOH. One combined count (`tumors_all_altered`, `tumors_hc_altered`) and one column per kind. Small variants are not counted (`SV_CNV_ISSUES.md` 2.10) |
+| Samples without a matched normal | Partly: `has_normal` column; counts are not split by it (`SV_CNV_ISSUES.md` 1.7) |
+| Copy number per gene or per region | Deferred to the Prism CNV report (`SV_CNV_ISSUES.md` 1.1, 1.4, 1.5). ORANGE reports panel genes only, so neighboring genes do not fill the top rows for now |
+| One table, not three | Done |
+
+Of the problems listed below, sheet `genes` removes the duplicate
+counts, the three tables, the missing LOH and the neighboring genes of
+a large copy number event. Still present, each tracked in
+`docs/SV_CNV_ISSUES.md`:
+
+- tumors without a matched normal are counted with the others (1.7);
+- `tumors_hc_altered` counts every copy number record, even when the
+  events at its ends are not high confidence (1.9, 2.2); this is the
+  shared-breakend problem below in another form;
+- no tumor-count cutoff, 8,249 genes; a gene filter is not chosen
+  (2.3);
+- large genes lead the list (2.5).
+
+### What is still open
+
+- **Small variants.** The old tables counted mutations, truncating
+  variants, hotspots and biallelic calls; sheet `genes` does not. The
+  data exist: `res/prism/cohort/data/somatic_variants.csv` (PASS
+  coding variants, run of 2026-11-18: 2,423 in 2,092 genes, 94
+  REPORTED). 1,936 of the 2,423 are in the 5 tumors without a matched
+  normal (934 in one cell line), so the rule for those tumors decides
+  what a mutation count means. To decide before adding them to
+  `gene_by_tumor` and `genes`:
+  - which variants count: all PASS coding, REPORTED only, or
+    truncating and hotspot;
+  - whether a mutation makes a gene altered (changes
+    `tumors_all_altered`) or gets its own count column only;
+  - how tumors without a matched normal are counted: with the others,
+    in split columns, or left out.
+- **Pipeline driver count** (`n_pipeline_driver` in the old tables,
+  from `drivers.csv`): not in sheet `genes`.
+- **`prism_report.xlsx`** still has no per-gene count. Decide whether a
+  table returns there or the cohort report points to sheet `genes`.
+
+### Background: the removed tables
 
 `cohortReport.sh` used to write three per-gene count tables to
 `prism_report.xlsx`: `gene_summary_HC`, `gene_summary_UnFilt` and
@@ -54,6 +109,16 @@ The table of the genes of interest with one row per gene and sample
 ## 2. Check resource settings on the next full run
 
 **Status:** open. Check after the next run from FASTQ.
+
+Reviewed 2026-11-29: not possible yet. No run since 2026-11-18;
+`out/pipeline_info/` has only that resume's trace (already analyzed),
+and the Nextflow work folders under
+`/scratch/core001/bic/socci/Oncoanalyser/` were removed, so there is
+nothing to resume. A rerun of one group from FASTQ (for example the
+tumor-only group left out of the final resume for a data problem, once
+that is fixed) would test
+SAGE CPUs, ESVEE and PURPLE memory and the LINX visualiser time, but
+not `queueSize` 200 or CPU contention, which need a cohort-size run.
 
 The 2026-11-18 `conf/iris.config` has so far run only in a resume,
 which ran ESVEE and the steps after it for a few groups. Results are

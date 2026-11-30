@@ -221,7 +221,7 @@ record exists for a kind the panel does not report for its gene.
 2026-11-25: with 14 tumors a 2-tumor rule may be too strict, and it
 replaced an earlier 2-tumor rule). Filter on the count columns, for
 example `tumors_all_altered` of 2 or more. Sorted by
-`tumors_hc_altered`, then `tumors_all_altered`, then name.
+`tumors_hc_altered`, then `tumors_all_altered` (both descending), then name.
 
 `samples_altered` lists the tumors of `tumors_all_altered`;
 `samples_any_record` every tumor with a record of the gene.
@@ -237,6 +237,13 @@ The script stops on any of these:
 - an input file or column is missing; `event_key` repeats; a record
   belongs to a tumor that is not in sheet `samples`; a chromosome other
   than chr1 to chr22, chrX, chrY;
+- `high_confidence` is not TRUE or FALSE on every row; an event has no
+  start position; an SV on one chromosome ends before it starts;
+- sheet `samples` lists a tumor twice; `fusions_real` lists a name
+  twice or gives a fusion more than one 5' or 3' gene;
+- a chromosome in `cnv.somatic.tsv` does not have exactly one
+  centromere segment start; an arm record has no arm bounds;
+- a `gene_by_tumor` row has no gene;
 - a fusion of two different genes on an event is not in `fusions_real`;
 - an ORANGE record of a gene outside the panel, of a kind the panel does
   not report for the gene, or of a type with no decision;

@@ -226,8 +226,15 @@ The run stops, naming the problem, if:
 
 - a sample's JSON is missing, or its `sampleId` differs from
   `samples.tsv`;
+- a PURPLE file is missing, or the panel file named by PURPLE's task
+  scripts does not exist;
+- `purity.tsv` does not have one row per sample, or has a gender other
+  than MALE or FEMALE;
+- `cnv.gene.tsv` repeats a gene and transcript in a sample;
 - `germlineGainsDels` is null for a group with a normal, or present for
   a tumor-only group;
+- one of the three JSON lists is empty in every sample (not handled);
+- a somatic record has `germlineAmpDelFields` set;
 - a selected catalog row has no `cnv.gene.tsv` row or (germline) no
   REPORTED `germline_amp_del.tsv` row, so that ORANGE would drop it;
 - the somatic or germline records are not exactly the selected catalog
@@ -302,14 +309,14 @@ not used. ORANGE copies the type. Read the event from
 ### 4.3 ORANGE `geneRange`
 
 For somatic records ORANGE sets FULL for AMP and PARTIAL for every
-other type, also for a deletion of the whole gene (`orange.md`, error
+other type, also for a deletion of the whole gene (`dbScheme/orange.md`, error
 3). For germline records it comes from `isPartial` of the gene's first
 `germline_amp_del.tsv` row.
 
 ### 4.4 ORANGE arm copy number
 
 ORANGE selects an arm by its mean copy number but reports the median as
-`copyNumber` (`orange.md`, error 5). The report adds `meanCopyNumber`.
+`copyNumber` (`dbScheme/orange.md`, error 5). The report adds `meanCopyNumber`.
 
 ### 4.5 Two sex calls
 

@@ -461,7 +461,7 @@ The 43 events carry these flags (an event can have several):
 Effect: an event that sits exactly at a copy number change PURPLE
 reports is flagged as a likely artifact by the SV rule. One of the two
 is wrong for that event, or the flag is too broad. This is evidence for
-the open points of `SV_REPORT.md`, section 6.7. The report shows both
+the open points of `SV_REPORT.md`, sections 6.7 and 12. The report shows both
 and changes neither.
 
 Caution: a breakend at a segment boundary is not itself evidence. PURPLE

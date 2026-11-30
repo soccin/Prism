@@ -5,6 +5,24 @@ Wrapper script to run nf-core/oncoanalyser
 Runs [nf-core/oncoanalyser](https://nf-co.re/oncoanalyser/3.0.0) 3.0.0
 (WGS/WTS mode, genome GRCh38_hmf) on IRIS (SLURM, Singularity).
 
+## Version and status
+
+Version 1.0.0. Changes per release are in `CHANGELOG.md`. A run logs
+the Prism version (`git describe`) on its `PRISM=` line.
+
+Stable in this release: the run script and configs, the samplesheet
+builder, and the post-pipeline steps 3 to 10 below, each checked on one
+full cohort run. Not yet:
+
+- The paths, partitions and QOS are for IRIS and user `soccin` (see
+  Site settings); another site needs its own `conf/` and paths.
+- The copy number side of the reports uses ORANGE's records, which
+  cover driver panel genes only, until a Prism CNV report exists
+  (`docs/SV_CNV_ISSUES.md`).
+- `deliverLocal.sh` is to be redesigned around `res/prism/`.
+- Open items are in `ISSUES.md`; code changes still to make in
+  `postOA.sh` are in `TODO_PostOA.md`.
+
 ## Install
 
 Clone Prism into the project folder, then install Nextflow into
@@ -249,7 +267,8 @@ All commands are run from the project folder.
    somatic and germline gain or deletion and every arm gain or loss of
    every sample, with the ORANGE fields unchanged and the PURPLE values
    each was built from, and the driver gene panel the run used. It stops if any record or value differs from
-   what ORANGE's rules give from the PURPLE files. Details:
+   what ORANGE's rules give from the PURPLE files. It needs `Rscript`
+   with `tidyverse`, `fs`, `jsonlite` and `openxlsx`. Details:
    `docs/CNV_REPORT.md`.
 
 10. Build the unified SV + CNV report (seconds; needs steps 7 to 9):
@@ -266,7 +285,8 @@ All commands are run from the project folder.
     position, with segments linked to the SV events at their ends). A
     gene is counted once per tumor however many records it has. The
     copy number side is the ORANGE CNV report of step 9, a stand-in for
-    the planned Prism CNV report. Details: `docs/SV_CNV_REPORT.md`;
+    the planned Prism CNV report. It needs `Rscript` with `tidyverse`,
+    `fs`, `readxl` and `openxlsx`. Details: `docs/SV_CNV_REPORT.md`;
     limits and open points: `docs/SV_CNV_ISSUES.md`.
 
 Outputs go to the project folder, not to `Prism/`:
@@ -327,6 +347,9 @@ Prism/
   postOA.sh             cohort tables (stacked LINX tables, SV event table), into res/prism/db/
   bamEvidence.sh        read counts at every SV breakend in every BAM (array job, before postOA.sh)
   00.SETUP.sh           one-time setup: installs Nextflow into bin/
+  CHANGELOG.md          changes in each release
+  ISSUES.md             open work on Prism
+  TODO_PostOA.md        code changes still to make in postOA.sh and its scripts
   bin/                  nextflow (installed by 00.SETUP.sh, not tracked)
   conf/
     ENV.sh                   Nextflow environment: version, home, work, caches
@@ -348,7 +371,8 @@ Prism/
     popSvSites.sh            reduces the population SV call sets to site tables (job)
   examples/             templates for mapping.csv and manifest.csv; readSvCohort.R (R bootstrap for the SV table)
   docs/                 pipeline instructions and notes
-    dbScheme/           which file holds each per-sample value
+    scripts/            checks of the pipeline output and the SV table (checkLinx.R, checkSvCohort.R, spotCheckSvCohort.R, countVcfFilters.sh)
+    dbScheme/           which file holds each per-sample value (scripts/ rebuilds its tables)
 ```
 
 ## How the run script finds the Prism folder
@@ -379,15 +403,19 @@ The paths are specific to IRIS and to user `soccin`:
 - `postOA.sh`, `scripts/fetchTracks.sh` and `scripts/popSvSites.sh`:
   region tracks and population SV call sets under
   `/scratch/core001/bic/socci/reference/prism_tracks/GRCh38`
-- `scripts/popSvSites.sh` and `docs/scripts/spotCheckSvCohort.R`:
+- `scripts/popSvSites.sh`, `docs/scripts/spotCheckSvCohort.R`
+  (`BCFTOOLS`) and `docs/scripts/countVcfFilters.sh` (`PATH`):
   bcftools at `/admin/software/bcftools/bcftools-1.20/bin/bcftools`
-  (`BCFTOOLS`)
 
 No job writes to a node's `/tmp`. The temp folders on `/localscratch`
 are not removed automatically.
 
 ## Docs
 
+- `CHANGELOG.md`: what each release contains and its known limits
+- `ISSUES.md`: open work on Prism, with the status of each item
+- `TODO_PostOA.md`: code changes still to make in `postOA.sh` and its
+  scripts, with the rebuild and checks each needs
 - `docs/oncoanalyser_3.0.0_WGS_instructions.md`: how the pipeline is
   run in WGS mode and why the settings were chosen
 - `docs/NF_SCRIPTING_INFO.md`: rules for writing Nextflow run scripts

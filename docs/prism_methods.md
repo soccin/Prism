@@ -30,6 +30,15 @@ of the fusion sheet and gene fusion counts; genes in fewer than 2
 tumors left out of the genes sheet); its events sheet keeps every PASS
 event with every value it shows.
 
+One exception removes records (user decision of 2026-12-05): the copy
+number records of genes in the pseudoautosomal regions PAR1 and PAR2
+are left out of the ORANGE CNV report (section 4), so also of the
+unified report (section 5), and of the cohort report (`gene_cn`,
+`genes_of_interest_events`, the copy number rows of `drivers`), because
+PURPLE 4.4 cannot call them reliably (`SV_CNV_ISSUES.md` 1.2). The SV
+table keeps everything, and SV events and mutations in those genes are
+kept in every report.
+
 ## Software
 
 | Software | Version | Source of the version |
@@ -1455,6 +1464,19 @@ code selects, or if any ORANGE value differs from the value ORANGE's
 rule gives from the PURPLE files. Full description, with PURPLE's
 copy number driver rules (checked at `purple-v4.4`): `CNV_REPORT.md`.
 
+**Pseudoautosomal genes left out** (user decision of 2026-12-05). After
+those checks, every somatic and germline gain/deletion record of a gene
+with any base of any `cnv.gene.tsv` transcript in PAR1 or PAR2 is left
+out, in every sample. Regions (GRCh38): chrX and chrY 10,001 to
+2,781,479 (PAR1); chrX 155,701,383 to 156,030,895 and chrY 56,887,903
+to 57,217,415 (PAR2). Reason: PURPLE 4.4 gives all of chrX one germline
+copy in a male, these regions included, so their copy number cannot be
+called reliably (`SV_CNV_ISSUES.md` 1.2). On the driver panel this
+concerns CRLF2 and PPP2R3B; sheet `driver_gene_panel` marks them
+(`par_gene`), and sheet `about` (`par_genes`) gives the rule and the
+number of records left out. Arm records are kept. Details:
+`CNV_REPORT.md` 3.6.
+
 **Result.** 2026-11-25: 82 somatic records (AMP 25, PARTIAL_AMP 9,
 DEL 42, LOH 6) in 10 of 14 samples; 54 germline records in 6 of 9
 samples with a normal, all germline amplifications, which PURPLE 4.4
@@ -1503,7 +1525,10 @@ Rules set by the user on 2026-11-25:
   over high-confidence events.
 
 A copy number count is empty, not 0, when ORANGE cannot report that
-kind for the gene (not on the panel, or the panel does not report it).
+kind for the gene (not on the panel, or the panel does not report it),
+or when the gene is in PAR1 or PAR2, whose copy number records the
+ORANGE CNV report leaves out (section 4). SV events of those genes are
+kept and counted.
 
 The script stops if its SV counts differ from sheet `genes` of the SV
 report, if its copy number counts differ from the ORANGE sheet, if a

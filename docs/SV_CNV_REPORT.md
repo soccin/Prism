@@ -211,9 +211,14 @@ altered columns.
 **Empty is not zero.** A copy number count is empty when ORANGE cannot
 report that kind for the gene: the gene is not on the driver gene
 panel, or the panel does not report the kind for it
-(`reportAmplification`, `reportDeletion`, `reportLoh`). Empty means not
-assessed; 0 means assessed and none reported. The script stops if a
-record exists for a kind the panel does not report for its gene.
+(`reportAmplification`, `reportDeletion`, `reportLoh`), or the gene is
+in PAR1 or PAR2 (`par_gene` on sheet `driver_gene_panel` of the ORANGE
+CNV report): since 2026-12-05 the ORANGE CNV report leaves the copy
+number records of those genes out (`CNV_REPORT.md` 3.6,
+`SV_CNV_ISSUES.md` 1.2). Their SV events are kept and counted. Empty
+means not assessed; 0 means assessed and none reported. The script
+stops if a record exists for a kind the panel does not report for its
+gene, or for a PAR gene.
 `in_driver_panel` and `role` (the panel's ONCO or TSG) are columns.
 
 **Which genes.** Every gene with a record is listed: the genes of
@@ -246,7 +251,9 @@ The script stops on any of these:
 - a `gene_by_tumor` row has no gene;
 - a fusion of two different genes on an event is not in `fusions_real`;
 - an ORANGE record of a gene outside the panel, of a kind the panel does
-  not report for the gene, or of a type with no decision;
+  not report for the gene, of a PAR gene, or of a type with no decision;
+  the panel sheet has no `par_gene` column, or it is not TRUE or FALSE
+  on every row;
 - records on one segment disagree; two segments of a tumor overlap;
 - (`gene`, `sample_id`) repeats in `gene_by_tumor`;
 - an altered count is above the number of tumors, below the largest of

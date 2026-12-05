@@ -116,6 +116,11 @@ All commands are run from the project folder.
    - Events on chrX and chrY are reported only for samples with a
      value in a manifest column named `sex` and a matched normal.
      Events in a gene of `GENES` are reported for every sample.
+   - Copy number rows of genes in the pseudoautosomal regions PAR1 and
+     PAR2 (`gene_cn`, `genes_of_interest_events`, copy number rows of
+     `drivers`) are left out for every sample, because PURPLE cannot
+     call their copy number reliably (`docs/SV_CNV_ISSUES.md` 1.2).
+     Their mutations and disruptions are kept.
    - A breakpoint found at the same base pair in more than one sample
      is flagged (`same_bp_flag`) and listed in a workbook of its own,
      `prism_sv_same_breakpoint.xlsx`.
@@ -267,7 +272,9 @@ All commands are run from the project folder.
    somatic and germline gain or deletion and every arm gain or loss of
    every sample, with the ORANGE fields unchanged and the PURPLE values
    each was built from, and the driver gene panel the run used. It stops if any record or value differs from
-   what ORANGE's rules give from the PURPLE files. It needs `Rscript`
+   what ORANGE's rules give from the PURPLE files. After that check it
+   leaves out the gain and deletion records of genes in PAR1 and PAR2
+   (CRLF2 and PPP2R3B on the panel), for the reason given in step 5. It needs `Rscript`
    with `tidyverse`, `fs`, `jsonlite` and `openxlsx`. Details:
    `docs/CNV_REPORT.md`.
 
@@ -285,7 +292,8 @@ All commands are run from the project folder.
     position, with segments linked to the SV events at their ends). A
     gene is counted once per tumor however many records it has. The
     copy number side is the ORANGE CNV report of step 9, a stand-in for
-    the planned Prism CNV report. It needs `Rscript` with `tidyverse`,
+    the planned Prism CNV report; genes in PAR1 and PAR2 have empty copy
+    number counts there. It needs `Rscript` with `tidyverse`,
     `fs`, `readxl` and `openxlsx`. Details: `docs/SV_CNV_REPORT.md`;
     limits and open points: `docs/SV_CNV_ISSUES.md`.
 

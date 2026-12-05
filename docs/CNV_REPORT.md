@@ -127,6 +127,7 @@ unchanged, and adds the PURPLE values each record was built from (user
 request, 2026-11-25). It does for copy number what the ORANGE SV report
 does for SVs (`SV_REPORT.md` section 13). There is no Prism CNV event
 table yet, so records are linked to PURPLE's rows, not to Prism events.
+Records of genes in PAR1 and PAR2 are left out (3.6).
 
 ### 3.1 What ORANGE lists
 
@@ -191,7 +192,7 @@ sheets.
 |---|---|---|
 | `somatic_gains_dels` | an ORANGE somatic gain or deletion (gene, transcript, type) | 82 |
 | `germline_gains_dels` | an ORANGE germline gain or deletion (gene) | 54 |
-| `driver_gene_panel` | a gene of the driver gene panel the run used (`DriverGenePanel.38.tsv`, as written) | 514 |
+| `driver_gene_panel` | a gene of the driver gene panel the run used (`DriverGenePanel.38.tsv`, as written, plus column `par_gene`, 3.6) | 514 |
 | `arm_gains_losses` | an arm ORANGE calls GAIN or LOSS | 144 |
 | `samples` | a sample: purity, ploidy, both sex calls, PURPLE QC status, record counts | 14 |
 | `about` | a record type or rule, with its definition and count | 12 |
@@ -248,6 +249,8 @@ The run stops, naming the problem, if:
 - PURPLE's task scripts do not name one panel file, the groups used
   different panels, the panel lists a gene twice, or a gene of the two
   gain/deletion sheets is not in it;
+- no gene of `cnv.gene.tsv` is in PAR1 or PAR2, or a PAR gene name is
+  also used outside chrX and chrY (3.6);
 - a column has no glossary entry, or an entry matches no column.
 
 These checks test, on every run, the reading of the ORANGE code in 3.1.
@@ -285,6 +288,36 @@ unchanged copy.
 - The 5 AMP records of CRLF2, all in male tumors, were made with the
   halved chrX threshold and would not be made with the unhalved one
   (4.6).
+
+### 3.6 Genes in PAR1 and PAR2 left out
+
+User decision of 2026-12-05: copy number in the pseudoautosomal regions
+cannot be called reliably with PURPLE 4.4 (4.6), so after the checks of
+3.4 the report leaves out every somatic and germline gain/deletion
+record of a gene with any base of any `cnv.gene.tsv` transcript in PAR1
+or PAR2, in every sample. Regions (GRCh38): chrX and chrY 10,001 to
+2,781,479 (PAR1); chrX 155,701,383 to 156,030,895 and chrY 56,887,903
+to 57,217,415 (PAR2). In this pipeline's gene table that is 40 genes,
+two of them on the driver panel (CRLF2, PPP2R3B).
+
+- Sheet `driver_gene_panel` gets a column `par_gene` (TRUE for those
+  genes); `svCnvReport.R` reads it to leave their copy number counts
+  empty.
+- Sheet `about` has a row `par_genes` with the rule and the number of
+  somatic and germline records left out; the rows `somatic_gains_dels`
+  and `germline_gains_dels` give the same numbers. The records
+  themselves are not listed (user decision).
+- The `samples` sheet counts the records that remain;
+  `somatic_catalog_cn_rows` still counts every copy number row of the
+  catalog.
+- Arm records are kept; the chrX p arm includes PAR1.
+- The run stops if no gene of `cnv.gene.tsv` is in PAR1 or PAR2, or if
+  a PAR gene name is also used on another chromosome (records are
+  matched by gene name).
+
+The cohort report applies the same rule with the same regions
+(`cohortReport.R`, `PAR_REGIONS`). The ORANGE PDF reports of the
+pipeline still show the records.
 
 ## 4. Traps in the PURPLE and ORANGE output
 
@@ -335,7 +368,8 @@ pseudoautosomal gene. The effect on its copy number depends on the
 case: too high without a matched normal (by 1/purity - 1 copies), too
 low when the region is merged into the chrX segment next to it, about
 right when an SV bounds the segment. The panel has two such genes,
-CRLF2 and PPP2R3B, both in pseudoautosomal region 1.
+CRLF2 and PPP2R3B, both in pseudoautosomal region 1. Since 2026-12-05
+their records are left out of the reports (3.6).
 
 All 5 CRLF2 AMP records of this run are in male tumors. With two
 germline copies and the unhalved ratio of 3, PURPLE would make none of
@@ -343,4 +377,5 @@ them. Two of the tumors show no gain at the gene; three show a gain
 below the threshold, and in two of those the stretch upstream of the
 gene is higher than the gene and not resolved by depth. The same code is in purple-v4.5-beta.5 and on
 master of 2026-11-18. Full account, with the per-tumor values:
-`SV_CNV_ISSUES.md`, issue 1.2. The report lists the records unchanged.
+`SV_CNV_ISSUES.md`, issue 1.2. Until 2026-12-05 the report listed the
+records unchanged; they are now left out (3.6).

@@ -22,6 +22,9 @@ Cause: in `describe()` of `scripts/svCohort.R` (about line 1336) only
 generic `linx_fusion_`, `linx_link_` and `linx_cluster_driver_`
 branches.
 
+Status (2026-12-05): step 1 done on branch `fix/postoa-01`; rebuild
+pending.
+
 Fix:
 
 1. Add a branch for each of the four, before the generic branches.
@@ -47,12 +50,12 @@ run `docs/scripts/spotCheckSvCohort.R` as a job and record the result
 in `prism_methods.md` section 1.5. Expected: no value changes (no
 track label in use is `NA` or quoted); confirm that.
 
-## 3. postOA.sh usage text lists too few R packages
-
-`postOA.sh` line 96 says "Needs Rscript (tidyverse, fs, GenomicRanges,
-nanoparquet)". `svCohort.R` also calls `IRanges::` and `S4Vectors::`
-(README lists all of them). Fix: add IRanges and S4Vectors to the
-usage text. No rebuild needed.
+Status (2026-12-05): code done on branch `fix/postoa-01`. Both files
+are now read with `read_chr()`, the reader of every other input
+(`quote = ""`, `na = character()`, also `trim_ws = FALSE`); the
+exception is removed from `prism_methods.md`. Pending: confirm on the
+track files that the old and new readers give the same values, rebuild,
+spot check.
 
 ## After any of these
 

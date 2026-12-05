@@ -194,9 +194,6 @@ that file is in the table, whatever its FILTER value.
 
 Every file is read as text (`col_character`, no quote handling, no
 value turned into NA), so values reach the table exactly as written.
-Exception: the BED region tracks and the RepeatMasker file are read as
-text with readr's default quote and NA handling, so a label written
-`NA` or in double quotes would not be kept as written.
 The one exception is the VCF missing value `.`: in QUAL, FILTER, INFO
 and FORMAT it is stored as an empty cell. The BAM read counts and the
 population sites are Prism's own intermediate files: their numbers are

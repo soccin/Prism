@@ -102,7 +102,9 @@ need_cols(som, c("group_id", "sample_id", "driver_gene", "driver_type", "driver_
                  "depthWindowCount"), "somatic_gains_dels")
 need_cols(arms, c("group_id", "sample_id", "chromosome", "arm", "type", "copyNumber", "relativeCopyNumber",
                   "driverInterpretation", "meanCopyNumber"), "arm_gains_losses")
-need_cols(panel, c("gene", "likelihoodType", unname(kind_flag)), "driver_gene_panel")
+need_cols(panel, c("gene", "likelihoodType", "par_gene", unname(kind_flag)), "driver_gene_panel")
+if (!is.logical(panel$par_gene) || anyNA(panel$par_gene)) fail("driver_gene_panel: par_gene is not TRUE or FALSE on every row")
+if (any(som$driver_gene %in% panel$gene[panel$par_gene])) fail("somatic_gains_dels: a record of a PAR gene (left out upstream)")
 if (anyDuplicated(samples$sample_id)) fail("samples: a tumor is listed twice")
 if (!all(c(sv$sample_id, som$sample_id, arms$sample_id) %in% samples$sample_id)) {
   fail("a record of a tumor that is not in sheet samples of the ORANGE CNV report")
@@ -303,10 +305,12 @@ genes_all <- gene_by_tumor |>
     .groups = "drop"
   )
 # A copy number count is empty when ORANGE cannot report that kind for the
-# gene: the gene is not on the panel, or the panel does not report it.
+# gene: the gene is not on the panel, or the panel does not report it; or
+# when the ORANGE CNV report leaves the gene out (PAR1 or PAR2).
 for (k in cnv_kinds) {
   col <- str_c("tumors_", k)
-  reportable <- panel[[kind_flag[[k]]]][match(genes_all$gene, panel$gene)] %in% TRUE
+  i <- match(genes_all$gene, panel$gene)
+  reportable <- panel[[kind_flag[[k]]]][i] %in% TRUE & !(panel$par_gene[i] %in% TRUE)
   if (any(genes_all[[col]][!reportable] > 0)) fail("genes: a ", k, " count for a gene ORANGE cannot report it for")
   genes_all[[col]][!reportable] <- NA_integer_
 }
@@ -438,7 +442,8 @@ about <- tribble(
   "genes", "Sheet genes, one row per gene with any record (the genes of gene_by_tumor). There is no tumor-count cutoff: filter on the count columns, for example tumors_all_altered of 2 or more.", nrow(genes),
   "genes_altered", "Genes of sheet genes with tumors_all_altered of 1 or more.", sum(genes$tumors_all_altered >= 1),
   "genes_2_altered", "Genes of sheet genes with tumors_all_altered of 2 or more.", sum(genes$tumors_all_altered >= 2),
-  "empty_copy_number_count", "In sheet genes a copy number count (tumors_AMP, tumors_PARTIAL_AMP, tumors_DEL, tumors_LOH) is empty when ORANGE cannot report that kind for the gene: the gene is not on the driver gene panel, or the panel does not report the kind for it (reportAmplification, reportDeletion, reportLoh). Empty means not assessed; 0 means assessed and none reported.", NA,
+  "empty_copy_number_count", "In sheet genes a copy number count (tumors_AMP, tumors_PARTIAL_AMP, tumors_DEL, tumors_LOH) is empty when ORANGE cannot report that kind for the gene: the gene is not on the driver gene panel, or the panel does not report the kind for it (reportAmplification, reportDeletion, reportLoh), or the gene is in PAR1 or PAR2 (par_genes). Empty means not assessed; 0 means assessed and none reported.", NA,
+  "par_genes", str_c("Copy number records of genes in the pseudoautosomal regions PAR1 and PAR2 are left out of the ORANGE CNV report (user decision of 2026-12-05; its sheet about, par_genes), so here they add no CNV row and no copy number count, and their copy number counts are empty. Their SV events are kept and counted. PAR genes of the driver gene panel: ", join_set(panel$gene[panel$par_gene]), "."), sum(panel$par_gene),
   "same_gene_fusions", "LINX fusions of a gene with itself are not fusions here, as in the SV report: they stay in column fusions of the SV rows and are left out of sv_fusions and of the fusion and altered counts.", nrow(distinct(same_gene, sample_id, name))
 ) |>
   mutate(records = as.integer(records))
@@ -459,7 +464,7 @@ glossary_text <- c(
   tumors_all_fusion = "As tumors_hc_fusion, over all PASS events.",
   tumors_hc_at_breakend = "Tumors with a high-confidence event that has the gene at or near a breakend (start_gene or end_gene). Not part of the altered counts.",
   tumors_all_at_breakend = "As tumors_hc_at_breakend, over all PASS events.",
-  tumors_AMP = "Tumors with an ORANGE AMP record of the gene. Empty: ORANGE cannot report it for the gene (sheet about, empty_copy_number_count).",
+  tumors_AMP = "Tumors with an ORANGE AMP record of the gene. Empty: not assessed for the gene (sheet about, empty_copy_number_count).",
   tumors_PARTIAL_AMP = "Tumors with an ORANGE PARTIAL_AMP record of the gene. Empty as for tumors_AMP.",
   tumors_DEL = "Tumors with an ORANGE DEL record of the gene. Empty as for tumors_AMP.",
   tumors_LOH = "Tumors with an ORANGE LOH record of the gene. Empty as for tumors_AMP.",

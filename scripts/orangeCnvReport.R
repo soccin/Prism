@@ -30,6 +30,8 @@
 #                       chromosome_arm.tsv arms whose mean copy number is
 #                       above 1.25 or below 0.75 x the expected ploidy
 # The run stops if the JSON and the PURPLE files disagree on any of this.
+# After these checks the gain/deletion records of genes in PAR1 or PAR2 are
+# left out (user decision 2026-12-05; sheet about, par_genes).
 
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -305,6 +307,37 @@ germline_out <- germline_j |>
 not_in_panel <- setdiff(c(somatic_out$driver_gene, germline_out$driver_gene), panel$gene)
 if (length(not_in_panel) > 0) fail("ORANGE gain/deletion genes not in the driver gene panel: ", str_c(not_in_panel, collapse = ", "))
 
+# ---- pseudoautosomal genes left out (user decision 2026-12-05) ------------
+
+# PURPLE 4.4 gives all of chrX one germline copy in a male sample, PAR1 and
+# PAR2 included, so copy number calls of genes there are not reliable
+# (Prism/docs/SV_CNV_ISSUES.md 1.2). Every gain/deletion record of a gene
+# with any base of any cnv.gene.tsv transcript in PAR1 or PAR2 (GRCh38) is
+# left out, in every sample, after the checks above. Arm records are kept.
+# The same regions are in scripts/cohortReport.R.
+par_regions <- tribble(
+  ~chromosome, ~par_start, ~par_end,
+  "chrX", 10001, 2781479,
+  "chrX", 155701383, 156030895,
+  "chrY", 10001, 2781479,
+  "chrY", 56887903, 57217415
+)
+par_hits <- cnv_gene |>
+  distinct(chromosome, gene, start = as.numeric(start), end = as.numeric(end)) |>
+  inner_join(par_regions, by = "chromosome", relationship = "many-to-many") |>
+  filter(start <= par_end, end >= par_start)
+par_genes <- sort(unique(par_hits$gene))
+if (length(par_genes) == 0) fail("cnv.gene.tsv: no gene in PAR1 or PAR2 (chromosome names not chrX, chrY?)")
+# Records are matched by gene name: a PAR gene name must not be used on
+# another chromosome.
+par_off_xy <- cnv_gene |> filter(gene %in% par_genes, !chromosome %in% c("chrX", "chrY"))
+if (nrow(par_off_xy) > 0) fail("cnv.gene.tsv: a PAR gene name is also used outside chrX and chrY: ", par_off_xy$gene[1])
+n_par_somatic <- sum(somatic_out$driver_gene %in% par_genes)
+n_par_germline <- sum(germline_out$driver_gene %in% par_genes)
+somatic_out <- somatic_out |> filter(!driver_gene %in% par_genes)
+germline_out <- germline_out |> filter(!driver_gene %in% par_genes)
+panel <- panel |> mutate(par_gene = gene %in% par_genes)
+
 # ---- armCopyNumberAbberations ---------------------------------------------
 
 # PurpleInterpreter.buildArmAbberations: expected ploidy is the sample
@@ -365,13 +398,14 @@ n_sex_differ <- sum(samples_out$gender != samples_out$amber_gender)
 about <- tribble(
   ~item, ~definition, ~records,
   "source", "ORANGE 5.0.1 JSON, OUT_DIR/<group>/orange/<sample>.orange.json, section purple. One row per record, with the fields as ORANGE wrote them (nested fields as prefix_field); the columns after them are added by this report from the PURPLE files (see glossary). Source code read at tags orange-v5.0.1 and purple-v4.4.", NA,
-  "somatic_gains_dels", as.character(str_glue("PURPLE somatic driver catalog rows of type AMP, PARTIAL_AMP, DEL, HET_DEL or LOH with a reportedStatus other than NOT_REPORTED, that have a cnv.gene.tsv row of the same gene and transcript (PurpleDataLoader, PurpleInterpreter.somaticGainsDelsFromDrivers). Driver panel genes only. The run checks that the JSON holds exactly these rows. Not listed: {sum(cat_som$driver %in% cn_types & cat_som$reportedStatus == 'NOT_REPORTED')} NOT_REPORTED copy number rows of the catalog (panel genes whose panel entry does not report that type).")), nrow(somatic_out),
+  "somatic_gains_dels", as.character(str_glue("PURPLE somatic driver catalog rows of type AMP, PARTIAL_AMP, DEL, HET_DEL or LOH with a reportedStatus other than NOT_REPORTED, that have a cnv.gene.tsv row of the same gene and transcript (PurpleDataLoader, PurpleInterpreter.somaticGainsDelsFromDrivers). Driver panel genes only. The run checks that the JSON holds exactly these rows. Not listed: {sum(cat_som$driver %in% cn_types & cat_som$reportedStatus == 'NOT_REPORTED')} NOT_REPORTED copy number rows of the catalog (panel genes whose panel entry does not report that type), and {n_par_somatic} records of genes in PAR1 or PAR2 (par_genes).")), nrow(somatic_out),
   "PURPLE somatic rules", "PURPLE 4.4 (AmplificationDrivers, DeletionDrivers), per cnv.gene.tsv row of a panel gene. AMP: minimum copy number above ploidy x the panel amplificationRatio (halved for chrX if AMBER calls the sample male); PARTIAL_AMP: only the maximum above it; a gene that misses the threshold but passes 0.85 x the threshold gets the same type with likelihood 0. With QC WARN_HIGH_COPY_NUMBER_NOISE an amplification needs an SV at one end of the minimum region. DEL: minimum copy number below 0.5; HET_DEL (autosomes): minimum / ploidy below the panel hetDeletionThreshold; LOH: minimum minor allele copy number below 0.5, if not DEL or HET_DEL. With QC WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE a deletion or LOH needs SVs at both ends of the minimum region, or under 10 Mb with an SV at one end and a centromere or telomere at the other. REPORTED if the panel reports that type for the gene (reportAmplification, reportDeletion, reportHetDeletion, reportLoh), else NOT_REPORTED.", NA,
   "cnv_gene_driverType", "PURPLE writes the type of each catalog row into the gene's cnv.gene.tsv row, amplifications first, then deletions and LOH, so a gene with both an AMP and an LOH row shows LOH in cnv.gene.tsv. The catalog, not cnv.gene.tsv, is the full list; catalog_other_types shows the other rows.", NA,
-  "germline_gains_dels", as.character(str_glue("PURPLE germline driver catalog rows of type GERMLINE_DELETION or GERMLINE_AMP with reportedStatus REPORTED that have a REPORTED germline_amp_del.tsv row of the gene and a cnv.gene.tsv row (GermlineGainDeletionFactory). Null in the JSON of tumor-only groups, which have no germline PURPLE run. The run checks that the JSON holds exactly these rows. Not listed: {sum(amp_del$reportedStatus != 'REPORTED')} germline_amp_del.tsv rows that are not REPORTED, {sum(amp_del$filter != 'PASS')} of them with a filter other than PASS.")), nrow(germline_out),
+  "germline_gains_dels", as.character(str_glue("PURPLE germline driver catalog rows of type GERMLINE_DELETION or GERMLINE_AMP with reportedStatus REPORTED that have a REPORTED germline_amp_del.tsv row of the gene and a cnv.gene.tsv row (GermlineGainDeletionFactory). Null in the JSON of tumor-only groups, which have no germline PURPLE run. The run checks that the JSON holds exactly these rows. Not listed: {sum(amp_del$reportedStatus != 'REPORTED')} germline_amp_del.tsv rows that are not REPORTED, {sum(amp_del$filter != 'PASS')} of them with a filter other than PASS; and {n_par_germline} records of genes in PAR1 or PAR2 (par_genes).")), nrow(germline_out),
   "PURPLE germline rules", "PURPLE 4.4 (GermlineStatusCalcs, GermlineAmpDelFinder). Each copy number region gets a germline status from the normal's read depth ratio; a region with HOM_DELETION, HET_DELETION or AMPLIFICATION (extended by 500 bases at an end without a germline SV) that overlaps an exon gives one germline_amp_del.tsv row per gene. filter: LOW_DEPTH_NO_SVS (fewer than 2 depth windows and no SV at either end), INCONSISTENT_CN (deletions only: the tumor copy number exceeds the major allele copy number of the overlapping copy number segment by more than max(0.5, 0.2 x that major allele copy number)), COHORT_FREQ (the region's count in Hartwig's file cohort_germline_amp_del_freq.38.csv is 4 or more), else PASS. Only PASS rows of panel genes get a reportedStatus and a catalog row. REPORTED: an amplification if the panel's reportGermlineAmplification is TRUE; a deletion if reportGermlineDeletion is ANY or VARIANT_NOT_LOST, or WILDTYPE_LOST and the deletion is homozygous.", NA,
   "driver_type GERMLINE_DELETION", as.character(str_glue("PURPLE 4.4 gives every germline catalog row from germline_amp_del.tsv the type GERMLINE_DELETION, also for germline amplifications (GermlineAmpDelFinder: .driver(DriverType.GERMLINE_DELETION); GERMLINE_AMP exists but is not used). ORANGE copies the type. germlineAmpDelFields_germlineStatus says what the event is. This run: {sum(germline_out$germlineAmpDelFields_germlineStatus == 'AMPLIFICATION')} of {nrow(germline_out)} records are germline amplifications typed GERMLINE_DELETION.")), NA,
-  "driver_gene_panel", as.character(str_glue("The driver gene panel of this run, as written: {path_file(panel_src)}, {nrow(panel)} genes, one row per gene. oncoanalyser 3.0.0 hands it to its SAGE, PAVE, PURPLE, LINX, Isofox (not run here), bam-tools and QSEE steps; the parameter driver_gene_panel replaces it. PURPLE makes somatic and germline copy number catalog rows only for these genes, and its report* columns decide REPORTED (sheet about, PURPLE rules). Source path, read from PURPLE's task script (out/logs/<group>/purple.<group>.command.run, the same in every group): {panel_src}. The run checks that every gene of the two gain/deletion sheets is in it.")), nrow(panel),
+  "driver_gene_panel", as.character(str_glue("The driver gene panel of this run, as written: {path_file(panel_src)}, {nrow(panel)} genes, one row per gene. oncoanalyser 3.0.0 hands it to its SAGE, PAVE, PURPLE, LINX, Isofox (not run here), bam-tools and QSEE steps; the parameter driver_gene_panel replaces it. PURPLE makes somatic and germline copy number catalog rows only for these genes, and its report* columns decide REPORTED (sheet about, PURPLE rules). Source path, read from PURPLE's task script (out/logs/<group>/purple.<group>.command.run, the same in every group): {panel_src}. The run checks that every gene of the two gain/deletion sheets is in it. Added column par_gene: genes in PAR1 or PAR2 (par_genes).")), nrow(panel),
+  "par_genes", as.character(str_glue("Left out of this report (user decision of 2026-12-05): the gain/deletion records of every gene in a pseudoautosomal region, in every sample, because their copy number cannot be called reliably at this time. PURPLE 4.4 gives all of chrX one germline copy in a male sample, PAR1 and PAR2 included, although these regions have two copies (one on chrX, one on chrY). A gene is left out when any base of any of its cnv.gene.tsv transcripts is in PAR1 (chrX and chrY 10,001-2,781,479) or PAR2 (chrX 155,701,383-156,030,895, chrY 56,887,903-57,217,415), GRCh38. The checks against the PURPLE files run on every record before this step. Left out: {n_par_somatic} somatic and {n_par_germline} germline records. The panel genes concerned have par_gene TRUE in sheet driver_gene_panel. Arm records are kept; the chrX p arm includes PAR1.")), NA,
   "arm_gains_losses", "Chromosome arms of chromosome_arm.tsv whose mean copy number is above 1.25 (GAIN) or below 0.75 (LOSS) x the expected ploidy: the sample ploidy, halved for chrX and chrY if purity.tsv gender is MALE; chrY is skipped if FEMALE (PurpleInterpreter.buildArmAbberations). driverInterpretation HIGH beyond 1.4 or 0.6 x the expected ploidy, else LOW. The arm is selected by its mean, but copyNumber is the median (ORANGE error; meanCopyNumber is added). The run recomputes the list and checks it.", nrow(arms_out),
   "geneRange", "ORANGE error in somatic_gains_dels: geneRange is FULL for AMP and PARTIAL for every other type, also for a deletion of the whole gene. In germline_gains_dels it is FULL or PARTIAL from germline_amp_del.tsv isPartial of the gene's first row.", NA,
   "sex", as.character(str_glue("PURPLE's amplification threshold for chrX uses AMBER's sex (purple.qc AmberGender, column amber_gender); ORANGE's arm calls use purity.tsv gender (column gender). They differ in {n_sex_differ} sample(s) of this run.")), NA,
@@ -469,6 +503,7 @@ glossary_text <- c(
   reportPGX = "Panel: report pharmacogenomic results for the gene.",
   reportHighExpression = "Panel: report high expression (RNA).",
   reportNovelSpliceJunction = "Panel: report novel splice junctions (RNA).",
+  par_gene = "Added: TRUE if the gene has a base in PAR1 or PAR2; its gain/deletion records are left out of this report (sheet about, par_genes).",
   # arms
   type = "ORANGE: GAIN or LOSS.",
   copyNumber = "ORANGE: chromosome_arm.tsv medianCopyNumber of the arm (the arm is selected by its mean; see meanCopyNumber).",

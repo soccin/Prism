@@ -293,7 +293,7 @@ All commands are run from the project folder.
     gene table in every tumor, by PURPLE's own rules applied to all
     genes instead of only the driver gene panel, with no REPORTED
     selection. First come the tumors with AMP or DEL per gene
-    (`genes`) and the main event table (`amp_del_events`): AMP and DEL
+    (`genes`) and the main event table (`events_hc`): AMP and DEL
     of protein-coding genes that PURPLE's QC rule keeps. Then every
     chromosome arm with ORANGE's gain/loss call (`arms`), and at the end
     every record (`all_events`, also the CSV), where PURPLE's QC rule

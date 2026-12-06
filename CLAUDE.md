@@ -207,7 +207,7 @@ included (`docs/SV_CNV_ISSUES.md` 1.2). The reports give the rule and
 counts, not the dropped records.
 
 `scripts/prismCnvReport.R` writes `res/prism/cnv/prism_cnv_report.xlsx`
-(sheets `genes`, `amp_del_events`, `arms`, `samples`, `all_events`,
+(sheets `genes`, `events_hc`, `arms`, `samples`, `all_events`,
 `about`, `glossary`) and `prism_cnv_gene_events.csv` (`all_events`;
 user decisions of 2026-12-05): the somatic copy number events of every
 `cnv.gene.tsv` row (gene and transcript) of every tumor, by PURPLE
@@ -216,13 +216,13 @@ user decisions of 2026-12-05): the somatic copy number events of every
 panel, and with no REPORTED selection. In `all_events` PURPLE's QC
 rule that drops records without SV support (WARN_DELETED_GENES,
 WARN_HIGH_COPY_NUMBER_NOISE) is the column `purple_qc_rule`, not a
-filter. `amp_del_events`, the main table, keeps the AMP rows above the
+filter. `events_hc`, the main table, keeps the AMP rows above the
 threshold (no `amp_candidate`) and the DEL rows of protein-coding
 genes that the QC rule keeps; protein-coding is the Ensembl biotype
 of the gene's canonical transcript in the Ensembl data cache PURPLE
 used (`-ensembl_data_dir`, `ensembl_trans_exon_data.csv`), readthrough
 genes Ensembl labels protein_coding included. Sheet `genes`, first:
-per gene of `amp_del_events`, `total_count`, `amp_count`, `del_count`
+per gene of `events_hc`, `total_count`, `amp_count`, `del_count`
 (distinct tumors) and `with_normal` (`n/m`), sorted by `total_count`;
 no tumor-count cutoff. For the panel genes the records the
 rules keep must be exactly the copy number rows of PURPLE's somatic

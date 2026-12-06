@@ -429,7 +429,7 @@ decided.
 **Prism CNV report (2026-12-05):** one row per type, from PURPLE's two
 rule sets (an amplification type and a deletion type can both be
 present, as PURPLE's catalog has them); HET_DEL is in `all_events` for
-every gene. `amp_del_events` and `genes` have AMP and DEL only (user
+every gene. `events_hc` and `genes` have AMP and DEL only (user
 decision).
 
 ### 1.7 Most copy number records are in tumors without a normal
@@ -450,7 +450,7 @@ PURPLE's QC status as a column.
 `with_normal` as `n/m`: n of the m tumors with AMP or DEL have a
 matched normal (the user found separate `_with_normal` columns
 unreadable). `has_normal` and `purple_qc_status` are on every event
-row. On this run 2,375 of the 2,652 rows of `amp_del_events` are from
+row. On this run 2,375 of the 2,652 rows of `events_hc` are from
 the 6 tumors without a normal.
 
 ### 1.8 PURPLE drops deletions without SV support in some tumors
@@ -471,7 +471,7 @@ more complete than it is in general.
 
 **Prism CNV report (2026-12-05):** in `all_events` the rule is not
 applied; column `purple_qc_rule` says for every row whether it applies
-and is met. `amp_del_events` and `genes` apply it (user decision).
+and is met. `events_hc` and `genes` apply it (user decision).
 
 ### 1.9 Copy number records have no confidence tier
 

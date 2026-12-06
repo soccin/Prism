@@ -16,7 +16,7 @@ log.
   all genes instead of the driver gene panel only, with no REPORTED
   selection. Sheets: `genes` (tumors with AMP or DEL per gene:
   `total_count`, `amp_count`, `del_count`, and `with_normal` as n/m),
-  `amp_del_events` (main table: AMP above the threshold and DEL of
+  `events_hc` (main table: AMP above the threshold and DEL of
   protein-coding genes, by the Ensembl biotype PURPLE's data gives,
   that PURPLE's QC rule keeps), `arms` (every arm, with ORANGE's call),
   `samples`, `all_events` (every record of every gene and type, with

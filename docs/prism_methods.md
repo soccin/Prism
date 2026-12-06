@@ -1597,7 +1597,7 @@ Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
 It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
-`amp_del_events`, `arms`, `samples`, `all_events`, `about`,
+`events_hc`, `arms`, `samples`, `all_events`, `about`,
 `glossary`) and `prism_cnv_gene_events.csv` (sheet `all_events`).
 
 Definitions (PURPLE 4.4, `AmplificationDrivers`, `DeletionDrivers`,
@@ -1623,7 +1623,7 @@ What PURPLE and ORANGE select, and what this report does instead:
 - PURPLE drops records without SV support in tumors with QC status
   WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE; `all_events` keeps
   them and marks them (`purple_qc_rule`: `not applied`, `met`, `not
-  met`); `amp_del_events` and `genes` leave them out.
+  met`); `events_hc` and `genes` leave them out.
 - ORANGE lists only REPORTED rows (the panel reports that type for the
   gene); here every row is kept and ORANGE's are marked
   (`in_orange_report`).
@@ -1638,7 +1638,7 @@ gene that is not DEL an LOH), `in_driver_panel`, `in_purple_catalog`.
 
 Sheets (user decisions of 2026-12-05):
 
-- `amp_del_events`, the main event table: the rows of `all_events`
+- `events_hc`, the main event table: the rows of `all_events`
   of genes with `gene_biotype` protein_coding, with event AMP above
   the threshold (no `amp_candidate`) or DEL, that PURPLE's QC rule
   keeps. PARTIAL_AMP, candidates, HET_DEL, LOH, other genes and the
@@ -1648,11 +1648,13 @@ Sheets (user decisions of 2026-12-05):
   Immunoglobulin and T-cell receptor gene segments have their own
   biotypes and are not included.
 - `genes`, first in the workbook: one row per gene of
-  `amp_del_events`, sorted by `total_count`, high to low. `total_count`
+  `events_hc`, sorted by `total_count`, high to low. `total_count`
   is the number of distinct tumors with AMP or DEL of the gene,
   `amp_count` and `del_count` the tumors with each (no tumor has both
   for one gene; checked), and `with_normal` is `n/m`: n of the m
-  tumors have a matched normal. No tumor-count cutoff.
+  tumors have a matched normal. No tumor-count cutoff. In `genes` and
+  `events_hc` the band carries the chromosome (`1p36.33`) and there is
+  no `chromosome` column.
 - `all_events`: every record of every gene and type.
 - `arms`: every `chromosome_arm.tsv` row with ORANGE's GAIN/LOSS call
   on the arm's mean.
@@ -1667,7 +1669,7 @@ the `in_orange_report` rows equal to the ORANGE CNV report's 85
 somatic records and the `orange_call` arms equal to its 140 arm
 records, recomputed the types of 2,000 random rows per tumor with no
 difference, found every `gene_biotype` equal to the Ensembl data's,
-and rebuilt `amp_del_events` and the counts of `genes` with no
+and rebuilt `events_hc` and the counts of `genes` with no
 difference. Full description: `CNV_REPORT.md` section 5; what it
 leaves open: `SV_CNV_ISSUES.md` section 1.
 
@@ -1680,6 +1682,6 @@ reproduced; 106,563 rows (AMP 6,172, 2,970 of them `amp_candidate`;
 PARTIAL_AMP 835, 523; DEL 6,365; HET_DEL 32,613; LOH 60,578) after
 658 rows of PAR genes were left out; 41,260 rows `not met`, in 7
 tumors; 18,186 `male_sex_chromosome` rows; 590 arms, 140 with an
-ORANGE call. `amp_del_events`: 2,652 rows (AMP 1,047, DEL 1,605), 2,375
+ORANGE call. `events_hc`: 2,652 rows (AMP 1,047, DEL 1,605), 2,375
 of them from the 6 tumors without a matched normal; `genes`: 2,378
 protein-coding genes, 263 with 2 or more tumors, at most 4.

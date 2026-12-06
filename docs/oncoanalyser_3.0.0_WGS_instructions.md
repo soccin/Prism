@@ -865,13 +865,13 @@ Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
 It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
-`amp_del_events`, `arms`, `samples`, `all_events`, `about`,
+`events_hc`, `arms`, `samples`, `all_events`, `about`,
 `glossary`) and `prism_cnv_gene_events.csv` (`all_events`): the
 somatic AMP, PARTIAL_AMP, DEL, HET_DEL and LOH events of every gene of
 PURPLE's gene table in every tumor, by PURPLE's own rules applied to
 all genes instead of only the driver gene panel, with no REPORTED
 selection. `genes` counts the tumors with AMP or DEL per gene, from
-`amp_del_events`, the AMP and DEL rows of protein-coding genes that
+`events_hc`, the AMP and DEL rows of protein-coding genes that
 PURPLE's QC rule keeps; `all_events` keeps every record, with that QC
 rule as a column; `arms` has every chromosome arm with ORANGE's call.
 It stops unless its

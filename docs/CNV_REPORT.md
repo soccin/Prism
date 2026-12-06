@@ -57,7 +57,7 @@ Selected records, made from the primary files:
 | ORANGE JSON `purple.somaticGainsDels`, `germlineGainsDels`, `armCopyNumberAbberations` | section 3 |
 | cohort report `gene_cn`, `arm_cn` (`cohortReport.R`) | Prism's own thresholds on `cnv.gene.tsv` and `chromosome_arm.tsv` |
 | Prism CNV report `all_events` (`prismCnvReport.R`) | PURPLE's rules of 2.1 on every gene of `cnv.gene.tsv`, not only panel genes, with the QC rule as a column (section 5) |
-| Prism CNV report `amp_del_events`, `genes` | of these, AMP above the threshold and DEL of protein-coding genes that the QC rule keeps (5.4) |
+| Prism CNV report `events_hc`, `genes` | of these, AMP above the threshold and DEL of protein-coding genes that the QC rule keeps (5.4) |
 
 ## 2. How PURPLE calls copy number drivers
 
@@ -409,9 +409,9 @@ end (5.4).
 
 | | ORANGE CNV report | Prism CNV report |
 |---|---|---|
-| Genes | the 514 of the driver gene panel | every row of `cnv.gene.tsv` (39,073 or 39,501 per tumor) in `all_events`; protein-coding genes in `amp_del_events` and `genes` |
+| Genes | the 514 of the driver gene panel | every row of `cnv.gene.tsv` (39,073 or 39,501 per tumor) in `all_events`; protein-coding genes in `events_hc` and `genes` |
 | Event rules (2.1) | PURPLE's | PURPLE's, unchanged |
-| PURPLE's QC rule (2.1) | applied | a column, `purple_qc_rule`, in `all_events`; applied in `amp_del_events` and `genes` |
+| PURPLE's QC rule (2.1) | applied | a column, `purple_qc_rule`, in `all_events`; applied in `events_hc` and `genes` |
 | REPORTED (panel `report*` columns) | REPORTED rows only | every row; `in_orange_report` marks ORANGE's |
 | Germline | REPORTED rows | none |
 | Arms | GAIN and LOSS only | every arm, ORANGE's call as a column |
@@ -449,7 +449,7 @@ gene the result is PURPLE's own.
   or telomere at the other. An SV end is a segment support of BND, INV,
   DEL, SGL, INS, INF, DUP or MULTIPLE (`SegmentSupport.isSV`; INF, an
   inferred breakend, counts). `all_events` keeps the record and the
-  column says `not applied`, `met` or `not met`; `amp_del_events` and
+  column says `not applied`, `met` or `not met`; `events_hc` and
   `genes` leave the `not met` records out.
 - **`gene_biotype`**: the Ensembl biotype of the gene's canonical
   transcript (the transcript of its canonical `cnv.gene.tsv` row) in
@@ -497,8 +497,8 @@ PAR2, by the rule and regions of 3.6 (`par_regions`).
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `genes` | a gene with at least one row in `amp_del_events`, by `total_count`, high to low | 2,378 |
-| `amp_del_events` | an AMP or DEL row of a protein-coding gene that the QC rule keeps | 2,652 |
+| `genes` | a gene with at least one row in `events_hc`, by `total_count`, high to low | 2,378 |
+| `events_hc` | an AMP or DEL row of a protein-coding gene that the QC rule keeps | 2,652 |
 | `arms` | a chromosome arm of a tumor (`chromosome_arm.tsv`) | 590 |
 | `samples` | a tumor: purity, ploidy, both sex calls, QC status, row counts | 14 |
 | `all_events` | a tumor, gene, transcript and event type: every record | 106,563 |
@@ -507,19 +507,23 @@ PAR2, by the rule and regions of 3.6 (`par_regions`).
 
 User decisions of 2026-12-05 for the first two sheets:
 
-- `amp_del_events` is the main event table: the rows of `all_events`
+- `events_hc` is the main event table: the rows of `all_events`
   of protein-coding genes (`gene_biotype` protein_coding) with event
   AMP above `amp_threshold` (`amp_candidate` FALSE) or DEL, and
   `purple_qc_rule` not `not met`. It has the columns of `all_events`
-  without `gene_biotype` and `amp_candidate`. PARTIAL_AMP, the
+  without `gene_biotype`, `amp_candidate` and `chromosome`. PARTIAL_AMP, the
   amplification candidates, HET_DEL, LOH, genes that are not
   protein-coding and the records the QC rule drops are in `all_events`
   only.
-- `genes` has the columns `gene`, `chromosome`, `band`, `gene_start`,
+- In `events_hc` and `genes`, `band` carries the chromosome
+  (`1p36.33`, `Xp11.4`) and there is no `chromosome` column; in
+  `all_events` `band` is as PURPLE writes it (`p36.33`), next to
+  `chromosome`.
+- `genes` has the columns `gene`, `band`, `gene_start`,
   `gene_end` (canonical transcript), `in_driver_panel`, `total_count`,
   `amp_count`, `del_count` and `with_normal`. `total_count` is the
   number of distinct tumors with an AMP or DEL row of the gene in
-  `amp_del_events`; `amp_count` and `del_count` split it by type (no
+  `events_hc`; `amp_count` and `del_count` split it by type (no
   tumor has both for one gene; checked, so `total_count` = `amp_count`
   + `del_count`). `with_normal` is text `n/m`: n of the m tumors of
   `total_count` have a matched normal. A gene with two transcripts
@@ -554,8 +558,8 @@ The run stops, naming the problem, if:
   canonical transcript of a `cnv.gene.tsv` gene, or a gene has no
   canonical row or two;
 - a gene with a row has no canonical transcript position, a gene has
-  both AMP and DEL in one tumor in `amp_del_events`, or a count of
-  `genes` differs from a recount of `amp_del_events`;
+  both AMP and DEL in one tumor in `events_hc`, or a count of
+  `genes` differs from a recount of `events_hc`;
 - `all_events` has more rows than an Excel sheet holds;
 - a column has no glossary entry, or an entry matches no column.
 
@@ -581,7 +585,7 @@ files by separate code equal the report's (5,336 typed rows, none
 missing, none extra); the workbook and the CSV hold the same rows; no
 row is of a PAR gene. The same script found `gene_biotype` equal to
 the biotype of each gene's canonical transcript by the Ensembl data's
-own canonical flag and gene names (33,540 genes); `amp_del_events`
+own canonical flag and gene names (33,540 genes); `events_hc`
 equal, row for row and value for value, to a rebuild from
 `all_events` that tests the copy numbers instead of `amp_candidate`
 (2,652 rows); and every count of `genes` equal to a recount by gene.
@@ -591,7 +595,7 @@ equal, row for row and value for value, to a rebuild from
 2026-12-05, second pipeline run of the cohort (14 tumors, 8 with a
 matched normal, 8 called male by AMBER):
 
-- `amp_del_events`: 2,652 rows (AMP 1,047, DEL 1,605), 0 to 797 per
+- `events_hc`: 2,652 rows (AMP 1,047, DEL 1,605), 0 to 797 per
   tumor; `purple_qc_rule` `met` 2,133, `not applied` 519; 44
   `male_sex_chromosome` rows. 2,375 of the rows are from the 6 tumors
   without a matched normal, 1,921 of them from the 3 cell lines.
@@ -629,7 +633,7 @@ matched normal, 8 called male by AMBER):
   `all_events` on `male_sex_chromosome`.
 - 6 of the 14 tumors have no matched normal, 3 of them cell lines;
   their copy number fit has no normal to lean on (`SV_CNV_ISSUES.md`
-  1.7). They give 90% of the rows of `amp_del_events`; `with_normal`
+  1.7). They give 90% of the rows of `events_hc`; `with_normal`
   shows how many of a gene's tumors have a normal.
 - `min_copy_number` is as PURPLE wrote it and can be negative.
 - What the report still leaves open: `SV_CNV_ISSUES.md` section 1.

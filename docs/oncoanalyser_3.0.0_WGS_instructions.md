@@ -612,6 +612,13 @@ sheets and columns that hold long text have fixed widths
   gene of the list given with `-g` is kept for every sample, in every
   sheet (`gene_cols` of `redact_xy` in the R script). Without `-g` there is
   no exception: the default list is made after the rule is applied.
+- Copy number rows of genes in the pseudoautosomal regions PAR1 and
+  PAR2 (`gene_cn`, `genes_of_interest_events`, and the AMP, PARTIAL_AMP,
+  DEL, HET_DEL, LOH and germline copy number rows of `drivers`) are left
+  out for every sample, also for genes of `-g` (user decision of
+  2026-12-05: PURPLE 4.4 cannot call their copy number reliably;
+  `docs/SV_CNV_ISSUES.md` 1.2). Their mutations and disruptions are
+  kept. Sheet `manifest` gives the number of rows left out.
 - DPYD status is from PEACH, which needs the normal; samples without
   one show `not assessed`.
 - The driver gene panel (for `panel_role` and the LOH rows of `gene_cn`) is read
@@ -844,7 +851,10 @@ germline gain or deletion and every arm gain or loss ORANGE lists, with
 the ORANGE fields unchanged and the PURPLE values each was built from,
 and the driver gene panel the run used. It stops if any
 ORANGE value differs from what ORANGE's rules give from the PURPLE
-files. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
+files. After that check it leaves out the gain/deletion records of
+genes in PAR1 and PAR2 (user decision of 2026-12-05; CRLF2 and
+PPP2R3B on the panel), whose copy number PURPLE 4.4 cannot call
+reliably. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
 driver rules.
 
 Then build the unified SV + CNV report from the SV report and the
@@ -858,7 +868,8 @@ It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` (sheets `genes`,
 `gene_by_tumor`, `records`, `about`, `glossary`) and a CSV of each of
 the first three: tumor counts per gene (every gene with a record, no
 tumor-count cutoff), one row per gene and tumor, and every SV event,
-copy number segment and arm record by position.
+copy number segment and arm record by position. Genes in PAR1 and PAR2
+have empty copy number counts (left out of the ORANGE CNV report).
 `docs/SV_CNV_REPORT.md` describes it; `docs/SV_CNV_ISSUES.md` lists its
 limits.
 

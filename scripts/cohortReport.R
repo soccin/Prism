@@ -7,7 +7,8 @@
 #
 # Reads the per-sample result tables under OUT and writes RES/prism_report.xlsx
 # plus one CSV per table in RES/data. The report counts and lists events; it
-# applies no significance test and no filter on sample class.
+# applies no significance test and no filter on sample class. Copy number
+# rows of genes in PAR1 and PAR2 are left out (PAR_REGIONS below).
 #
 # --genes: the genes of interest, one symbol per line. Without it they are
 #   the genes with a pipeline driver call of likelihood 0.8 or higher in at
@@ -33,6 +34,22 @@ CODING_EFFECTS <- c("MISSENSE", "NONSENSE_OR_FRAMESHIFT", "SPLICE")
 # Without --genes: the lowest driver likelihood that puts a gene on the
 # default list of genes of interest.
 DEFAULT_GOI_MIN_LIKELIHOOD <- 0.8
+
+# Pseudoautosomal regions, GRCh38 (user decision 2026-12-05): PURPLE 4.4
+# gives all of chrX one germline copy in a male sample, PAR1 and PAR2
+# included, so copy number calls of genes there are not reliable
+# (docs/SV_CNV_ISSUES.md 1.2). The copy number rows of a gene with any base
+# of any transcript in these regions are left out of gene_cn,
+# genes_of_interest_events and drivers, in every sample. Its other events
+# are kept. The same regions are in scripts/orangeCnvReport.R.
+PAR_REGIONS <- tribble(
+  ~chromosome, ~par_start, ~par_end,
+  "chrX", 10001, 2781479,
+  "chrX", 155701383, 156030895,
+  "chrY", 10001, 2781479,
+  "chrY", 56887903, 57217415
+)
+CN_DRIVER_TYPES <- c("AMP", "PARTIAL_AMP", "DEL", "HET_DEL", "LOH", "GERMLINE_DELETION", "GERMLINE_AMP")
 
 # ---- arguments ---------------------------------------------------------
 
@@ -272,7 +289,27 @@ if (genes_given) {
 log_msg("gene copy number")
 ploidy_tbl <- purity |> transmute(sample_name, ploidy = as.numeric(ploidy))
 
-gene_cn_all <- read_per_sample(samples, "gene_cn_file") |>
+gene_cn_raw <- read_per_sample(samples, "gene_cn_file")
+
+# Genes in PAR1 or PAR2 (see PAR_REGIONS): any base of any transcript.
+par_genes <- gene_cn_raw |>
+  distinct(chromosome, gene, start = as.numeric(start), end = as.numeric(end)) |>
+  inner_join(PAR_REGIONS, by = "chromosome", relationship = "many-to-many") |>
+  filter(start <= par_end, end >= par_start) |>
+  distinct(gene) |>
+  pull(gene) |>
+  sort()
+if (length(par_genes) == 0) {
+  stop("No gene of the PURPLE gene table in PAR1 or PAR2 (chromosome names not chrX, chrY?)", call. = FALSE)
+}
+# Rows are matched by gene name: a PAR gene name must not be used on
+# another chromosome.
+if (any(gene_cn_raw$gene %in% par_genes & !gene_cn_raw$chromosome %in% c("chrX", "chrY"))) {
+  stop("A PAR gene name is also used outside chrX and chrY", call. = FALSE)
+}
+par_dropped <- list()
+
+gene_cn_all <- gene_cn_raw |>
   filter(isCanonical == "true") |>
   mutate(across(
     c(start, end, minCopyNumber, maxCopyNumber, minMinorAlleleCopyNumber),
@@ -306,7 +343,14 @@ gene_cn <- gene_cn_all |>
     loh = minCopyNumber >= DEEP_DEL_MAX_CN &
       minMinorAlleleCopyNumber < LOH_MAX_MINOR_CN
   ) |>
-  redact_xy("chromosome", "gene_cn", "gene") |>
+  redact_xy("chromosome", "gene_cn", "gene")
+# Every row of a PAR gene is left out; counted are the rows with an event,
+# the rows data/gene_cn.csv would have held.
+par_dropped$gene_cn <- gene_cn |>
+  filter(gene %in% par_genes, (!is.na(cn_event) | loh) %in% TRUE) |>
+  nrow()
+gene_cn <- gene_cn |>
+  filter(!gene %in% par_genes) |>
   transmute(
     sample_name, gene, chromosome, band = chromosomeBand, start, end,
     cn_event, loh,
@@ -320,7 +364,7 @@ gene_cn <- gene_cn_all |>
     min_region_method = minRegionMethod,
     depth_window_count = depthWindowCount
   )
-rm(gene_cn_all)
+rm(gene_cn_all, gene_cn_raw)
 gene_cn_events <- gene_cn |> filter(!is.na(cn_event) | loh)
 
 # ---- somatic variants --------------------------------------------------
@@ -590,7 +634,14 @@ if (nrow(fusions) > 0) {
 
 log_msg("drivers and other tables")
 drivers <- read_per_sample(samples, "driver_file") |>
-  redact_xy("chromosome", "drivers", "gene") |>
+  redact_xy("chromosome", "drivers", "gene")
+# Copy number driver calls of PAR genes are left out (PAR_REGIONS);
+# mutation and disruption calls are kept.
+par_dropped$drivers <- drivers |>
+  filter(gene %in% par_genes, driver %in% CN_DRIVER_TYPES) |>
+  nrow()
+drivers <- drivers |>
+  filter(!(gene %in% par_genes & driver %in% CN_DRIVER_TYPES)) |>
   transmute(
     sample_name, gene, chromosome, band = chromosomeBand, driver,
     panel_role = category, likelihood_method = likelihoodMethod,
@@ -1124,6 +1175,7 @@ redacted_txt <- if (length(redacted) == 0) {
 } else {
   str_c(names(redacted), " ", unlist(redacted), collapse = "; ")
 }
+par_txt <- str_c(names(par_dropped), " ", unlist(par_dropped), collapse = "; ")
 
 # Where the genes of interest come from.
 goi_txt <- if (genes_given) {
@@ -1151,6 +1203,12 @@ manifest_text <- tribble(
     "on chrX and chrY are left out for {nrow(samples) - length(xy_ok_samples)} ",
     "samples (see xy_reported in the glossary), except the events in a gene ",
     "of a gene list given to the report; rows left out: {redacted_txt}. ",
+    "Copy number results (amplification, deletion, LOH) of the ",
+    "{length(par_genes)} genes in the pseudoautosomal regions PAR1 and PAR2 ",
+    "(the ends of chrX that are also on chrY) are left out for every sample, ",
+    "because they cannot be called reliably at this time: the pipeline counts ",
+    "one normal copy of these regions in a male, where there are two. Their ",
+    "mutations and structural variants are kept. Rows left out: {par_txt}. ",
     "The same tables are in data/ as CSV files for use in code; in Excel open ",
     "this workbook, because Excel changes some gene names to dates when it ",
     "opens a CSV."
@@ -1165,7 +1223,8 @@ manifest_text <- tribble(
     "FALSE does not mean the event was not detected). The genes of interest ",
     "are {goi_txt}. A gene ",
     "and sample with no event has no row. Partial amplifications are listed ",
-    "in this sheet only; gene_cn has no row for them."
+    "in this sheet only; gene_cn has no row for them. Copy number events of ",
+    "genes in PAR1 and PAR2 are not listed (see manifest)."
   ),
   "samples", "a tumor sample",
   "The sample's class and whether it has a matched normal, then its genome-wide results: purity and ploidy, whole genome duplication, microsatellite status, mutational burden, homologous recombination status, viruses, DPYD status, quality checks, and its number of structural variants and coding variants.",
@@ -1183,14 +1242,15 @@ manifest_text <- tribble(
     "(minor allele copy number below {LOH_MAX_MINOR_CN}, not a deep deletion) ",
     "for the genes of the driver panel and the genes of interest. One large ",
     "event gives one row for every gene it covers. data/gene_cn.csv also has ",
-    "the LOH rows of all other genes."
+    "the LOH rows of all other genes. Genes in PAR1 and PAR2 have no rows ",
+    "(see manifest)."
   ),
   "fusions", "a gene fusion in a sample",
   "Every gene fusion the pipeline predicts from the structural variants, whether or not it involves a known fusion gene, with both breakpoints, the exons joined, the reading frame and the read support. hmf_driver marks the fusions the pipeline lists as candidate drivers.",
   "viruses", "a virus found in a sample",
   "Viral sequence found in the tumor reads: the virus, how much of its genome is covered and how deeply, and the number of integration sites in the human genome.",
   "drivers", "a driver event in a sample",
-  "The pipeline's own list of candidate driver events (mutation, amplification, deletion, disruption) in the genes of its driver panel, each with the pipeline's estimate of the likelihood that the event is a driver. Most have a low likelihood. These are the events marked hmf_driver in the other sheets; fusions and viruses marked hmf_driver are not in this list.",
+  "The pipeline's own list of candidate driver events (mutation, amplification, deletion, disruption) in the genes of its driver panel, each with the pipeline's estimate of the likelihood that the event is a driver. Most have a low likelihood. These are the events marked hmf_driver in the other sheets; fusions and viruses marked hmf_driver are not in this list. Amplification, deletion and LOH calls of genes in PAR1 and PAR2 are left out (see manifest).",
   "arm_cn", "a chromosome arm",
   "Copy number of each chromosome arm in each sample, relative to the sample's ploidy: the median copy number of the arm minus the ploidy. Positive values are gains, negative values are losses. One column per sample.",
   "qc", "a quality warning for a sample",

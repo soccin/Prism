@@ -2,7 +2,11 @@
 
 Written while building `scripts/svCnvReport.R` (2026-11-25). The report
 itself is described in `SV_CNV_REPORT.md`. Numbers are from the run of
-that date (14 tumors, 5 without a matched normal).
+that date, the first pipeline run of the cohort (14 tumors, 5 without a
+matched normal). The cohort was later run again from FASTQ (14 tumors,
+6 without a matched normal; reports of 2026-12-05). The measurements
+below were not redone on that run; the issues concern the method and
+still apply. Counts of the current run: `SV_CNV_REPORT.md` section 8.
 
 Each issue says what was seen, why it matters, and what to do about it.
 Section 1 holds the points the Prism CNV report must address, because
@@ -11,7 +15,7 @@ they come from using the ORANGE CNV report as its stand-in.
 | # | Issue | Affects | Revisit in |
 |---|---|---|---|
 | 1.1 | Copy number is reported only for panel genes, and only some kinds per gene | every copy number count | Prism CNV |
-| 1.2 | Pseudoautosomal genes in male tumors: copy number and amplification (CRLF2) | the second gene of sheet `genes` | Prism CNV |
+| 1.2 | Pseudoautosomal genes in male tumors: copy number and amplification (CRLF2) | the second gene of sheet `genes` | decided: left out |
 | 1.3 | Deletions on chrX in male tumors | chrX DEL records | Prism CNV |
 | 1.4 | No row for a gain or loss without a reported panel gene | sheet `records` | Prism CNV |
 | 1.5 | The segment of an AMP, PARTIAL_AMP or LOH record is not the event's extent | CNV rows | Prism CNV |
@@ -58,6 +62,32 @@ For the Prism CNV report: decide the gene set (every gene of
 each kind, so that every gene has every count.
 
 ### 1.2 Pseudoautosomal genes in male tumors: copy number and amplification (CRLF2)
+
+**Decision (2026-12-05).** Hartwig has not addressed the problem
+described below, so Prism applies its own filter: the copy number
+records of every gene with any base of any transcript in PAR1 or PAR2
+(GRCh38: chrX and chrY 10,001 to 2,781,479; chrX 155,701,383 to
+156,030,895, chrY 56,887,903 to 57,217,415) are left out, in every
+sample, male or female, because they cannot be called reliably at this
+time. On the driver panel these genes are CRLF2 and PPP2R3B; about 40
+genes in all (PURPLE's gene table). Where:
+
+- `orangeCnvReport.R`: somatic and germline gain/deletion records,
+  after the checks against the PURPLE files; column `par_gene` on sheet
+  `driver_gene_panel`; rule and counts on sheet `about` (`par_genes`).
+  Arm records are kept.
+- `svCnvReport.R`: no copy number record of these genes reaches it;
+  their copy number counts are empty (not assessed), not 0. Their SV
+  events are kept and counted.
+- `cohortReport.R`: rows of these genes in `gene_cn` (and so in
+  `genes_of_interest_events`), and their AMP, PARTIAL_AMP, DEL, HET_DEL,
+  LOH and germline copy number rows in `drivers`; counts on sheet
+  `manifest`. Mutations and disruptions are kept.
+
+This is a filter, an exception to the rule of keeping every record. The
+dropped records are not listed in the reports. The ORANGE PDF reports
+of the pipeline still show them. The account below, from the run of
+2026-11-25, explains the problem and stays as the record of why.
 
 CRLF2 is in pseudoautosomal region 1 (PAR1, chrX up to 2,781,479 on
 GRCh38), where a male has two copies. It has an AMP record in 5 tumors
@@ -204,13 +234,13 @@ copies; the model assumes one.
   line has no normal cells, so every copy number of the cell lines
   needs a separate check.
 
-**State of this report.** Unchanged: the 5 AMP records are counted, and
-CRLF2 has `tumors_all_altered` of 6 (5 AMP, 1 fusion). Until the Prism
-CNV report replaces the records, read the 5 AMP records as not
-established (2 with no gain, 3 with a gain below the unhalved
-threshold) and the fusion as weakly supported.
+**State of this report (2026-11-25, before the decision above).** The
+5 AMP records were counted, and CRLF2 had `tumors_all_altered` of 6 (5
+AMP, 1 fusion). Since 2026-12-05 the AMP records are left out; the
+fusion is kept.
 
-For the Prism CNV report:
+Plan written before the decision, for the Prism CNV report; replaced
+for now by leaving the records out:
 
 - mark every record in PAR1 or PAR2, and keep it;
 - for a male tumor, compute PAR copy number with two germline copies

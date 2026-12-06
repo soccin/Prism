@@ -194,6 +194,18 @@ PURPLE's copy number driver rules (checked at `purple-v4.4`). PURPLE
 4.4 types germline amplifications GERMLINE_DELETION in its germline
 driver catalog; read `germlineStatus` instead.
 
+Pseudoautosomal genes (user decision 2026-12-05, an exception to the
+keep-every-record rule): after its checks, `orangeCnvReport.R` leaves
+out the somatic and germline gain/deletion records of every gene with
+any base of any `cnv.gene.tsv` transcript in PAR1 or PAR2 (GRCh38), in
+every sample, and marks those genes `par_gene` on sheet
+`driver_gene_panel`; `svCnvReport.R` leaves their copy number counts
+empty; `cohortReport.R` leaves out their `gene_cn` rows and copy number
+rows of `drivers`. SV events and mutations of these genes are kept.
+Reason: PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
+included (`docs/SV_CNV_ISSUES.md` 1.2). The reports give the rule and
+counts, not the dropped records.
+
 `scripts/svCnvReport.R` writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx`
 (sheets `genes`, `gene_by_tumor`, `records`, `about`, `glossary`; the
 first three also as CSV): the PASS somatic SV events of the SV report
@@ -312,6 +324,10 @@ Values that must stay in agreement across files:
 - `qcCohort.sh` uses the QSEE image of oncoanalyser 3.0.0
   (`hmftools-qsee:1.0--hdfd78af_0`, from `modules/local/qsee/main.nf`)
   and the QSEE 1.0 input file list. Check both on a pipeline upgrade.
+- The PAR1 and PAR2 coordinates (`par_regions` in
+  `scripts/orangeCnvReport.R`, `PAR_REGIONS` in `scripts/cohortReport.R`)
+  and the docs that state them (`docs/CNV_REPORT.md` 3.6,
+  `docs/SV_CNV_ISSUES.md` 1.2, `docs/prism_methods.md` section 4).
 - In `conf/iris.config`, `clusterOptions` (QOS) depends on the `queue`
   rule: it drops `--qos=priority` when the queue includes `cpushort`.
   Change them together.

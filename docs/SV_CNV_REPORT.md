@@ -57,10 +57,10 @@ only, and a germline record must not count as a tumor alteration.
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `genes` | a gene with any record | 8,249 |
-| `gene_by_tumor` | a gene in a tumor, with any record | 12,563 |
-| `records` | an SV event, a copy number segment or an arm gain or loss | 12,427 |
-| `about` | an item: a definition, a limit, a count | 25 |
+| `genes` | a gene with any record | 12,026 |
+| `gene_by_tumor` | a gene in a tumor, with any record | 19,185 |
+| `records` | an SV event, a copy number segment or an arm gain or loss | 20,401 |
+| `about` | an item: a definition, a limit, a count | 26 |
 | `glossary` | a column, the sheets that have it, what it holds | 95 |
 
 Cells with several values hold them sorted and joined with `;`. The
@@ -73,9 +73,9 @@ One row per record. `record` says which kind:
 
 | `record` | One row is | `type` | Rows |
 |---|---|---|---|
-| `SV` | a PASS somatic SV event (every row of `prism_sv_events.csv`) | LINX type: BND, DEL, DUP, INV, INS, SGL | 12,216 |
-| `CNV` | a copy number segment holding one or more ORANGE gene records | the ORANGE types of its genes: AMP, PARTIAL_AMP, DEL, LOH | 67 |
-| `ARM` | an ORANGE arm gain or loss | GAIN, LOSS | 144 |
+| `SV` | a PASS somatic SV event (every row of `prism_sv_events.csv`) | LINX type: BND, DEL, DUP, INV, INS, SGL | 20,190 |
+| `CNV` | a copy number segment holding one or more ORANGE gene records | the ORANGE types of its genes: AMP, PARTIAL_AMP, DEL, LOH | 71 |
+| `ARM` | an ORANGE arm gain or loss | GAIN, LOSS | 140 |
 
 Rows are sorted by tumor, chromosome, `start`, then ARM, CNV, SV, so an
 arm record comes before the segments and events on that arm.
@@ -130,9 +130,10 @@ does not name it. The link is made by position instead.
 **Rule.** A segment end and a breakend are the same point when they are
 in the same tumor, on the same chromosome and at most 1 base apart.
 The 1 base is what the data show, not a rule read in the PURPLE source:
-over all segments of the cohort, 22,000 of the 22,010 segment starts
-with SV support are within 1 base of a PASS breakend
-(`SV_CNV_ISSUES.md`, issue 2.8).
+over all segments of the first run of the cohort (2026-11-25; not
+redone on the current run), 22,000 of the 22,010 segment starts with SV
+support are within 1 base of a PASS breakend (`SV_CNV_ISSUES.md`, issue
+2.8).
 
 - A CNV row names the PASS events at its start (`start_event`) and at
   its end (`end_event`), and whether any of them is high confidence
@@ -211,9 +212,14 @@ altered columns.
 **Empty is not zero.** A copy number count is empty when ORANGE cannot
 report that kind for the gene: the gene is not on the driver gene
 panel, or the panel does not report the kind for it
-(`reportAmplification`, `reportDeletion`, `reportLoh`). Empty means not
-assessed; 0 means assessed and none reported. The script stops if a
-record exists for a kind the panel does not report for its gene.
+(`reportAmplification`, `reportDeletion`, `reportLoh`), or the gene is
+in PAR1 or PAR2 (`par_gene` on sheet `driver_gene_panel` of the ORANGE
+CNV report): since 2026-12-05 the ORANGE CNV report leaves the copy
+number records of those genes out (`CNV_REPORT.md` 3.6,
+`SV_CNV_ISSUES.md` 1.2). Their SV events are kept and counted. Empty
+means not assessed; 0 means assessed and none reported. The script
+stops if a record exists for a kind the panel does not report for its
+gene, or for a PAR gene.
 `in_driver_panel` and `role` (the panel's ONCO or TSG) are columns.
 
 **Which genes.** Every gene with a record is listed: the genes of
@@ -246,7 +252,9 @@ The script stops on any of these:
 - a `gene_by_tumor` row has no gene;
 - a fusion of two different genes on an event is not in `fusions_real`;
 - an ORANGE record of a gene outside the panel, of a kind the panel does
-  not report for the gene, or of a type with no decision;
+  not report for the gene, of a PAR gene, or of a type with no decision;
+  the panel sheet has no `par_gene` column, or it is not TRUE or FALSE
+  on every row;
 - records on one segment disagree; two segments of a tumor overlap;
 - (`gene`, `sample_id`) repeats in `gene_by_tumor`;
 - an altered count is above the number of tumors, below the largest of
@@ -264,7 +272,8 @@ The script stops on any of these:
 - the centromere or length of a chromosome differs between tumors;
 - the glossary and the columns differ.
 
-Checks made once, outside the script (2026-11-25):
+Checks made once, outside the script, on the first run of the cohort
+(2026-11-25; not redone on the current run):
 
 - **Independent recount.** `tumors_all_altered` and `tumors_hc_altered`
   were recomputed for all 8,249 genes from the two input reports by a
@@ -281,34 +290,36 @@ Checks made once, outside the script (2026-11-25):
 
 ## 8. Results of this run
 
-2026-11-25, 14 tumors.
+2026-12-05, second pipeline run of the cohort, 14 tumors (8 with a
+matched normal). The copy number side is after the PAR rule (the 6
+CRLF2 records are not in the ORANGE CNV report).
 
 | Item | Count |
 |---|---|
-| SV rows (PASS events) | 12,216 |
-| of those high confidence | 4,180 |
-| CNV rows (segments) | 67 |
-| ORANGE gene records behind them | 82 (80 gene and tumor pairs) |
-| ARM rows | 144 |
-| Segment ends with SV support | 115 of 134 |
-| of those linked to a PASS event | 115 |
-| of those linked to a high-confidence event | 72 |
-| SV events that bound a segment | 102 |
-| of those that name none of the segment's genes | 79 |
-| Rows of `gene_by_tumor` | 12,563 |
-| of those altered (all PASS) | 7,402 |
-| of those altered (high confidence) | 2,826 |
-| Gene and tumor pairs with a copy number record that an SV also names | 21 of 80 |
-| Genes on sheet `genes` (every gene with a record) | 8,249 |
-| of those altered in 1 or more tumors (all PASS) | 5,123 |
-| of those altered in 2 or more tumors (all PASS) | 1,450 |
-| of those altered in 2 or more tumors (high confidence) | 338 |
-| of those with 2 or more tumors in at least one count | 2,484 |
+| SV rows (PASS events) | 20,190 |
+| of those high confidence | 8,697 |
+| CNV rows (segments) | 71 |
+| ORANGE gene records behind them | 85 (83 gene and tumor pairs) |
+| ARM rows | 140 |
+| Segment ends with SV support | 123 of 142 |
+| of those linked to a PASS event | 123 |
+| of those linked to a high-confidence event | 82 |
+| SV events that bound a segment | 110 |
+| of those that name none of the segment's genes | 78 |
+| Rows of `gene_by_tumor` | 19,185 |
+| of those altered (all PASS) | 11,654 |
+| of those altered (high confidence) | 6,045 |
+| Gene and tumor pairs with a copy number record that an SV also names | 29 of 83 |
+| Genes on sheet `genes` (every gene with a record) | 12,026 |
+| of those altered in 1 or more tumors (all PASS) | 7,616 |
+| of those altered in 2 or more tumors (all PASS) | 2,563 |
+| of those altered in 2 or more tumors (high confidence) | 909 |
+| of those with 2 or more tumors in at least one count | 4,130 |
 
-Of the 2,484 genes with 2 or more tumors in at least one count, 49 are
-not on the SV report's `genes` sheet: 10 reach 2 tumors in a copy number
-count and 39 only in the combined altered count.
+Of the 4,130 genes with 2 or more tumors in at least one count, 80 are
+not on the SV report's `genes` sheet: 8 reach 2 tumors in a copy number
+count and 72 only in the combined altered count.
 
-CNV rows by type: DEL 32, AMP 22, PARTIAL_AMP 9, LOH 4. 10 of the 14
-tumors have a CNV row; 48 of the 67 rows are in the 5 tumors without a
-matched normal.
+CNV rows by type: DEL 31, AMP 20, PARTIAL_AMP 12, LOH 8. 9 of the 14
+tumors have a CNV
+row; 56 of the 71 rows are in the 6 tumors without a matched normal.

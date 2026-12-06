@@ -35,7 +35,9 @@
 # to the samples sheet. Without it every sample has class Tumor. Events
 # on chrX and chrY are reported only for samples with a value in a
 # manifest column named sex and a matched normal. Events in a gene of
-# GENES are reported for every sample.
+# GENES are reported for every sample. Copy number rows (gene_cn,
+# genes_of_interest_events, drivers) of genes in PAR1 and PAR2 are left
+# out for every sample; their mutations and disruptions are kept.
 # GENES is a text file with one gene symbol per line (# starts a
 # comment): the genes of interest. They get the first sheet,
 # genes_of_interest_events: every event in them, one row per event.

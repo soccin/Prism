@@ -4,6 +4,42 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
+## Unreleased
+
+### Changed
+
+- Copy number records of genes in the pseudoautosomal regions PAR1 and
+  PAR2 are left out of the reports (user decision of 2026-12-05):
+  PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
+  included, so their copy number cannot be called reliably
+  (`docs/SV_CNV_ISSUES.md` 1.2). `orangeCnvReport.R` drops their
+  somatic and germline gain/deletion records after its checks and adds
+  column `par_gene` to sheet `driver_gene_panel`; `svCnvReport.R`
+  leaves their copy number counts empty; `cohortReport.R` drops their
+  `gene_cn` rows and the copy number rows of `drivers`. SV events and
+  mutations of these genes are kept. Each workbook gives the rule and
+  the number of rows left out.
+
+### Fixed
+
+- `svCohort.R`: dictionary descriptions of `linx_fusion_n`,
+  `linx_fusion_side`, `linx_link_n` and `linx_cluster_driver_n` (they
+  are counts and a Prism column, not LINX columns).
+- `svCohort.R`: the BED region tracks and the RepeatMasker file are read
+  like every other input: as text, no quote handling, no value turned
+  into NA.
+- `postOA.sh` usage text lists IRanges and S4Vectors.
+
+### Docs
+
+- `docs/sv_cohort_filtered.columns.csv` updated with the four corrected
+  descriptions (reviewed: no other row differs).
+- Results in `docs/prism_methods.md`, `SV_REPORT.md`, `CNV_REPORT.md`,
+  `SV_CNV_REPORT.md` and `LINX_tables.md` are now from the build of
+  2026-12-05 on the second pipeline run of the cohort (14 groups, 22
+  samples). Measurements made by hand on the first run are kept and
+  labeled as such; they were not redone.
+
 ## v1.0.0 (2026-11-29)
 
 First release. Prism runs nf-core/oncoanalyser on IRIS and builds

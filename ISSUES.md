@@ -34,7 +34,8 @@ a large copy number event. Still present, each tracked in
 - `tumors_hc_altered` counts every copy number record, even when the
   events at its ends are not high confidence (1.9, 2.2); this is the
   shared-breakend problem below in another form;
-- no tumor-count cutoff, 8,249 genes; a gene filter is not chosen
+- no tumor-count cutoff, 12,026 genes (report of 2026-12-05); a gene
+  filter is not chosen
   (2.3);
 - large genes lead the list (2.5).
 
@@ -43,9 +44,9 @@ a large copy number event. Still present, each tracked in
 - **Small variants.** The old tables counted mutations, truncating
   variants, hotspots and biallelic calls; sheet `genes` does not. The
   data exist: `res/prism/cohort/data/somatic_variants.csv` (PASS
-  coding variants, run of 2026-11-18: 2,423 in 2,092 genes, 94
-  REPORTED). 1,936 of the 2,423 are in the 5 tumors without a matched
-  normal (934 in one cell line), so the rule for those tumors decides
+  coding variants, report of 2026-12-05 on the second run: 2,688 in
+  2,299 genes, 103 REPORTED). 2,210 of the 2,688 are in the 6 tumors
+  without a matched normal (934 in one cell line), so the rule for those tumors decides
   what a mutation count means. To decide before adding them to
   `gene_by_tumor` and `genes`:
   - which variants count: all PASS coding, REPORTED only, or
@@ -108,7 +109,10 @@ The table of the genes of interest with one row per gene and sample
 
 ## 2. Check resource settings on the next full run
 
-**Status:** open. Check after the next run from FASTQ.
+**Status:** open. Check after the next run from FASTQ. 2026-12-05: the
+cohort was rerun from FASTQ (2026-11-29 to 2026-11-30, 14 groups); its
+trace in `out/pipeline_info/` can now be used for this check, which
+has not been made yet.
 
 Reviewed 2026-11-29: not possible yet. No run since 2026-11-18;
 `out/pipeline_info/` has only that resume's trace (already analyzed),

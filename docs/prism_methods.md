@@ -30,6 +30,15 @@ of the fusion sheet and gene fusion counts; genes in fewer than 2
 tumors left out of the genes sheet); its events sheet keeps every PASS
 event with every value it shows.
 
+One exception removes records (user decision of 2026-12-05): the copy
+number records of genes in the pseudoautosomal regions PAR1 and PAR2
+are left out of the ORANGE CNV report (section 4), so also of the
+unified report (section 5), and of the cohort report (`gene_cn`,
+`genes_of_interest_events`, the copy number rows of `drivers`), because
+PURPLE 4.4 cannot call them reliably (`SV_CNV_ISSUES.md` 1.2). The SV
+table keeps everything, and SV events and mutations in those genes are
+kept in every report.
+
 ## Software
 
 | Software | Version | Source of the version |
@@ -194,9 +203,6 @@ that file is in the table, whatever its FILTER value.
 
 Every file is read as text (`col_character`, no quote handling, no
 value turned into NA), so values reach the table exactly as written.
-Exception: the BED region tracks and the RepeatMasker file are read as
-text with readr's default quote and NA handling, so a label written
-`NA` or in double quotes would not be kept as written.
 The one exception is the VCF missing value `.`: in QUAL, FILTER, INFO
 and FORMAT it is stored as an empty cell. The BAM read counts and the
 population sites are Prism's own intermediate files: their numbers are
@@ -375,8 +381,9 @@ values copied from a tool keep the tool's spelling (LINX writes
   an enhancer partner on the 5' side, `@<region>_<3' gene>`; anything
   else stops it. LINX names enhancer partners by region (`@IGH`,
   `@IGK`, `@BCL11B`) while the breakend's gene is another: in this
-  cohort 12 of 1,171 fusions, all `ENHANCER_PROMISCUOUS`, e.g.
-  `@IGH_PSD3` with 5' breakend gene IGHA1, `@BCL11B_LRP12` with RPL3P4.
+  cohort 29 of 2,158 fusions, all `ENHANCER_PROMISCUOUS`, e.g.
+  `@BCL11B_LRP12` with 5' breakend gene RPL3P4, `@BCL11B_FOXD2` with
+  LINC02914.
 - **Gene roles.** Each `breakend.tsv` row's `gene` is looked up in the
   driver gene panel (`DriverGenePanel.38.tsv`; 514 genes: 207 ONCO, 307
   TSG). The roles are collapsed from the same rows in the same order as
@@ -734,9 +741,9 @@ do not mark or remove anything.
 **Recount, `bamEvidence.sh` and `scripts/bamEvidence.py`.** One SLURM
 array task per BAM: every `OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam`
 (the REDUX output, duplicates marked), in sorted path order; in this
-project 23 BAMs (14 tumors, 9 normals). Each task counts its BAM at
+project 22 BAMs (14 tumors, 8 normals). Each task counts its BAM at
 every breakend of the cohort: every record of every group's
-`purple.sv.vcf.gz`, all FILTER values (32,965 records), not only the
+`purple.sv.vcf.gz`, all FILTER values (45,959 records), not only the
 records of its own group. Output:
 `res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`, one row per
 record: `group_id`, `id` (VCF ID) and the nine measures below, `NA`
@@ -774,8 +781,9 @@ pairs 1000 bases.
 This is a recount from the alignments, not a copy of ESVEE's counts.
 ESVEE assembles the reads, so it also counts reads that extend into an
 inserted sequence or a repeat without a clip at POS; `clip_n` and
-`split_n` can be lower than the VCF's `SF`. Measured on the NKTCL run
-(2026-11-25): `bam_tumor_split_n` is 0 at both breakends for 4,940 of
+`split_n` can be lower than the VCF's `SF`. Measured on the first run
+of this cohort (2026-11-25; not redone on the current run):
+`bam_tumor_split_n` is 0 at both breakends for 4,940 of
 the 10,145 two-breakend PASS events, all of which have `SF` of 1 or
 more (750 have more than 50). A `split_n` of 0 in another BAM is
 therefore not evidence that the event is absent there
@@ -797,7 +805,7 @@ there are BAMs.
 | `bam_other_normals_<summary>`, `bam_other_tumors_<summary>` | over the normal BAMs, or the tumor BAMs, of all other groups, at this record: `n` the number of BAMs; `clip_samples`, `split_samples`, `disc_samples` the number of them with `clip_n`, `split_n`, `disc_n` above 0; `split_reads`, `disc_reads` the sums of `split_n` and `disc_n` |
 
 In this cohort `bam_other_tumors_n` is 13 on every breakend, and
-`bam_other_normals_n` is 8 for a matched group and 9 (every normal) for
+`bam_other_normals_n` is 7 for a matched group and 8 (every normal) for
 a tumor-only group. The `split_*` summaries are empty where the
 breakend has no mate, the `disc_*` summaries where `disc_n` is not
 measured (the geometry is the same in every BAM).
@@ -810,11 +818,12 @@ PURPLE records one to one. The joins to the events are one to one, and
 `bam_tumor_depth` must be non-empty on every breakend.
 
 htslib warns "The index file is older than the data file" for several
-BAMs and one PURPLE SV VCF. In `out/` these index files have earlier
-modification times than their data files (for example a 174 GB BAM:
-index and the other files of its folder 13:40:06, BAM 13:56:25, all on
-2026-11-18). The warning compares file times only; the indexes were
-not rebuilt or compared with their files.
+BAMs (and, in the first run of the cohort, one PURPLE SV VCF). In
+`out/` these index files have earlier modification times than their
+data files (first run, for example a 174 GB BAM: index and the other
+files of its folder 13:40:06, BAM 13:56:25, all on 2026-11-18; the
+current run gives the same warning). The warning compares file times
+only; the indexes were not rebuilt or compared with their files.
 
 #### Population SV call sets
 
@@ -1150,6 +1159,13 @@ the region and cross-sample columns.
 
 **Results.**
 
+The builds of 2026-11-22 and 2026-11-23 were made on the first
+pipeline run of the cohort (9 groups with a matched normal, 5
+tumor-only), which was later replaced by a second run from FASTQ (8
+with a matched normal, 6 tumor-only). Their numbers are kept as the
+record of how the code was tested. The current table is the build of
+2026-12-05, the last item.
+
 - 2-group test, 2026-11-22: two groups of this project (one with a
   matched normal, one tumor-only; a reduced track folder of 18 tracks
   and part of RepeatMasker), 2,025 VCF records, 1,109 events, 341
@@ -1249,8 +1265,66 @@ the region and cross-sample columns.
   column dictionary equal to the reviewed copy, every check TRUE
   (`linx_tables_equal`, `gene_roles_equal`, `fusion_genes_equal`,
   `parquet_equal`, all per-group checks); one column empty in every row
-  (`end_info_INFERRED`), as before. This is the table the SV report
-  (section 2) reads.
+  (`end_info_INFERRED`), as before.
+
+- Build of the second run, 2026-12-05 (14 groups: 8 with a matched
+  normal, 6 tumor-only), Prism branch `fix/postoa-01` (commit
+  `3084de9` with the dictionary update below): `postOA.R` alone (job
+  17121976) to write `samples.tsv`, `bamEvidence.sh` (array job
+  17121991, 22 tasks, 22 BAMs (14 tumors, 8 normals) of 45,959 rows
+  each, 1,011,098 rows), then `postOA.sh`. The first `postOA.sh` (job
+  17123188) stopped at the dictionary check as intended: the
+  descriptions of `linx_fusion_n`, `linx_fusion_side`, `linx_link_n` and
+  `linx_cluster_driver_n` had changed, and no type, list separator or
+  other row; the new dictionary was copied over
+  `docs/sv_cohort_filtered.columns.csv`. The second (job 17123359, log
+  `out/logs/other/postOA.17123359.out`): 45,959 VCF records, 28,782
+  events x 458 columns; 61 duplicate columns dropped, 36 event-level
+  columns; column types string 48, integer 186, double 55, boolean 52,
+  `list<string>` 68, `list<integer>` 33, `list<double>` 4,
+  `list<boolean>` 12; one column empty in every row
+  (`end_info_INFERRED`). Every check was TRUE: all per-group checks in
+  all 14 groups, `linx_tables_equal`, `gene_roles_equal`,
+  `fusion_genes_equal` and `parquet_equal`. 21 LINX driver rows belong
+  to no event's cluster and are not in the table. 94 two-breakend events
+  have both breakends at identical coordinates: 8 INV (their LINX
+  breakend rows each placed once, on the end given by `isStart`), 74 DUP
+  whose LINX start is the VCF end (all PASS, all in tumor-only groups)
+  and 12 PON events, which LINX does not analyze. 13 single-breakend
+  events have 16 LINX end rows. Events by number of breakends, LINX and
+  FILTER:
+
+  | Breakends | In LINX | FILTER | Events |
+  |---|---|---|---|
+  | 1 | no | PON | 416 |
+  | 1 | yes | INFERRED | 7,396 |
+  | 1 | yes | PASS | 3,793 |
+  | 2 | no | PON | 780 |
+  | 2 | yes | PASS | 16,397 |
+
+  BAM columns: `start_bam_tumor_split_n` is non-empty on the 17,177
+  two-breakend events, `start_bam_tumor_disc_n` on 13,489 of them, and
+  `start_bam_normal_*` on the 13,821 events of matched groups.
+  `bam_other_tumors_n` is 13 on every breakend, `bam_other_normals_n` 7
+  in a matched group and 8 in a tumor-only group. Gene role elements:
+  start breakends ONCO 459, TSG 1,040, empty 56,789; end breakends ONCO
+  306, TSG 728, empty 34,366. Fusion elements: 4,316 (2,158 fusions:
+  2,069 on one SV, listed twice on it; 89 chained fusions on two SVs,
+  once on each); names `<5' gene>_<3' gene>` 4,258, enhancer-named 58
+  (29 fusions), other 0. 13 distinct reported fusions (group, name).
+  Population matches (of 45,959 breakends, 17,177 two-breakend events
+  and 5,543 DEL, DUP and INV events by VCF `SVTYPE`):
+
+  | Source | Breakends with a site within 100 bases | Events matched by breakpoints | Events matched by reciprocal overlap |
+  |---|---|---|---|
+  | `gnomad_sv` | 22,454 | 1,391 | 1,565 |
+  | `kgp_sv` | 4,220 | 507 | 596 |
+  | `dbvar_nstd166` | 4,478 | 471 | 606 |
+  | `dbvar_nstd200` | 3,704 | 521 | 701 |
+
+  The spot check (section 1.5) was run on this table (job 17123652),
+  with every value equal. This is the table the SV report (section 2)
+  reads.
 
 #### Changes after review
 
@@ -1313,10 +1387,36 @@ the matching, not the recount (`bamEvidence.py`) or the reduction to
 sites (`popSvSites.sh`, checked by its record counts). Lists are
 compared as sets.
 
-**Result.** Job 13317208, 2026-11-23, on the table of job 13303561
-(log `spotCheck.13317208.out` in the project folder): 300 events, 458
-breakends, 40 of them recounted with samtools. Every value was equal:
-31,772 values in 97 columns.
+**Result.** Job 17123652, 2026-12-05, on the table of the second run
+of the cohort (`postOA.sh` job 17123359; log
+`out/logs/other/spotCheck.17123652.out`): 300 events, 480 breakends, 40
+of them recounted with samtools. Every value was equal: 33,840 values
+in 97 columns.
+
+| Check | Columns | Values | Equal |
+|---|---|---|---|
+| `region_bed` | 18 | 8,640 | 8,640 |
+| `region_labels` | 4 | 1,920 | 1,920 |
+| `region_hmf` | 2 | 960 | 960 |
+| `centromere` | 1 | 480 | 480 |
+| `xs_breakend` | 11 | 5,280 | 5,280 |
+| `xs_pair` | 6 | 1,080 | 1,080 |
+| `bam_others` | 12 | 5,760 | 5,760 |
+| `bam_own` | 3 | 120 | 120 |
+| `pop_breakend` | 8 | 3,840 | 3,840 |
+| `pop_event` | 32 | 5,760 | 5,760 |
+
+This table was built with the track readers of `svCohort.R` changed to
+read every value as written (no `NA`, quote or trimming of spaces).
+Before the build both readers were run on every track file
+`svCohort.R` reads (the 18 BED tracks, RepeatMasker and the centromere
+models, every column used): the values were identical in all 20 files.
+
+Earlier results, on the first run of the cohort: job 13317208,
+2026-11-23, on the table of job 13303561 (log `spotCheck.13317208.out`
+in the project folder): 300 events, 458 breakends, 40 of them
+recounted with samtools. Every value was equal: 31,772 values in 97
+columns.
 
 Job 13361310, 2026-11-23, on the 458-column table of job 13347029
 (log `spotCheck.13361310.out`): the same seed, 300 events and 458
@@ -1374,7 +1474,7 @@ and every LINX fusion of it):
   parts of one gene (intragenic rearrangements, which the user treats
   as cryptic splice products), not two genes. They are left out of the
   fusion sheet, named `fusions_real`, and of the gene fusion counts
-  (96 fusions on 101 events in this run, counted in the `rule` sheet).
+  (102 fusions on 107 events in this run, counted in the `rule` sheet).
 - The `genes` sheet lists genes with 2 or more tumors in at least one
   count.
 
@@ -1383,14 +1483,17 @@ The high-confidence set follows the project rule: it is a column
 the `events_all` sheet keeps every PASS event. The flag rule is the
 user's decision of 2026-11-23.
 
-**Result.** 2026-11-23, on the table of `postOA.sh` job 13376226:
-12,216 PASS events, 4,180 high confidence (no flag); flags set:
-LINX ARTIFACT 4,233, region 3,363, other patients 2,338, population
-1,006, own normal 34 (`SV_REPORT.md` section 6.6).
+**Result.** 2026-12-05, on the table of `postOA.sh` job 17123359
+(second run of the cohort; report job 17123653, log
+`out/logs/other/prismReports.17123653.out`): 20,190 PASS events, 8,697
+high confidence (no flag); flags set: region 5,171, LINX ARTIFACT
+5,101, other patients 3,664, population 1,213, own normal 28
+(`SV_REPORT.md` section 6.6).
 
-**Review.** 2026-11-25: every sheet recomputed from the TSV copy of the
-table with separate code and compared with the workbook, no cell
-different. Checks added to `svReport.R` for a missing column, a missing
+**Review.** 2026-11-25, on the first run of the cohort (12,216 PASS
+events; not redone on the current run): every sheet recomputed from the
+TSV copy of the table with separate code and compared with the
+workbook, no cell different. Checks added to `svReport.R` for a missing column, a missing
 FILTER value, the LINX transcript lists and the fusion entries
 (`SV_REPORT.md` section 9); the workbook is unchanged. The same review
 measured what "no flag" does not cover (`SV_REPORT.md` section 6.7):
@@ -1423,9 +1526,9 @@ the LINX rows the ORANGE code selects, if a record cannot be placed on
 its event, or if `prism_sv_events.csv` does not hold the PASS events of
 the SV table. Full description: `SV_REPORT.md` section 13.
 
-**Result.** 2026-11-25, on the table of `postOA.sh` job 13376226: 9
-fusions on 9 PASS events (3 high confidence), 159 somatic breakend
-records on 152 PASS events (71 high confidence), 2 germline breakends;
+**Result.** 2026-12-05, on the table of `postOA.sh` job 17123359: 13
+fusions on 13 PASS events (5 high confidence), 281 somatic breakend
+records on 271 PASS events (154 high confidence), 2 germline breakends;
 no record on an INFERRED or PON event.
 
 ## 4. `scripts/orangeCnvReport.R`: the ORANGE CNV report
@@ -1458,10 +1561,25 @@ code selects, or if any ORANGE value differs from the value ORANGE's
 rule gives from the PURPLE files. Full description, with PURPLE's
 copy number driver rules (checked at `purple-v4.4`): `CNV_REPORT.md`.
 
-**Result.** 2026-11-25: 82 somatic records (AMP 25, PARTIAL_AMP 9,
-DEL 42, LOH 6) in 10 of 14 samples; 54 germline records in 6 of 9
-samples with a normal, all germline amplifications, which PURPLE 4.4
-types GERMLINE_DELETION; 144 arm records (79 GAIN, 65 LOSS).
+**Pseudoautosomal genes left out** (user decision of 2026-12-05). After
+those checks, every somatic and germline gain/deletion record of a gene
+with any base of any `cnv.gene.tsv` transcript in PAR1 or PAR2 is left
+out, in every sample. Regions (GRCh38): chrX and chrY 10,001 to
+2,781,479 (PAR1); chrX 155,701,383 to 156,030,895 and chrY 56,887,903
+to 57,217,415 (PAR2). Reason: PURPLE 4.4 gives all of chrX one germline
+copy in a male, these regions included, so their copy number cannot be
+called reliably (`SV_CNV_ISSUES.md` 1.2). On the driver panel this
+concerns CRLF2 and PPP2R3B; sheet `driver_gene_panel` marks them
+(`par_gene`), and sheet `about` (`par_genes`) gives the rule and the
+number of records left out. Arm records are kept. Details:
+`CNV_REPORT.md` 3.6.
+
+**Result.** 2026-12-05, second run of the cohort: 85 somatic records
+(AMP 23, PARTIAL_AMP 12, DEL 40, LOH 10) in 9 of 14 samples, after 6
+records of PAR genes (the CRLF2 AMP or PARTIAL_AMP records of 6
+samples) were left out; 36 germline records in 5 of 8 samples with a
+normal, all germline amplifications, which PURPLE 4.4 types
+GERMLINE_DELETION; 140 arm records (78 GAIN, 62 LOSS).
 
 ## 5. `scripts/svCnvReport.R`: the unified SV + CNV report
 
@@ -1506,22 +1624,26 @@ Rules set by the user on 2026-11-25:
   over high-confidence events.
 
 A copy number count is empty, not 0, when ORANGE cannot report that
-kind for the gene (not on the panel, or the panel does not report it).
+kind for the gene (not on the panel, or the panel does not report it),
+or when the gene is in PAR1 or PAR2, whose copy number records the
+ORANGE CNV report leaves out (section 4). SV events of those genes are
+kept and counted.
 
 The script stops if its SV counts differ from sheet `genes` of the SV
 report, if its copy number counts differ from the ORANGE sheet, if a
 gene and tumor pair repeats, or if an altered count is outside the
-range its per-kind counts allow. The altered counts were also
-recomputed by a different route for all genes with no difference, and
-the script was run on 11 changed copies of its inputs, each of which it
-rejected. Full description: `SV_CNV_REPORT.md`. Limits, including what
+range its per-kind counts allow. On the first run of the cohort
+(2026-11-25) the altered counts were also recomputed by a different
+route for all genes with no difference, and the script was run on 11
+changed copies of its inputs, each of which it rejected. Full description: `SV_CNV_REPORT.md`. Limits, including what
 the ORANGE copy number data lacks and the Prism CNV report must
 address: `SV_CNV_ISSUES.md`.
 
-**Result.** 2026-11-25: 12,427 records (12,216 SV events, 67 copy
-number segments from 82 ORANGE gene records, 144 arm records); all 115
-segment ends with SV support are linked to a PASS event, 72 to a
-high-confidence one; 12,563 gene and tumor rows, 7,402 altered (2,826
-by high-confidence events); 8,249 genes on sheet `genes`, 5,123 altered
-in at least one tumor, 1,450 altered in 2 or more tumors over all PASS
-events and 338 over high-confidence events.
+**Result.** 2026-12-05, second run of the cohort: 20,401 records
+(20,190 SV events, 71 copy number segments from 85 ORANGE gene
+records, 140 arm records); all 123 segment ends with SV support are
+linked to a PASS event, 82 to a high-confidence one; 19,185 gene and
+tumor rows, 11,654 altered (6,045 by high-confidence events); 12,026
+genes on sheet `genes`, 7,616 altered in at least one tumor, 2,563
+altered in 2 or more tumors over all PASS events and 909 over
+high-confidence events.

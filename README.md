@@ -292,10 +292,13 @@ All commands are run from the project folder.
     (AMP, PARTIAL_AMP, DEL, HET_DEL, LOH) of every gene of PURPLE's
     gene table in every tumor, by PURPLE's own rules applied to all
     genes instead of only the driver gene panel, with no REPORTED
-    selection (`gene_events`); tumor counts per gene (`genes`); every
-    chromosome arm with ORANGE's gain/loss call (`arms`). PURPLE's QC
-    rule that drops records without SV support is a column, not a
-    filter. It stops unless its records for the panel genes are exactly
+    selection. First come the tumors with AMP or DEL per gene
+    (`genes`) and the main event table (`amp_del_events`): AMP and DEL
+    of protein-coding genes that PURPLE's QC rule keeps. Then every
+    chromosome arm with ORANGE's gain/loss call (`arms`), and at the end
+    every record (`all_events`, also the CSV), where PURPLE's QC rule
+    that drops records without SV support is a column, not a filter.
+    It stops unless its records for the panel genes are exactly
     PURPLE's catalog rows. Genes in PAR1 and PAR2 are left out, for the
     reason given in step 5. No germline copy number. It needs `Rscript`
     with `tidyverse`, `fs` and `openxlsx`. Details:

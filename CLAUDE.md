@@ -42,7 +42,7 @@ Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DI
 Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set) into res/prism/sv/; about a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; seconds
-Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes left out, into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
 Rscript Prism/docs/dbScheme/scripts/fetchOrangeDatamodel.R orange-v5.0.1 DATAMODEL_DIR  # ORANGE data model sources
 Rscript Prism/docs/dbScheme/scripts/buildScheme.R --datamodel DATAMODEL_DIR --out-dir out  # rebuild docs/dbScheme tables
 ```
@@ -207,22 +207,30 @@ included (`docs/SV_CNV_ISSUES.md` 1.2). The reports give the rule and
 counts, not the dropped records.
 
 `scripts/prismCnvReport.R` writes `res/prism/cnv/prism_cnv_report.xlsx`
-(sheets `gene_events`, `genes`, `arms`, `samples`, `about`,
-`glossary`) and `prism_cnv_gene_events.csv` (user decisions of
-2026-12-05): the somatic copy number events of every `cnv.gene.tsv`
-row (gene and transcript) of every tumor, by PURPLE 4.4's copy number
-driver rules (`AmplificationDrivers`, `DeletionDrivers`) applied to
-all genes, not only the driver gene panel, and with no REPORTED
-selection. PURPLE's QC rule that drops records without SV support
-(WARN_DELETED_GENES, WARN_HIGH_COPY_NUMBER_NOISE) is the column
-`purple_qc_rule`, not a filter. For the panel genes the records the
+(sheets `genes`, `amp_del_events`, `arms`, `samples`, `all_events`,
+`about`, `glossary`) and `prism_cnv_gene_events.csv` (`all_events`;
+user decisions of 2026-12-05): the somatic copy number events of every
+`cnv.gene.tsv` row (gene and transcript) of every tumor, by PURPLE
+4.4's copy number driver rules (`AmplificationDrivers`,
+`DeletionDrivers`) applied to all genes, not only the driver gene
+panel, and with no REPORTED selection. In `all_events` PURPLE's QC
+rule that drops records without SV support (WARN_DELETED_GENES,
+WARN_HIGH_COPY_NUMBER_NOISE) is the column `purple_qc_rule`, not a
+filter. `amp_del_events`, the main table, keeps the AMP rows above the
+threshold (no `amp_candidate`) and the DEL rows of protein-coding
+genes that the QC rule keeps; protein-coding is the Ensembl biotype
+of the gene's canonical transcript in the Ensembl data cache PURPLE
+used (`-ensembl_data_dir`, `ensembl_trans_exon_data.csv`), readthrough
+genes Ensembl labels protein_coding included. Sheet `genes`, first:
+per gene of `amp_del_events`, `total_count`, `amp_count`, `del_count`
+(distinct tumors) and `with_normal` (`n/m`), sorted by `total_count`;
+no tumor-count cutoff. For the panel genes the records the
 rules keep must be exactly the copy number rows of PURPLE's somatic
 driver catalog (type, likelihood, reportedStatus, copy numbers), or
 the run stops; this tests the reading of PURPLE's code on every run.
 The panel's `amplificationRatio` and `hetDeletionThreshold` are used
 for all genes, so they must be the same for every panel gene. Sheet
-`genes`: distinct tumors per gene and type, and of these the tumors
-with a normal; no tumor-count cutoff. Sheet `arms`: every
+`arms`: every
 `chromosome_arm.tsv` row with ORANGE's call. No germline copy number
 (user: germline reporting can need IRB approval). There is no report
 that combines SV and copy number by gene: the unified SV + CNV report

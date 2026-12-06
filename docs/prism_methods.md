@@ -28,7 +28,10 @@ The SV report (section 2) has a confidence column and two user-decided
 exceptions in its summary sheets only (same-gene LINX fusions left out
 of the fusion sheet and gene fusion counts; genes in fewer than 2
 tumors left out of the genes sheet); its events sheet keeps every PASS
-event with every value it shows.
+event with every value it shows. The Prism CNV report (section 5)
+likewise selects in its first two sheets only (user decisions of
+2026-12-05: AMP and DEL of protein-coding genes that PURPLE's QC rule
+keeps); its `all_events` sheet keeps every record.
 
 One exception removes records (user decision of 2026-12-05): the copy
 number records of genes in the pseudoautosomal regions PAR1 and PAR2
@@ -1593,9 +1596,9 @@ files, not the ORANGE JSON.
 Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
-It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `gene_events`,
-`genes`, `arms`, `samples`, `about`, `glossary`) and
-`prism_cnv_gene_events.csv` (sheet `gene_events`).
+It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
+`amp_del_events`, `arms`, `samples`, `all_events`, `about`,
+`glossary`) and `prism_cnv_gene_events.csv` (sheet `all_events`).
 
 Definitions (PURPLE 4.4, `AmplificationDrivers`, `DeletionDrivers`,
 read at `purple-v4.4`), for every row of `cnv.gene.tsv` (one per gene
@@ -1618,32 +1621,53 @@ What PURPLE and ORANGE select, and what this report does instead:
 - PURPLE applies the rules to the 514 driver panel genes only; here
   they are applied to every gene.
 - PURPLE drops records without SV support in tumors with QC status
-  WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE; here they are kept
-  and marked (`purple_qc_rule`: `not applied`, `met`, `not met`).
+  WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE; `all_events` keeps
+  them and marks them (`purple_qc_rule`: `not applied`, `met`, `not
+  met`); `amp_del_events` and `genes` leave them out.
 - ORANGE lists only REPORTED rows (the panel reports that type for the
   gene); here every row is kept and ORANGE's are marked
   (`in_orange_report`).
 - No germline copy number (germline reporting can need IRB approval).
 - Rows of the 40 genes in PAR1 or PAR2 are left out (section 4).
 
-Added columns: `male_sex_chromosome` (chrX and chrY rows of a tumor
-AMBER calls male, where one germline copy makes every gene that is not
-DEL an LOH), `in_driver_panel`, `in_purple_catalog`. Sheet `genes`
-counts distinct tumors per gene and type, over all tumors and over the
-tumors with a matched normal; AMP and PARTIAL_AMP rows above the
-threshold and `amp_candidate` rows are counted in separate columns; no
-tumor-count cutoff. Sheet `arms` has every `chromosome_arm.tsv` row
-with ORANGE's GAIN/LOSS call on the arm's mean.
+Added columns: `gene_biotype` (the Ensembl biotype of the gene's
+canonical transcript, from the Ensembl data cache PURPLE used,
+`ensembl_trans_exon_data.csv`), `male_sex_chromosome` (chrX and chrY
+rows of a tumor AMBER calls male, where one germline copy makes every
+gene that is not DEL an LOH), `in_driver_panel`, `in_purple_catalog`.
+
+Sheets (user decisions of 2026-12-05):
+
+- `amp_del_events`, the main event table: the rows of `all_events`
+  of genes with `gene_biotype` protein_coding, with event AMP above
+  the threshold (no `amp_candidate`) or DEL, that PURPLE's QC rule
+  keeps. PARTIAL_AMP, candidates, HET_DEL, LOH, other genes and the
+  records the QC rule drops are in `all_events` only. Ensembl's
+  protein_coding includes some readthrough genes (named
+  `GENE1-GENE2`) and a few genes with LINC names; they are kept.
+  Immunoglobulin and T-cell receptor gene segments have their own
+  biotypes and are not included.
+- `genes`, first in the workbook: one row per gene of
+  `amp_del_events`, sorted by `total_count`, high to low. `total_count`
+  is the number of distinct tumors with AMP or DEL of the gene,
+  `amp_count` and `del_count` the tumors with each (no tumor has both
+  for one gene; checked), and `with_normal` is `n/m`: n of the m
+  tumors have a matched normal. No tumor-count cutoff.
+- `all_events`: every record of every gene and type.
+- `arms`: every `chromosome_arm.tsv` row with ORANGE's GAIN/LOSS call
+  on the arm's mean.
 
 Check on every run: for the panel genes, the records the rules keep
 must be exactly the copy number rows of PURPLE's somatic driver
 catalog, with the same likelihood, reportedStatus and copy numbers, or
-the run stops. On 2026-12-05 the script was run on 9 changed copies of
-its inputs, each of which it rejected at the check meant for it, and
-on an unchanged copy, which ran through; a separate script found the
-`in_orange_report` rows equal to the ORANGE CNV report's 85 somatic
-records and the `orange_call` arms equal to its 140 arm records, and
-recomputed the types of 2,000 random rows per tumor with no
+the run stops. On 2026-12-05 the script was run on 10 changed copies
+of its inputs, each of which it rejected at the check meant for it,
+and on an unchanged copy, which ran through; a separate script found
+the `in_orange_report` rows equal to the ORANGE CNV report's 85
+somatic records and the `orange_call` arms equal to its 140 arm
+records, recomputed the types of 2,000 random rows per tumor with no
+difference, found every `gene_biotype` equal to the Ensembl data's,
+and rebuilt `amp_del_events` and the counts of `genes` with no
 difference. Full description: `CNV_REPORT.md` section 5; what it
 leaves open: `SV_CNV_ISSUES.md` section 1.
 
@@ -1655,5 +1679,7 @@ the git history before that date.
 reproduced; 106,563 rows (AMP 6,172, 2,970 of them `amp_candidate`;
 PARTIAL_AMP 835, 523; DEL 6,365; HET_DEL 32,613; LOH 60,578) after
 658 rows of PAR genes were left out; 41,260 rows `not met`, in 7
-tumors; 18,186 `male_sex_chromosome` rows; 33,540 genes on sheet
-`genes`; 590 arms, 140 with an ORANGE call.
+tumors; 18,186 `male_sex_chromosome` rows; 590 arms, 140 with an
+ORANGE call. `amp_del_events`: 2,652 rows (AMP 1,047, DEL 1,605), 2,375
+of them from the 6 tumors without a matched normal; `genes`: 2,378
+protein-coding genes, 263 with 2 or more tumors, at most 4.

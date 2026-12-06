@@ -19,9 +19,10 @@ distinct tumors:
 - SV: sheet `genes` of `res/prism/sv/prism_sv_report.xlsx` (genes with
   2 or more tumors in a count; `docs/SV_REPORT.md`).
 - Copy number: sheet `genes` of `res/prism/cnv/prism_cnv_report.xlsx`
-  (every gene with an event by PURPLE's rules applied to all genes, one
-  count per type, over all tumors and over the tumors with a matched
-  normal; `docs/CNV_REPORT.md` section 5).
+  (protein-coding genes with AMP or DEL by PURPLE's rules applied to
+  all genes, records PURPLE's QC rule drops left out; tumors with AMP,
+  with DEL, in total, and how many have a matched normal;
+  `docs/CNV_REPORT.md` section 5).
 
 The table below is the state of the removed unified report's sheet
 `genes` (2026-11-29), kept as the record of what was decided:

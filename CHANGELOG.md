@@ -14,10 +14,13 @@ log.
   somatic copy number events of every gene of PURPLE's `cnv.gene.tsv`
   in every tumor, by PURPLE 4.4's copy number driver rules applied to
   all genes instead of the driver gene panel only, with no REPORTED
-  selection; PURPLE's QC rule that drops records without SV support is
-  a column. Sheets `gene_events`, `genes` (distinct tumors per gene and
-  type, also over the tumors with a matched normal), `arms` (every arm,
-  with ORANGE's call), `samples`, `about`, `glossary`. It stops unless
+  selection. Sheets: `genes` (tumors with AMP or DEL per gene:
+  `total_count`, `amp_count`, `del_count`, and `with_normal` as n/m),
+  `amp_del_events` (main table: AMP above the threshold and DEL of
+  protein-coding genes, by the Ensembl biotype PURPLE's data gives,
+  that PURPLE's QC rule keeps), `arms` (every arm, with ORANGE's call),
+  `samples`, `all_events` (every record of every gene and type, with
+  the QC rule as a column), `about`, `glossary`. It stops unless
   its records for the panel genes are exactly the copy number rows of
   PURPLE's somatic driver catalog. Genes in PAR1 and PAR2 are left out;
   no germline copy number. Described in `docs/CNV_REPORT.md` section 5.

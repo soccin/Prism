@@ -71,8 +71,10 @@ For the Prism CNV report: decide the gene set (every gene of
 `cnv.gene.tsv`, about 39,000 per tumor, is measured) and the rule for
 each kind, so that every gene has every count.
 
-**Prism CNV report (2026-12-05):** every gene of `cnv.gene.tsv`, every
-kind, by PURPLE's own rules (user decision); a count is 0, never empty.
+**Prism CNV report (2026-12-05):** `all_events` has every gene of
+`cnv.gene.tsv`, every kind, by PURPLE's own rules (user decision).
+Sheet `genes` counts AMP and DEL of protein-coding genes only (user
+decision); its counts are 0, never empty.
 
 ### 1.2 Pseudoautosomal genes in male tumors: copy number and amplification (CRLF2)
 
@@ -426,8 +428,9 @@ decided.
 
 **Prism CNV report (2026-12-05):** one row per type, from PURPLE's two
 rule sets (an amplification type and a deletion type can both be
-present, as PURPLE's catalog has them); HET_DEL is included for every
-gene.
+present, as PURPLE's catalog has them); HET_DEL is in `all_events` for
+every gene. `amp_del_events` and `genes` have AMP and DEL only (user
+decision).
 
 ### 1.7 Most copy number records are in tumors without a normal
 
@@ -443,9 +446,12 @@ do not split by it.
 For the Prism CNV report: consider counts split by `has_normal`, or
 PURPLE's QC status as a column.
 
-**Prism CNV report (2026-12-05):** sheet `genes` gives each count over
-all tumors and over the tumors with a matched normal (`_with_normal`);
-`has_normal` and `purple_qc_status` are on every row.
+**Prism CNV report (2026-12-05):** sheet `genes` gives, per gene,
+`with_normal` as `n/m`: n of the m tumors with AMP or DEL have a
+matched normal (the user found separate `_with_normal` columns
+unreadable). `has_normal` and `purple_qc_status` are on every event
+row. On this run 2,375 of the 2,652 rows of `amp_del_events` are from
+the 6 tumors without a normal.
 
 ### 1.8 PURPLE drops deletions without SV support in some tumors
 
@@ -463,8 +469,9 @@ so counts are not comparable across tumors. It also makes the link of
 section 4 of `SV_CNV_REPORT.md` (removed with the unified report) look
 more complete than it is in general.
 
-**Prism CNV report (2026-12-05):** the rule is not applied; column
-`purple_qc_rule` says for every row whether it applies and is met.
+**Prism CNV report (2026-12-05):** in `all_events` the rule is not
+applied; column `purple_qc_rule` says for every row whether it applies
+and is met. `amp_del_events` and `genes` apply it (user decision).
 
 ### 1.9 Copy number records have no confidence tier
 

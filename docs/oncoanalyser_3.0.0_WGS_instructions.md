@@ -864,14 +864,17 @@ a minute; needs only `res/prism/db/samples.tsv`):
 Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
-It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `gene_events`,
-`genes`, `arms`, `samples`, `about`, `glossary`) and
-`prism_cnv_gene_events.csv`: the somatic AMP, PARTIAL_AMP, DEL, HET_DEL
-and LOH events of every gene of PURPLE's gene table in every tumor, by
-PURPLE's own rules applied to all genes instead of only the driver gene
-panel, with no REPORTED selection; tumor counts per gene; every
-chromosome arm with ORANGE's call. PURPLE's QC rule that drops records
-without SV support is a column, not a filter. It stops unless its
+It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
+`amp_del_events`, `arms`, `samples`, `all_events`, `about`,
+`glossary`) and `prism_cnv_gene_events.csv` (`all_events`): the
+somatic AMP, PARTIAL_AMP, DEL, HET_DEL and LOH events of every gene of
+PURPLE's gene table in every tumor, by PURPLE's own rules applied to
+all genes instead of only the driver gene panel, with no REPORTED
+selection. `genes` counts the tumors with AMP or DEL per gene, from
+`amp_del_events`, the AMP and DEL rows of protein-coding genes that
+PURPLE's QC rule keeps; `all_events` keeps every record, with that QC
+rule as a column; `arms` has every chromosome arm with ORANGE's call.
+It stops unless its
 records for the panel genes are exactly PURPLE's catalog rows. Genes in
 PAR1 and PAR2 are left out; there is no germline copy number.
 `docs/CNV_REPORT.md` section 5 describes it; `docs/SV_CNV_ISSUES.md`

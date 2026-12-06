@@ -1,30 +1,40 @@
 # Unified SV + CNV report: issues, limits and points to revisit
 
-Written while building `scripts/svCnvReport.R` (2026-11-25). The report
-itself is described in `SV_CNV_REPORT.md`. Numbers are from the run of
-that date, the first pipeline run of the cohort (14 tumors, 5 without a
-matched normal). The cohort was later run again from FASTQ (14 tumors,
-6 without a matched normal; reports of 2026-12-05). The measurements
-below were not redone on that run; the issues concern the method and
-still apply. Counts of the current run: `SV_CNV_REPORT.md` section 8.
+Written while building `scripts/svCnvReport.R` (2026-11-25). That
+report, the unified SV + CNV report, was removed on 2026-12-05 (user
+decision): the script and its description (`SV_CNV_REPORT.md`) are in
+the git history before that date. Combining SV and copy number by gene
+is left to the cohort reports that will replace the current ones;
+section 2 stays as the record of what such a report has to handle.
+
+Section 1 holds the shortcomings of the ORANGE copy number data, which
+the unified report used, and so the points a Prism CNV report had to
+address. The Prism CNV report (`scripts/prismCnvReport.R`,
+`CNV_REPORT.md` section 5, 2026-12-05) addresses some of them; the
+column "Status" and a closing line in each issue say which.
+
+Numbers are from the run of 2026-11-25, the first pipeline run of the
+cohort (14 tumors, 5 without a matched normal), except in the lines on
+the Prism CNV report. The cohort was later run again from FASTQ (14
+tumors, 6 without a matched normal; reports of 2026-12-05). The
+measurements of the first run were not redone; the issues concern the
+method and still apply.
 
 Each issue says what was seen, why it matters, and what to do about it.
-Section 1 holds the points the Prism CNV report must address, because
-they come from using the ORANGE CNV report as its stand-in.
 
-| # | Issue | Affects | Revisit in |
+| # | Issue | Affects | Status |
 |---|---|---|---|
-| 1.1 | Copy number is reported only for panel genes, and only some kinds per gene | every copy number count | Prism CNV |
+| 1.1 | Copy number is reported only for panel genes, and only some kinds per gene | every copy number count | addressed by the Prism CNV report |
 | 1.2 | Pseudoautosomal genes in male tumors: copy number and amplification (CRLF2) | the second gene of sheet `genes` | decided: left out |
-| 1.3 | Deletions on chrX in male tumors | chrX DEL records | Prism CNV |
-| 1.4 | No row for a gain or loss without a reported panel gene | sheet `records` | Prism CNV |
-| 1.5 | The segment of an AMP, PARTIAL_AMP or LOH record is not the event's extent | CNV rows | Prism CNV |
-| 1.6 | One type per gene; HET_DEL never reported | `cnv_types` | Prism CNV |
-| 1.7 | Most copy number records are in tumors without a normal | all copy number counts | Prism CNV |
-| 1.8 | PURPLE drops deletions without SV support in some tumors | DEL counts | Prism CNV |
-| 1.9 | Copy number records have no confidence tier | `tumors_hc_altered` | Prism CNV |
-| 1.10 | Arm records: median reported, mean used | ARM rows | Prism CNV |
-| 1.11 | Two transcripts of one gene | `gene_by_tumor` | Prism CNV |
+| 1.3 | Deletions on chrX in male tumors | chrX DEL records | partly: marked, no rule per sex |
+| 1.4 | No row for a gain or loss without a reported panel gene | sheet `records` | open: no segment events yet |
+| 1.5 | The segment of an AMP, PARTIAL_AMP or LOH record is not the event's extent | CNV rows | open: no segment events yet |
+| 1.6 | One type per gene; HET_DEL never reported | `cnv_types` | addressed by the Prism CNV report |
+| 1.7 | Most copy number records are in tumors without a normal | all copy number counts | partly: counts with a normal |
+| 1.8 | PURPLE drops deletions without SV support in some tumors | DEL counts | addressed: a column |
+| 1.9 | Copy number records have no confidence tier | `tumors_hc_altered` | open |
+| 1.10 | Arm records: median reported, mean used | ARM rows | addressed: both given |
+| 1.11 | Two transcripts of one gene | `gene_by_tumor` | decided: one row per transcript |
 | 2.1 | An SV row sits at its start breakend only | sheet `records` | decided |
 | 2.2 | Segment ends bounded only by events that are not high confidence | the SV rule | SV rule |
 | 2.3 | Sheet `genes` has no tumor-count cutoff | sheet `genes` | decided |
@@ -61,6 +71,9 @@ For the Prism CNV report: decide the gene set (every gene of
 `cnv.gene.tsv`, about 39,000 per tumor, is measured) and the rule for
 each kind, so that every gene has every count.
 
+**Prism CNV report (2026-12-05):** every gene of `cnv.gene.tsv`, every
+kind, by PURPLE's own rules (user decision); a count is 0, never empty.
+
 ### 1.2 Pseudoautosomal genes in male tumors: copy number and amplification (CRLF2)
 
 **Decision (2026-12-05).** Hartwig has not addressed the problem
@@ -69,16 +82,17 @@ records of every gene with any base of any transcript in PAR1 or PAR2
 (GRCh38: chrX and chrY 10,001 to 2,781,479; chrX 155,701,383 to
 156,030,895, chrY 56,887,903 to 57,217,415) are left out, in every
 sample, male or female, because they cannot be called reliably at this
-time. On the driver panel these genes are CRLF2 and PPP2R3B; about 40
-genes in all (PURPLE's gene table). Where:
+time. On the driver panel these genes are CRLF2 and PPP2R3B; 40 genes
+in all (PURPLE's gene table). Where:
 
 - `orangeCnvReport.R`: somatic and germline gain/deletion records,
   after the checks against the PURPLE files; column `par_gene` on sheet
   `driver_gene_panel`; rule and counts on sheet `about` (`par_genes`).
   Arm records are kept.
-- `svCnvReport.R`: no copy number record of these genes reaches it;
-  their copy number counts are empty (not assessed), not 0. Their SV
-  events are kept and counted.
+- `prismCnvReport.R`: every row of these genes, after the check against
+  PURPLE's catalog; rule and count on sheet `about` (`par_genes`). Arm
+  rows are kept. (The unified report, removed since, left their copy
+  number counts empty.)
 - `cohortReport.R`: rows of these genes in `gene_cn` (and so in
   `genes_of_interest_events`), and their AMP, PARTIAL_AMP, DEL, HET_DEL,
   LOH and germline copy number rows in `drivers`; counts on sheet
@@ -351,6 +365,12 @@ AMBER call.
 For the Prism CNV report: record the sex call used for each tumor next
 to every chrX and chrY record, and decide the rule per sex.
 
+**Prism CNV report (2026-12-05):** both sex calls are on every row, and
+`male_sex_chromosome` marks chrX and chrY rows of tumors AMBER calls
+male. The rules are PURPLE's, unchanged, so in those tumors every gene
+there that is not DEL gets LOH, and one lost copy is a DEL. No rule per
+sex yet.
+
 ### 1.4 No row for a gain or loss without a reported panel gene
 
 A CNV row exists only where ORANGE has a gene record. PURPLE's
@@ -364,6 +384,9 @@ number. Every PASS breakend is at a segment boundary in 22,129 of
 
 For the Prism CNV report: the coordinate level should come from the
 segments, with a stated rule for which segments are gains and losses.
+
+**Prism CNV report (2026-12-05):** not addressed; it works by gene. A
+gene row gives the segment at the gene's minimum (`min_region_*`).
 
 ### 1.5 The segment of an AMP, PARTIAL_AMP or LOH record is not the event's extent
 
@@ -385,6 +408,10 @@ the ends of that one segment, not at the ends of the amplification.
 For the Prism CNV report: merge adjacent segments of one event by a
 stated rule, and give the event its own bounds.
 
+**Prism CNV report (2026-12-05):** not addressed. One large event puts
+every gene it covers into sheet `genes`, so neighboring genes share
+their counts.
+
 ### 1.6 One type per gene; HET_DEL never reported
 
 PURPLE looks for amplifications first, then deletions, and ORANGE lists
@@ -396,6 +423,11 @@ HET_DEL is reported for no gene of this panel, so a one-copy loss of a
 tumor suppressor is not in the report. If a later panel reports it, the
 script stops: whether HET_DEL makes a gene altered has not been
 decided.
+
+**Prism CNV report (2026-12-05):** one row per type, from PURPLE's two
+rule sets (an amplification type and a deletion type can both be
+present, as PURPLE's catalog has them); HET_DEL is included for every
+gene.
 
 ### 1.7 Most copy number records are in tumors without a normal
 
@@ -411,6 +443,10 @@ do not split by it.
 For the Prism CNV report: consider counts split by `has_normal`, or
 PURPLE's QC status as a column.
 
+**Prism CNV report (2026-12-05):** sheet `genes` gives each count over
+all tumors and over the tumors with a matched normal (`_with_normal`);
+`has_normal` and `purple_qc_status` are on every row.
+
 ### 1.8 PURPLE drops deletions without SV support in some tumors
 
 With QC status `WARN_DELETED_GENES` or high copy number noise PURPLE
@@ -424,8 +460,11 @@ same deletion can be reported in one tumor and not in another.
 Effect: 19 of the 67 CNV rows have an end without an SV event. In the
 tumors under that rule, rows of that kind are absent by construction,
 so counts are not comparable across tumors. It also makes the link of
-section 4 of `SV_CNV_REPORT.md` look more complete than it is in
-general.
+section 4 of `SV_CNV_REPORT.md` (removed with the unified report) look
+more complete than it is in general.
+
+**Prism CNV report (2026-12-05):** the rule is not applied; column
+`purple_qc_rule` says for every row whether it applies and is met.
 
 ### 1.9 Copy number records have no confidence tier
 
@@ -436,6 +475,10 @@ when both its ends are events that are not high confidence (issue 2.2).
 For the Prism CNV report: decide whether a copy number record gets a
 tier, and from what (PURPLE QC status, window count, support of the
 ends).
+
+**Prism CNV report (2026-12-05):** no tier. The inputs of one are
+columns: `purple_qc_rule`, `depth_window_count`, the support of the
+minimum region's ends.
 
 ### 1.10 Arm records: median reported, mean used
 
@@ -450,6 +493,10 @@ only and take no part in the gene counts: a gene lost with a whole arm
 is not altered by this report's rule unless ORANGE also has a gene
 record.
 
+**Prism CNV report (2026-12-05):** sheet `arms` has every arm with its
+mean and median and ORANGE's call on the mean. A gene on a lost arm has
+its own gene row there.
+
 ### 1.11 Two transcripts of one gene
 
 The panel reports a second transcript for some genes. CDKN2A has two
@@ -461,7 +508,14 @@ records.
 For the Prism CNV report: decide whether the unit is the gene or the
 transcript.
 
+**Prism CNV report (2026-12-05):** one row per `cnv.gene.tsv` row
+(gene and transcript; only CDKN2A has a second transcript); sheet
+`genes` counts a gene once per tumor.
+
 ## 2. Issues of the unified report
+
+The unified report was removed on 2026-12-05. These issues are kept
+for the report that will combine SV and copy number again.
 
 ### 2.1 An SV row sits at its start breakend only
 

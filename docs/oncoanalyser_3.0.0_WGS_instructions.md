@@ -857,21 +857,25 @@ PPP2R3B on the panel), whose copy number PURPLE 4.4 cannot call
 reliably. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
 driver rules.
 
-Then build the unified SV + CNV report from the SV report and the
-ORANGE CNV report (seconds):
+Then build the Prism CNV report (as a job or on a compute node; under
+a minute; needs only `res/prism/db/samples.tsv`):
 
 ```bash
-Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
-It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` (sheets `genes`,
-`gene_by_tumor`, `records`, `about`, `glossary`) and a CSV of each of
-the first three: tumor counts per gene (every gene with a record, no
-tumor-count cutoff), one row per gene and tumor, and every SV event,
-copy number segment and arm record by position. Genes in PAR1 and PAR2
-have empty copy number counts (left out of the ORANGE CNV report).
-`docs/SV_CNV_REPORT.md` describes it; `docs/SV_CNV_ISSUES.md` lists its
-limits.
+It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `gene_events`,
+`genes`, `arms`, `samples`, `about`, `glossary`) and
+`prism_cnv_gene_events.csv`: the somatic AMP, PARTIAL_AMP, DEL, HET_DEL
+and LOH events of every gene of PURPLE's gene table in every tumor, by
+PURPLE's own rules applied to all genes instead of only the driver gene
+panel, with no REPORTED selection; tumor counts per gene; every
+chromosome arm with ORANGE's call. PURPLE's QC rule that drops records
+without SV support is a column, not a filter. It stops unless its
+records for the panel genes are exactly PURPLE's catalog rows. Genes in
+PAR1 and PAR2 are left out; there is no germline copy number.
+`docs/CNV_REPORT.md` section 5 describes it; `docs/SV_CNV_ISSUES.md`
+section 1 lists what it leaves open.
 
 ## 8. Optional controls
 

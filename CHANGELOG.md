@@ -6,6 +6,31 @@ log.
 
 ## Unreleased
 
+### Added
+
+- `scripts/prismCnvReport.R`: the Prism CNV report
+  `res/prism/cnv/prism_cnv_report.xlsx` and
+  `prism_cnv_gene_events.csv` (user decisions of 2026-12-05). The
+  somatic copy number events of every gene of PURPLE's `cnv.gene.tsv`
+  in every tumor, by PURPLE 4.4's copy number driver rules applied to
+  all genes instead of the driver gene panel only, with no REPORTED
+  selection; PURPLE's QC rule that drops records without SV support is
+  a column. Sheets `gene_events`, `genes` (distinct tumors per gene and
+  type, also over the tumors with a matched normal), `arms` (every arm,
+  with ORANGE's call), `samples`, `about`, `glossary`. It stops unless
+  its records for the panel genes are exactly the copy number rows of
+  PURPLE's somatic driver catalog. Genes in PAR1 and PAR2 are left out;
+  no germline copy number. Described in `docs/CNV_REPORT.md` section 5.
+
+### Removed
+
+- `scripts/svCnvReport.R`, the unified SV + CNV report
+  (`res/prism/sv_cnv/`), and its description `docs/SV_CNV_REPORT.md`
+  (user decision of 2026-12-05). Combining SV and copy number by gene is
+  left to the cohort reports that will replace the current ones.
+  `docs/SV_CNV_ISSUES.md` stays: section 1 now says what the Prism CNV
+  report addresses, section 2 keeps the issues of the unified report.
+
 ### Changed
 
 - Copy number records of genes in the pseudoautosomal regions PAR1 and
@@ -14,11 +39,11 @@ log.
   included, so their copy number cannot be called reliably
   (`docs/SV_CNV_ISSUES.md` 1.2). `orangeCnvReport.R` drops their
   somatic and germline gain/deletion records after its checks and adds
-  column `par_gene` to sheet `driver_gene_panel`; `svCnvReport.R`
-  leaves their copy number counts empty; `cohortReport.R` drops their
-  `gene_cn` rows and the copy number rows of `drivers`. SV events and
-  mutations of these genes are kept. Each workbook gives the rule and
-  the number of rows left out.
+  column `par_gene` to sheet `driver_gene_panel`; `prismCnvReport.R`
+  drops their records; `cohortReport.R` drops their `gene_cn` rows and
+  the copy number rows of `drivers`. SV events and mutations of these
+  genes are kept. Each workbook gives the rule and the number of rows
+  left out.
 
 ### Fixed
 
@@ -34,8 +59,8 @@ log.
 
 - `docs/sv_cohort_filtered.columns.csv` updated with the four corrected
   descriptions (reviewed: no other row differs).
-- Results in `docs/prism_methods.md`, `SV_REPORT.md`, `CNV_REPORT.md`,
-  `SV_CNV_REPORT.md` and `LINX_tables.md` are now from the build of
+- Results in `docs/prism_methods.md`, `SV_REPORT.md`, `CNV_REPORT.md`
+  and `LINX_tables.md` are now from the build of
   2026-12-05 on the second pipeline run of the cohort (14 groups, 22
   samples). Measurements made by hand on the first run are kept and
   labeled as such; they were not redone.

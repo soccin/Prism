@@ -39,10 +39,10 @@ sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record 
 Rscript --vanilla Prism/docs/scripts/checkLinx.R [OUT_DIR]  # recheck the LINX rows of docs/ACTUAL_METHODS.md
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]  # rebuild the sources from sv_cohort_filtered and compare; recompute gene roles and fusion genes; check the Parquet copy (postOA.sh step 4)
 Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 10 minutes)
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set) into res/prism/sv/; about a minute
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; summary sheets protein-coding genes only, biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; seconds
-Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]  # unified SV + CNV report from prism_sv_events.csv, prism_sv_report.xlsx and orange_cnv_report.xlsx (run svReport.R and orangeCnvReport.R first), into res/prism/sv_cnv/prism_sv_cnv_report.xlsx and three CSVs; seconds
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
 Rscript Prism/docs/dbScheme/scripts/fetchOrangeDatamodel.R orange-v5.0.1 DATAMODEL_DIR  # ORANGE data model sources
 Rscript Prism/docs/dbScheme/scripts/buildScheme.R --datamodel DATAMODEL_DIR --out-dir out  # rebuild docs/dbScheme tables
 ```
@@ -160,7 +160,17 @@ products; LINX calls no splicing), left out of the fusion sheet
 (`fusions_real`) and the
 gene fusion counts, kept on the events sheets; `genes`
 keeps genes with 2 or more tumors in at least one count (user
-decisions). It stops if an SV table column it reads is missing, if a
+decisions). User decisions of 2026-12-05: `genes` lists protein-coding
+genes only, `fusions_real` fusions with at least one protein-coding
+partner (with `band_5p`, `band_3p`), `events_hc` high-confidence events
+with a protein-coding gene in a gene column; protein-coding is the
+Ensembl biotype of the canonical transcript in the Ensembl data cache
+LINX used (`-ensembl_data_dir` in
+`OA_DIR/logs/<group>/linx_somatic.<group>.command.*`); a fusion partner
+that LINX's known fusion file defines as a region (C19MC) is allowed
+and has no band; any other gene name not in the Ensembl data stops the
+run. `events_all` and `prism_sv_events.csv` keep every PASS event. It
+stops if an SV table column it reads is missing, if a
 column has no glossary entry or an entry matches no column (all its
 checks: `docs/SV_REPORT.md` section 9; what "no flag" does and does
 not prove: section 6.7). `docs/SV_REPORT.md` describes it in full,
@@ -188,8 +198,8 @@ gene panel PURPLE used (path read from
 `out/logs/<group>/purple.<group>.command.*`; replaceable with
 oncoanalyser's `driver_gene_panel` parameter). It recomputes every
 ORANGE value from the PURPLE files by ORANGE 5.0.1's rules and stops on
-any difference. There is no Prism CNV event table yet, so records are
-not linked to Prism events. Described in `docs/CNV_REPORT.md`, with
+any difference. Its somatic records are the rows of the Prism CNV
+report with `in_orange_report` TRUE. Described in `docs/CNV_REPORT.md`, with
 PURPLE's copy number driver rules (checked at `purple-v4.4`). PURPLE
 4.4 types germline amplifications GERMLINE_DELETION in its germline
 driver catalog; read `germlineStatus` instead.
@@ -199,33 +209,46 @@ keep-every-record rule): after its checks, `orangeCnvReport.R` leaves
 out the somatic and germline gain/deletion records of every gene with
 any base of any `cnv.gene.tsv` transcript in PAR1 or PAR2 (GRCh38), in
 every sample, and marks those genes `par_gene` on sheet
-`driver_gene_panel`; `svCnvReport.R` leaves their copy number counts
-empty; `cohortReport.R` leaves out their `gene_cn` rows and copy number
+`driver_gene_panel`; `prismCnvReport.R` leaves out their records;
+`cohortReport.R` leaves out their `gene_cn` rows and copy number
 rows of `drivers`. SV events and mutations of these genes are kept.
 Reason: PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
 included (`docs/SV_CNV_ISSUES.md` 1.2). The reports give the rule and
 counts, not the dropped records.
 
-`scripts/svCnvReport.R` writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx`
-(sheets `genes`, `gene_by_tumor`, `records`, `about`, `glossary`; the
-first three also as CSV): the PASS somatic SV events of the SV report
-and the somatic records of the ORANGE CNV report in one workbook. It
-reads the two finished reports, not pipeline files (plus PURPLE
-`cnv.somatic.tsv` for arm bounds); the ORANGE CNV report stands in for
-the planned Prism CNV report. Rules (user decisions of 2026-11-25):
-every gene count is distinct tumors, made from `gene_by_tumor` (key
-gene and tumor, unique); a gene is altered in a tumor when an SV
-disrupts it, it is in a fusion of two different genes, or it has an
-AMP, PARTIAL_AMP, DEL or LOH record; at-breakend only is not altered;
-the SV events at the ends of a copy number segment (same tumor and
-chromosome, within 1 base) are linked and add no count; a copy number
-count is empty, not 0, when ORANGE cannot report that kind for the
-gene; sheet `genes` lists every gene with a record, with no tumor-count
-cutoff; germline records are left out. It stops if its SV counts differ
-from sheet `genes` of the SV report. Described in
-`docs/SV_CNV_REPORT.md`; limits and points to revisit, including what
-the Prism CNV report must address, in `docs/SV_CNV_ISSUES.md`. Update
-both with any change to the script.
+`scripts/prismCnvReport.R` writes `res/prism/cnv/prism_cnv_report.xlsx`
+(sheets `genes`, `events_hc`, `arms`, `samples`, `all_events`,
+`about`, `glossary`) and `prism_cnv_gene_events.csv` (`all_events`;
+user decisions of 2026-12-05): the somatic copy number events of every
+`cnv.gene.tsv` row (gene and transcript) of every tumor, by PURPLE
+4.4's copy number driver rules (`AmplificationDrivers`,
+`DeletionDrivers`) applied to all genes, not only the driver gene
+panel, and with no REPORTED selection. In `all_events` PURPLE's QC
+rule that drops records without SV support (WARN_DELETED_GENES,
+WARN_HIGH_COPY_NUMBER_NOISE) is the column `purple_qc_rule`, not a
+filter. `events_hc`, the main table, keeps the AMP rows above the
+threshold (no `amp_candidate`) and the DEL rows of protein-coding
+genes that the QC rule keeps; protein-coding is the Ensembl biotype
+of the gene's canonical transcript in the Ensembl data cache PURPLE
+used (`-ensembl_data_dir`, `ensembl_trans_exon_data.csv`), readthrough
+genes Ensembl labels protein_coding included. Sheet `genes`, first:
+per gene of `events_hc`, `total_count`, `amp_count`, `del_count`
+(distinct tumors) and `with_normal` (`n/m`), sorted by `total_count`;
+no tumor-count cutoff. For the panel genes the records the
+rules keep must be exactly the copy number rows of PURPLE's somatic
+driver catalog (type, likelihood, reportedStatus, copy numbers), or
+the run stops; this tests the reading of PURPLE's code on every run.
+The panel's `amplificationRatio` and `hetDeletionThreshold` are used
+for all genes, so they must be the same for every panel gene. Sheet
+`arms`: every
+`chromosome_arm.tsv` row with ORANGE's call. No germline copy number
+(user: germline reporting can need IRB approval). There is no report
+that combines SV and copy number by gene: the unified SV + CNV report
+(`svCnvReport.R`) was removed on 2026-12-05 (in git history before
+that date); combining is left to the cohort reports that will replace
+the current ones. Described in `docs/CNV_REPORT.md` section 5; what
+it still leaves open in `docs/SV_CNV_ISSUES.md` section 1. Update both
+with any change to the script.
 
 Any statement about what a Hartwig tool does goes into
 `docs/ACTUAL_METHODS.md` (or `SV_REPORT.md`, `CNV_REPORT.md`) only
@@ -253,7 +276,7 @@ Checks after a change (there is no test suite):
 ```
 bash -n Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
 shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
-Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/svCnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
+Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/bamEvidence.py
@@ -325,9 +348,11 @@ Values that must stay in agreement across files:
   (`hmftools-qsee:1.0--hdfd78af_0`, from `modules/local/qsee/main.nf`)
   and the QSEE 1.0 input file list. Check both on a pipeline upgrade.
 - The PAR1 and PAR2 coordinates (`par_regions` in
-  `scripts/orangeCnvReport.R`, `PAR_REGIONS` in `scripts/cohortReport.R`)
+  `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`,
+  `PAR_REGIONS` in `scripts/cohortReport.R`)
   and the docs that state them (`docs/CNV_REPORT.md` 3.6,
-  `docs/SV_CNV_ISSUES.md` 1.2, `docs/prism_methods.md` section 4).
+  `docs/SV_CNV_ISSUES.md` 1.2, `docs/prism_methods.md` sections 4
+  and 5).
 - In `conf/iris.config`, `clusterOptions` (QOS) depends on the `queue`
   rule: it drops `--qos=priority` when the queue includes `cpushort`.
   Change them together.

@@ -1,11 +1,13 @@
 # Copy number reports
 
 This document covers the copy number (CNV) results Prism makes after
-oncoanalyser. For now that is the ORANGE CNV report,
-`scripts/orangeCnvReport.R`, which collects ORANGE's copy number records
-of every sample and checks them against the PURPLE files. A cohort CNV
-event list and report (`prism_cnv_events`, `prism_cnv_report`) is
-planned and will be described here.
+oncoanalyser: the ORANGE CNV report, `scripts/orangeCnvReport.R`, which
+collects ORANGE's copy number records of every sample and checks them
+against the PURPLE files (section 3), and the Prism CNV report,
+`scripts/prismCnvReport.R`, which applies PURPLE's copy number rules to
+every gene, without the driver panel and reporting selection of PURPLE
+and ORANGE (section 5). A list of copy number segments as events of
+their own is not built yet (`SV_CNV_ISSUES.md` 1.4, 1.5).
 
 Every statement about a Hartwig tool below was checked in its source
 code at the tag the run used (PURPLE `purple-v4.4`, ORANGE
@@ -21,6 +23,7 @@ Contents:
 2. How PURPLE calls copy number drivers
 3. The ORANGE CNV report (`scripts/orangeCnvReport.R`)
 4. Traps in the PURPLE and ORANGE output
+5. The Prism CNV report (`scripts/prismCnvReport.R`)
 
 ## 1. The copy number files
 
@@ -53,6 +56,8 @@ Selected records, made from the primary files:
 | LINX `linx.driver.catalog.tsv` | PURPLE's REPORTED rows, unchanged (`ACTUAL_METHODS.md`) |
 | ORANGE JSON `purple.somaticGainsDels`, `germlineGainsDels`, `armCopyNumberAbberations` | section 3 |
 | cohort report `gene_cn`, `arm_cn` (`cohortReport.R`) | Prism's own thresholds on `cnv.gene.tsv` and `chromosome_arm.tsv` |
+| Prism CNV report `all_events` (`prismCnvReport.R`) | PURPLE's rules of 2.1 on every gene of `cnv.gene.tsv`, not only panel genes, with the QC rule as a column (section 5) |
+| Prism CNV report `events_hc`, `genes` | of these, AMP above the threshold and DEL of protein-coding genes that the QC rule keeps (5.4) |
 
 ## 2. How PURPLE calls copy number drivers
 
@@ -129,9 +134,10 @@ short list of copy number events in its `purple` section.
 `res/prism/cnv/orange_cnv_report.xlsx`, with the ORANGE fields
 unchanged, and adds the PURPLE values each record was built from (user
 request, 2026-11-25). It does for copy number what the ORANGE SV report
-does for SVs (`SV_REPORT.md` section 13). There is no Prism CNV event
-table yet, so records are linked to PURPLE's rows, not to Prism events.
-Records of genes in PAR1 and PAR2 are left out (3.6).
+does for SVs (`SV_REPORT.md` section 13). Records are linked to
+PURPLE's rows; its somatic records are the rows of the Prism CNV report
+with `in_orange_report` TRUE (section 5). Records of genes in PAR1 and
+PAR2 are left out (3.6).
 
 ### 3.1 What ORANGE lists
 
@@ -308,8 +314,7 @@ to 57,217,415 (PAR2). In this pipeline's gene table that is 40 genes,
 two of them on the driver panel (CRLF2, PPP2R3B).
 
 - Sheet `driver_gene_panel` gets a column `par_gene` (TRUE for those
-  genes); `svCnvReport.R` reads it to leave their copy number counts
-  empty.
+  genes).
 - Sheet `about` has a row `par_genes` with the rule and the number of
   somatic and germline records left out; the rows `somatic_gains_dels`
   and `germline_gains_dels` give the same numbers. The records
@@ -322,9 +327,10 @@ two of them on the driver panel (CRLF2, PPP2R3B).
   a PAR gene name is also used on another chromosome (records are
   matched by gene name).
 
-The cohort report applies the same rule with the same regions
-(`cohortReport.R`, `PAR_REGIONS`). The ORANGE PDF reports of the
-pipeline still show the records.
+The cohort report and the Prism CNV report apply the same rule with
+the same regions (`cohortReport.R`, `PAR_REGIONS`; `prismCnvReport.R`,
+`par_regions`; section 5.3). The ORANGE PDF reports of the pipeline
+still show the records.
 
 ## 4. Traps in the PURPLE and ORANGE output
 
@@ -386,3 +392,248 @@ gene is higher than the gene and not resolved by depth. The same code is in purp
 master of 2026-11-18. Full account, with the per-tumor values:
 `SV_CNV_ISSUES.md`, issue 1.2. Until 2026-12-05 the report listed the
 records unchanged; they are now left out (3.6).
+
+## 5. The Prism CNV report (`scripts/prismCnvReport.R`)
+
+User decisions of 2026-12-05: a copy number report without the driver
+selection of PURPLE and ORANGE, with genes in PAR1 and PAR2 left out
+(3.6) and no germline copy number (germline reporting can need IRB
+approval). It reads PURPLE's primary files, not the ORANGE JSON. The
+ORANGE CNV report (section 3) stays as the record of what the
+pipeline's own reports show. Later the same day the user set its
+layout: the tumor counts per gene first, then a main event table of
+AMP and DEL in protein-coding genes, and the full event table at the
+end (5.4).
+
+### 5.1 What differs from ORANGE
+
+| | ORANGE CNV report | Prism CNV report |
+|---|---|---|
+| Genes | the 514 of the driver gene panel | every row of `cnv.gene.tsv` (39,073 or 39,501 per tumor) in `all_events`; protein-coding genes in `events_hc` and `genes` |
+| Event rules (2.1) | PURPLE's | PURPLE's, unchanged |
+| PURPLE's QC rule (2.1) | applied | a column, `purple_qc_rule`, in `all_events`; applied in `events_hc` and `genes` |
+| REPORTED (panel `report*` columns) | REPORTED rows only | every row; `in_orange_report` marks ORANGE's |
+| Germline | REPORTED rows | none |
+| Arms | GAIN and LOSS only | every arm, ORANGE's call as a column |
+
+### 5.2 The rule
+
+PURPLE 4.4's copy number driver rules (`AmplificationDrivers`,
+`DeletionDrivers`, `PurpleCommon`, `SegmentSupport`; read at
+`purple-v4.4`), applied to every `cnv.gene.tsv` row instead of only
+those of panel genes. PURPLE tests every row of the same table (the
+list it writes to `cnv.gene.tsv`, `PurpleApplication`), so for a panel
+gene the result is PURPLE's own.
+
+- **AMP**: minimum copy number above `amp_threshold`, the sample
+  ploidy x 3 (the panel's `amplificationRatio`), halved on chrX if
+  `purple.qc` `AmberGender` is MALE. **PARTIAL_AMP**: only the maximum
+  is above it. If neither, the same test at 0.85 x the threshold gives
+  the same type with `amp_candidate` TRUE (PURPLE's driver likelihood
+  0).
+- **DEL**: minimum copy number below 0.5. **HET_DEL** (chr1 to chr22,
+  ploidy above 0): not DEL and minimum / ploidy below 0.6 (the panel's
+  `hetDeletionThreshold`). **LOH**: neither, and minimum minor allele
+  copy number below 0.5.
+- The two sets are tested separately, so a gene can have one row of
+  each (for example PARTIAL_AMP and DEL, or AMP and LOH), as in
+  PURPLE's catalog (4.1).
+- `amplificationRatio` and `hetDeletionThreshold` are per gene in the
+  panel, 3 and 0.6 for all 514 genes. Genes outside the panel get these
+  values; the run stops if they ever differ between panel genes.
+- **`purple_qc_rule`**: PURPLE drops records by the tumor's QC status.
+  With WARN_HIGH_COPY_NUMBER_NOISE an AMP or PARTIAL_AMP needs an SV at
+  one end of the gene's minimum region; with WARN_DELETED_GENES or
+  WARN_HIGH_COPY_NUMBER_NOISE a DEL, HET_DEL or LOH needs SVs at both
+  ends, or a region under 10 Mb with an SV at one end and a centromere
+  or telomere at the other. An SV end is a segment support of BND, INV,
+  DEL, SGL, INS, INF, DUP or MULTIPLE (`SegmentSupport.isSV`; INF, an
+  inferred breakend, counts). `all_events` keeps the record and the
+  column says `not applied`, `met` or `not met`; `events_hc` and
+  `genes` leave the `not met` records out.
+- **`gene_biotype`**: the Ensembl biotype of the gene's canonical
+  transcript (the transcript of its canonical `cnv.gene.tsv` row) in
+  the Ensembl data cache PURPLE used (`ensembl_trans_exon_data.csv`,
+  column `BioType`). 19,281 of the 39,500 genes are protein_coding.
+  The others include lncRNA (with the LINC genes), miRNA, snRNA,
+  pseudogenes and the immunoglobulin and T-cell receptor gene segments
+  (`IG_*_gene`, `TR_*_gene`). Ensembl labels protein_coding 80 genes
+  whose name joins two other gene names with a hyphen (readthrough
+  genes, one transcript through two neighboring genes, for example
+  NME1-NME2) and 5 genes with LINC names; they are kept (user
+  decision). ATP6V1G2-DDX39B is a readthrough gene whose
+  canonical transcript is nonsense_mediated_decay, so it is not
+  protein_coding.
+- **`male_sex_chromosome`**: TRUE for chrX and chrY rows of a tumor
+  AMBER calls male. There the germline has one copy: PURPLE uses no
+  allele frequencies, so the minor allele copy number is 0 and every
+  gene that is not DEL gets LOH, and the loss of one copy is a DEL.
+  The rows are kept as PURPLE's rules give them and marked.
+- **`in_purple_catalog`**: a panel gene's record that PURPLE's QC rule
+  keeps, which the somatic driver catalog has; **`in_orange_report`**:
+  of these, the REPORTED rows, which ORANGE lists.
+
+### 5.3 Running it
+
+```
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
+```
+
+Run from the project folder, as a job or on a compute node. `OUT_DIR`
+defaults to `out`, `DB_DIR` to `res/prism/db`, `CNV_DIR` to
+`res/prism/cnv`. It reads `DB_DIR/samples.tsv`; of every tumor the
+PURPLE files `cnv.gene.tsv`, `driver.catalog.somatic.tsv` (for the
+check only), `chromosome_arm.tsv`, `purity.tsv` and `purple.qc`; and
+the driver gene panel and Ensembl data cache PURPLE used
+(`-driver_gene_panel`, `-ensembl_data_dir`), found from PURPLE's task
+scripts as in 3.2. It writes `CNV_DIR/prism_cnv_report.xlsx` and
+`CNV_DIR/prism_cnv_gene_events.csv` (sheet `all_events`). It needs
+the R packages `tidyverse`, `fs` and `openxlsx`. On this run: 21
+seconds, 1.3 GB. After the check of 5.5 it leaves out the rows of the
+40 genes with any base of any `cnv.gene.tsv` transcript in PAR1 or
+PAR2, by the rule and regions of 3.6 (`par_regions`).
+
+### 5.4 The workbook
+
+| Sheet | One row is | Rows (this run) |
+|---|---|---|
+| `genes` | a gene with at least one row in `events_hc`, by `total_count`, high to low | 2,378 |
+| `events_hc` | an AMP or DEL row of a protein-coding gene that the QC rule keeps | 2,652 |
+| `arms` | a chromosome arm of a tumor (`chromosome_arm.tsv`) | 590 |
+| `samples` | a tumor: purity, ploidy, both sex calls, QC status, row counts | 14 |
+| `all_events` | a tumor, gene, transcript and event type: every record | 106,563 |
+| `about` | a rule or term, with its definition and count | 14 |
+| `glossary` | a column, the sheets that have it, what it holds | |
+
+User decisions of 2026-12-05 for the first two sheets:
+
+- `events_hc` is the main event table: the rows of `all_events`
+  of protein-coding genes (`gene_biotype` protein_coding) with event
+  AMP above `amp_threshold` (`amp_candidate` FALSE) or DEL, and
+  `purple_qc_rule` not `not met`. It has the columns of `all_events`
+  without `gene_biotype`, `amp_candidate` and `chromosome`. PARTIAL_AMP, the
+  amplification candidates, HET_DEL, LOH, genes that are not
+  protein-coding and the records the QC rule drops are in `all_events`
+  only.
+- In `events_hc` and `genes`, `band` carries the chromosome
+  (`1p36.33`, `Xp11.4`) and there is no `chromosome` column; in
+  `all_events` `band` is as PURPLE writes it (`p36.33`), next to
+  `chromosome`.
+- `genes` has the columns `gene`, `band`, `gene_start`,
+  `gene_end` (canonical transcript), `in_driver_panel`, `total_count`,
+  `amp_count`, `del_count` and `with_normal`. `total_count` is the
+  number of distinct tumors with an AMP or DEL row of the gene in
+  `events_hc`; `amp_count` and `del_count` split it by type (no
+  tumor has both for one gene; checked, so `total_count` = `amp_count`
+  + `del_count`). `with_normal` is text `n/m`: n of the m tumors of
+  `total_count` have a matched normal. A gene with two transcripts
+  counts once per tumor. Ties in `total_count` are in genome order.
+  There is no tumor-count cutoff. Counts of other types: filter
+  `all_events`.
+
+### 5.5 Checks
+
+The run stops, naming the problem, if:
+
+- a PURPLE file, the panel file or the Ensembl data folder is
+  missing, or the groups used different ones;
+- `purity.tsv` or `purple.qc` is not one row per tumor, or gives a sex
+  other than MALE, FEMALE or MALE_KLINEFELTER;
+- `cnv.gene.tsv` repeats a gene and transcript in a tumor, has a
+  chromosome other than chr1 to chr22, chrX and chrY, a number column
+  that does not parse, or a segment support PURPLE does not define;
+- the panel's `amplificationRatio` or `hetDeletionThreshold` differs
+  between genes, or a `report*` flag is not TRUE or FALSE;
+- **for the panel genes, the records the rules keep (`purple_qc_rule`
+  not `not met`) are not exactly the AMP, PARTIAL_AMP, DEL, HET_DEL and
+  LOH rows of PURPLE's somatic driver catalog** (tumor, gene,
+  transcript and type, none missing on either side), a record the QC
+  rule drops is in the catalog, or a catalog row's driver likelihood,
+  reportedStatus or copy numbers differ from what the rules give. This
+  tests the reading of PURPLE's code on every run; this run: 942
+  catalog rows, all equal;
+- no gene is in PAR1 or PAR2, or a PAR gene name is used on another
+  chromosome;
+- the Ensembl data gives a transcript two biotypes, or lacks the
+  canonical transcript of a `cnv.gene.tsv` gene, or a gene has no
+  canonical row or two;
+- a gene with a row has no canonical transcript position, a gene has
+  both AMP and DEL in one tumor in `events_hc`, or a count of
+  `genes` differs from a recount of `events_hc`;
+- `all_events` has more rows than an Excel sheet holds;
+- a column has no glossary entry, or an entry matches no column.
+
+Tested on 2026-12-05 by running the script on 10 changed copies of its
+inputs (links to the run's files with one file changed): a catalog row
+given another type, a catalog row removed, a likelihood changed, a
+reportedStatus changed, a panel gene in a tumor without QC rule given
+minimum copy number 0.1, an unknown segment support, a QC status set to
+PASS in the tumor with the most panel records the QC rule drops, AMBER
+sex set to FEMALE in a male tumor with a chrX amplification, one
+panel gene's `amplificationRatio` changed, and the canonical transcript
+of TP53 removed from the Ensembl data. The run stopped on each, at the
+check meant for it, and ran through on an unchanged copy.
+
+Cross-checked against the ORANGE CNV report and the PURPLE files by a
+separate script (not in Prism): the 85 rows with `in_orange_report`
+TRUE are exactly the 85 somatic records of the ORANGE CNV report, with
+the same minimum copy number, and `amp_candidate` is TRUE exactly where
+ORANGE's likelihood is 0; the 140 arms with `orange_call` are exactly
+ORANGE's 140 arm records, with the same interpretation; for 2,000
+random `cnv.gene.tsv` rows per tumor, the types recomputed from the
+files by separate code equal the report's (5,336 typed rows, none
+missing, none extra); the workbook and the CSV hold the same rows; no
+row is of a PAR gene. The same script found `gene_biotype` equal to
+the biotype of each gene's canonical transcript by the Ensembl data's
+own canonical flag and gene names (33,540 genes); `events_hc`
+equal, row for row and value for value, to a rebuild from
+`all_events` that tests the copy numbers instead of `amp_candidate`
+(2,652 rows); and every count of `genes` equal to a recount by gene.
+
+### 5.6 Results of this run
+
+2026-12-05, second pipeline run of the cohort (14 tumors, 8 with a
+matched normal, 8 called male by AMBER):
+
+- `events_hc`: 2,652 rows (AMP 1,047, DEL 1,605), 0 to 797 per
+  tumor; `purple_qc_rule` `met` 2,133, `not applied` 519; 44
+  `male_sex_chromosome` rows. 2,375 of the rows are from the 6 tumors
+  without a matched normal, 1,921 of them from the 3 cell lines.
+- `genes`: 2,378 genes. `total_count` 2 or more: 263 genes; 3 or more:
+  8; the highest is 4. `amp_count` 1 or more: 913 genes (2 or more:
+  131; highest 3); `del_count` 1 or more: 1,499 (2 or more: 99; highest
+  4). 34 genes have an AMP in one tumor and a DEL in another.
+- 106,563 rows in `all_events`, 2,465 to 14,734 per tumor: AMP 6,172
+  (2,970 of them `amp_candidate`), PARTIAL_AMP 835 (523), DEL 6,365,
+  HET_DEL 32,613, LOH 60,578. 658 rows of PAR genes were left out.
+- `purple_qc_rule`: `not met` 41,260, in the 7 tumors with
+  WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE (4 of them with
+  the latter); `met` 34,218; `not applied` 31,085.
+- `male_sex_chromosome`: 18,186 rows (LOH 17,702, AMP 266, DEL 202,
+  PARTIAL_AMP 16).
+- Panel genes: 1,436 rows; 905 in PURPLE's catalog (942 before the PAR
+  genes were left out); 85 in the ORANGE report.
+- Without the `male_sex_chromosome` rows and the `not met` rows:
+  54,492 rows (AMP 4,016, PARTIAL_AMP 457, DEL 3,602, HET_DEL 16,877,
+  LOH 29,540).
+- Genes in `all_events`: 33,540; 19,281 of the 39,500 genes of
+  `cnv.gene.tsv` are protein_coding.
+- `arms`: 590 arms, 140 with an ORANGE call.
+
+### 5.7 Reading it
+
+- One amplified or deleted stretch gives a row for every gene in it,
+  so neighboring genes share their counts in `genes`, and a gene with
+  a high count is not by itself a candidate gene (`SV_CNV_ISSUES.md`
+  1.4, 1.5). In `all_events` HET_DEL and LOH are most of the rows; one
+  lost arm gives a row for every gene on it.
+- PURPLE does not make the `not met` records itself, by its QC rule;
+  they are 39% of the rows of `all_events` and all in 7 tumors.
+- In male tumors, chrX and chrY LOH is expected for every gene; filter
+  `all_events` on `male_sex_chromosome`.
+- 6 of the 14 tumors have no matched normal, 3 of them cell lines;
+  their copy number fit has no normal to lean on (`SV_CNV_ISSUES.md`
+  1.7). They give 90% of the rows of `events_hc`; `with_normal`
+  shows how many of a gene's tumors have a normal.
+- `min_copy_number` is as PURPLE wrote it and can be negative.
+- What the report still leaves open: `SV_CNV_ISSUES.md` section 1.

@@ -807,10 +807,12 @@ Then build the SV report, the workbook people read (about a minute;
 rerun after every `postOA.sh` build):
 
 ```bash
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
-It reads only `res/prism/db/sv_cohort_filtered.parquet` and writes
+It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
+data and known fusion file LINX used (from LINX's task scripts under
+`OA_DIR`, default `out`), and writes
 `res/prism/sv/prism_sv_report.xlsx` (sheets `fusions_real`, `genes`,
 `events_hc`, `events_all`, `rule`, `glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
@@ -819,7 +821,11 @@ be a real tumor event (split reads in the group's own normal, the same
 event in another group's calls or BAMs, a population SV site matching
 both breakpoints, a LINX ARTIFACT cluster, a low-mappability or
 blacklisted region), and events with no flag are the high-confidence
-set. LINX's gene columns are not the nearest gene: LINX attaches genes
+set. The summary sheets keep protein-coding genes only (by the Ensembl
+biotype of the canonical transcript): `genes` lists protein-coding
+genes, `fusions_real` fusions with at least one protein-coding partner
+(with the band of each partner), `events_hc` high-confidence events
+with a protein-coding gene. LINX's gene columns are not the nearest gene: LINX attaches genes
 containing a breakend or starting up to 100 kb after it, and none on
 the 3' side. `docs/SV_REPORT.md` describes the report, the flags and
 the LINX rules in full.
@@ -857,21 +863,28 @@ PPP2R3B on the panel), whose copy number PURPLE 4.4 cannot call
 reliably. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
 driver rules.
 
-Then build the unified SV + CNV report from the SV report and the
-ORANGE CNV report (seconds):
+Then build the Prism CNV report (as a job or on a compute node; under
+a minute; needs only `res/prism/db/samples.tsv`):
 
 ```bash
-Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
-It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` (sheets `genes`,
-`gene_by_tumor`, `records`, `about`, `glossary`) and a CSV of each of
-the first three: tumor counts per gene (every gene with a record, no
-tumor-count cutoff), one row per gene and tumor, and every SV event,
-copy number segment and arm record by position. Genes in PAR1 and PAR2
-have empty copy number counts (left out of the ORANGE CNV report).
-`docs/SV_CNV_REPORT.md` describes it; `docs/SV_CNV_ISSUES.md` lists its
-limits.
+It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
+`events_hc`, `arms`, `samples`, `all_events`, `about`,
+`glossary`) and `prism_cnv_gene_events.csv` (`all_events`): the
+somatic AMP, PARTIAL_AMP, DEL, HET_DEL and LOH events of every gene of
+PURPLE's gene table in every tumor, by PURPLE's own rules applied to
+all genes instead of only the driver gene panel, with no REPORTED
+selection. `genes` counts the tumors with AMP or DEL per gene, from
+`events_hc`, the AMP and DEL rows of protein-coding genes that
+PURPLE's QC rule keeps; `all_events` keeps every record, with that QC
+rule as a column; `arms` has every chromosome arm with ORANGE's call.
+It stops unless its
+records for the panel genes are exactly PURPLE's catalog rows. Genes in
+PAR1 and PAR2 are left out; there is no germline copy number.
+`docs/CNV_REPORT.md` section 5 describes it; `docs/SV_CNV_ISSUES.md`
+section 1 lists what it leaves open.
 
 ## 8. Optional controls
 

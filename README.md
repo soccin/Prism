@@ -16,9 +16,10 @@ full cohort run. Not yet:
 
 - The paths, partitions and QOS are for IRIS and user `soccin` (see
   Site settings); another site needs its own `conf/` and paths.
-- The copy number side of the reports uses ORANGE's records, which
-  cover driver panel genes only, until a Prism CNV report exists
-  (`docs/SV_CNV_ISSUES.md`).
+- The Prism CNV report (step 10) is by gene; copy number segments
+  are not yet events of their own (`docs/SV_CNV_ISSUES.md` 1.4,
+  1.5). No report combines SV and copy number by gene; that is left
+  to the cohort reports that will replace the current ones.
 - `deliverLocal.sh` is to be redesigned around `res/prism/`.
 - Open items are in `ISSUES.md`; code changes still to make in
   `postOA.sh` are in `TODO_PostOA.md`.
@@ -226,22 +227,26 @@ All commands are run from the project folder.
    memory; run it after every `postOA.sh` build):
 
    ```
-   Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+   Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
    ```
 
-   It reads only `res/prism/db/sv_cohort_filtered.parquet` and writes
+   It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
+   data and known fusion file LINX used (found from LINX's task
+   scripts under `OA_DIR`, default `out`) for gene biotypes and bands.
+   It writes
    `res/prism/sv/prism_sv_report.xlsx` and
    `res/prism/sv/prism_sv_events.csv`. The workbook has one row per
    PASS somatic SV event (`events_all`) with LINX's genes and fusions
    and five evidence flags (split reads in the group's own normal; the
    same event in other groups' calls or BAMs; a population SV site
    matching both breakpoints; a LINX ARTIFACT cluster; a low-mappability
-   or blacklisted region). Events with no flag are the high-confidence
-   set (`events_hc`). The `fusions_real` sheet (fusions of two
-   different genes; LINX fusions of a gene with itself are left out of
-   it and of the gene fusion counts, and kept on the events sheets) and the
-   `genes` sheet (genes with 2 or more tumors in at
-   least one count) count tumors over high-confidence and over all PASS
+   or blacklisted region). Events with no flag and a protein-coding
+   gene are `events_hc`. The `fusions_real` sheet (fusions of two
+   different genes with at least one protein-coding partner, with the
+   band of each partner; LINX fusions of a gene with itself are left out
+   of it and of the gene fusion counts, and kept on the events sheets)
+   and the `genes` sheet (protein-coding genes with 2 or more tumors in
+   at least one count) count tumors over high-confidence and over all PASS
    events and list the tumors (`samples`); `rule` defines the flags and
    what each removes; `glossary` describes every column. It needs
    `Rscript` with `tidyverse`, `fs`, `nanoparquet` and `openxlsx`.
@@ -278,24 +283,31 @@ All commands are run from the project folder.
    with `tidyverse`, `fs`, `jsonlite` and `openxlsx`. Details:
    `docs/CNV_REPORT.md`.
 
-10. Build the unified SV + CNV report (seconds; needs steps 7 to 9):
+10. Build the Prism CNV report (as a SLURM job or on a compute node;
+    about a minute; needs only `res/prism/db/samples.tsv` from step
+    6):
 
     ```
-    Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+    Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
     ```
 
-    It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` and one CSV
-    for each of its first three sheets: `genes` (tumor counts per
-    gene, for every gene with a record; no tumor-count cutoff),
-    `gene_by_tumor` (one row per gene and tumor) and `records`
-    (every SV event, copy number segment and arm gain or loss by
-    position, with segments linked to the SV events at their ends). A
-    gene is counted once per tumor however many records it has. The
-    copy number side is the ORANGE CNV report of step 9, a stand-in for
-    the planned Prism CNV report; genes in PAR1 and PAR2 have empty copy
-    number counts there. It needs `Rscript` with `tidyverse`,
-    `fs`, `readxl` and `openxlsx`. Details: `docs/SV_CNV_REPORT.md`;
-    limits and open points: `docs/SV_CNV_ISSUES.md`.
+    It writes `res/prism/cnv/prism_cnv_report.xlsx` and
+    `prism_cnv_gene_events.csv`: the somatic copy number events
+    (AMP, PARTIAL_AMP, DEL, HET_DEL, LOH) of every gene of PURPLE's
+    gene table in every tumor, by PURPLE's own rules applied to all
+    genes instead of only the driver gene panel, with no REPORTED
+    selection. First come the tumors with AMP or DEL per gene
+    (`genes`) and the main event table (`events_hc`): AMP and DEL
+    of protein-coding genes that PURPLE's QC rule keeps. Then every
+    chromosome arm with ORANGE's gain/loss call (`arms`), and at the end
+    every record (`all_events`, also the CSV), where PURPLE's QC rule
+    that drops records without SV support is a column, not a filter.
+    It stops unless its records for the panel genes are exactly
+    PURPLE's catalog rows. Genes in PAR1 and PAR2 are left out, for the
+    reason given in step 5. No germline copy number. It needs `Rscript`
+    with `tidyverse`, `fs` and `openxlsx`. Details:
+    `docs/CNV_REPORT.md`; open points: `docs/SV_CNV_ISSUES.md`
+    section 1.
 
 Outputs go to the project folder, not to `Prism/`:
 
@@ -305,8 +317,8 @@ Outputs go to the project folder, not to `Prism/`:
   `cohortReport.sh`, `res/prism/db/` from `postOA.sh`,
   `res/prism/sv/` from `scripts/svReport.R` and
   `scripts/orangeSvReport.R`, `res/prism/cnv/` from
-  `scripts/orangeCnvReport.R`, `res/prism/sv_cnv/` from
-  `scripts/svCnvReport.R`); their logs go to
+  `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`); their
+  logs go to
   `out/logs/other/`
 - `oncoanalyser.<jobid>.out`: head job log (sbatch only)
 - `.nextflow.log`, `.nextflow/`: Nextflow log and run history
@@ -373,7 +385,7 @@ Prism/
     svReport.R               SV report workbook from the SV event table, into res/prism/sv/
     orangeSvReport.R         ORANGE JSON SV records linked to the SV report, into res/prism/sv/
     orangeCnvReport.R        ORANGE JSON copy number records checked against PURPLE, into res/prism/cnv/
-    svCnvReport.R            unified SV + CNV report (genes and genomic coordinates), into res/prism/sv_cnv/
+    prismCnvReport.R         Prism CNV report: copy number events of every gene by PURPLE's rules, into res/prism/cnv/
     bamEvidence.py           counts the reads of one BAM at every breakend (run by bamEvidence.sh)
     fetchTracks.sh           downloads the region tracks and population SV call sets postOA.sh uses
     popSvSites.sh            reduces the population SV call sets to site tables (job)
@@ -455,15 +467,13 @@ are not removed automatically.
   ORANGE code)
 - `docs/CNV_REPORT.md`: the copy number files (primary and selected),
   how PURPLE calls copy number drivers (checked in the PURPLE code), the
-  ORANGE CNV report (`scripts/orangeCnvReport.R`) and the traps in the
-  PURPLE and ORANGE copy number output
-- `docs/SV_CNV_REPORT.md`: the unified SV + CNV report
-  (`scripts/svCnvReport.R`): its sheets, how copy number segments are
-  linked to SV events, the rule for counting a gene as altered, checks
-  and results
-- `docs/SV_CNV_ISSUES.md`: limits of that report, the shortcomings of
-  the ORANGE copy number data the Prism CNV report must address, and
-  points to revisit
+  ORANGE CNV report (`scripts/orangeCnvReport.R`), the Prism CNV report
+  (`scripts/prismCnvReport.R`) and the traps in the PURPLE and ORANGE
+  copy number output
+- `docs/SV_CNV_ISSUES.md`: the shortcomings of the ORANGE copy number
+  data and what the Prism CNV report addresses of them or leaves open
+  (section 1), and the issues of the unified SV + CNV report, removed
+  on 2026-12-05 (section 2)
 - `docs/OA_AlgoKey.md`: what each Hartwig tool name (PURPLE, AMBER,
   ...) means in plain words
 - `docs/dbScheme/`: which output file first holds each per-sample

@@ -4,13 +4,22 @@
 # (sv_cohort_filtered.parquet). Full description, with the LINX rules
 # behind each gene column: Prism/docs/SV_REPORT.md.
 #
-#   Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+#   Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 #
-# DB_DIR defaults to res/prism/db, OUT_DIR to res/prism/sv. Writes
+# DB_DIR defaults to res/prism/db, OUT_DIR to res/prism/sv, OA_DIR (the
+# oncoanalyser output, for the Ensembl data cache LINX used, located from
+# LINX's task scripts in OA_DIR/logs/<group>/) to out. Writes
 #   prism_sv_report.xlsx   sheets: fusions_real, genes, events_hc,
 #                          events_all, rule, glossary (every column of
 #                          every sheet, once per column name)
 #   prism_sv_events.csv    the events_all sheet
+#
+# User decisions of 2026-12-05: genes lists protein-coding genes only;
+# fusions_real lists fusions with at least one protein-coding partner,
+# with the cytoband of each partner; events_hc lists high-confidence
+# events with at least one protein-coding gene in a gene column.
+# Protein-coding: the Ensembl biotype of the gene's canonical transcript
+# in LINX's Ensembl data cache. events_all keeps every PASS event.
 #
 # User decisions of 2026-11-23: a LINX fusion with the same gene at both
 # ends joins two parts of one gene (treated by the user as a cryptic
@@ -59,6 +68,7 @@ suppressPackageStartupMessages({
 args <- commandArgs(trailingOnly = TRUE)
 db_dir <- if (length(args) > 0) args[1] else "res/prism/db"
 out_dir <- if (length(args) > 1) args[2] else "res/prism/sv"
+oa_dir <- if (length(args) > 2) args[3] else "out"
 dir_create(out_dir)
 
 sv <- nanoparquet::read_parquet(path(db_dir, "sv_cohort_filtered.parquet")) |> as_tibble()
@@ -91,6 +101,55 @@ if (anyDuplicated(pass$event_key)) stop("event_key not unique", call. = FALSE)
 
 pos0 <- \(x) !is.na(x) & x > 0
 join_set <- \(x) if (length(x) == 0) NA_character_ else str_c(sort(unique(x)), collapse = ";")
+
+# ---- Ensembl data LINX used: biotype and cytoband per gene ---------------
+
+# An input of LINX: the staged name from LINX's command (command.sh,
+# -<arg>) and its source from the task's staging link (command.run, ln -s
+# SOURCE NAME); it must be the same in every group.
+linx_input <- function(arg) {
+  src <- unique(sv$group_id) |>
+    map_chr(\(group_id) {
+      logs <- path(oa_dir, "logs", group_id, str_c("linx_somatic.", group_id, ".command.", c("sh", "run")))
+      if (!all(file_exists(logs))) stop("LINX task scripts not found: ", str_c(logs, collapse = ", "), call. = FALSE)
+      staged <- read_file(logs[1]) |> str_match(str_glue("(?:^|\\s)-{arg}\\s+(\\S+)")) |> _[, 2]
+      if (is.na(staged)) stop(logs[1], ": no -", arg, " argument", call. = FALSE)
+      src <- read_lines(logs[2]) |> str_match(str_glue("^\\s*ln -s (\\S+) {str_escape(staged)}$")) |> _[, 2] |> na.omit()
+      if (length(src) != 1) stop(logs[2], ": no single staging link for ", staged, call. = FALSE)
+      src
+    }) |>
+    unique()
+  if (length(src) != 1) stop("groups used different -", arg, ": ", str_c(src, collapse = ", "), call. = FALSE)
+  if (!file_exists(src)) stop("-", arg, " not found: ", src, call. = FALSE)
+  src
+}
+ensembl_dir <- linx_input("ensembl_data_dir")
+# LINX's known fusion data can name a region instead of a gene as a fusion
+# partner (FIVE_PRIME_RANGE or THREE_PRIME_RANGE in column Overrides, for
+# example C19MC); such a name is not in the Ensembl data, has no band and is
+# not protein-coding.
+known_fusions <- read_csv(linx_input("known_fusion_file"), col_types = cols(.default = "c"), na = character(),
+                          show_col_types = FALSE, progress = FALSE)
+fusion_regions <- c(known_fusions$FiveGene[str_detect(known_fusions$Overrides, "FIVE_PRIME_RANGE")],
+                    known_fusions$ThreeGene[str_detect(known_fusions$Overrides, "THREE_PRIME_RANGE")]) |>
+  unique()
+read_ens <- \(f, cols) read_csv(path(ensembl_dir, f), col_types = cols(.default = "c"), col_select = all_of(cols),
+                                na = character(), show_col_types = FALSE, progress = FALSE)
+# A gene's biotype is that of its canonical transcript; its band is written
+# with the chromosome in front (1p36.33).
+ens_genes <- read_ens("ensembl_gene_data.csv", c("GeneId", "GeneName", "Chromosome", "KaryotypeBand")) |>
+  left_join(read_ens("ensembl_trans_exon_data.csv", c("GeneId", "CanonicalTranscriptId", "TransId", "BioType")) |>
+              filter(CanonicalTranscriptId == TransId) |>
+              distinct(GeneId, biotype = BioType),
+            by = "GeneId", relationship = "one-to-one") |>
+  transmute(gene = GeneName, biotype, band = str_c(Chromosome, KaryotypeBand))
+if (anyDuplicated(ens_genes$gene)) stop("Ensembl data: a gene name used twice", call. = FALSE)
+if (anyNA(ens_genes$biotype)) stop("Ensembl data: a gene without a canonical transcript biotype", call. = FALSE)
+coding_genes <- ens_genes$gene[ens_genes$biotype == "protein_coding"]
+gene_band <- set_names(ens_genes$band, ens_genes$gene)
+# Every gene name in a cell of the form "A;B": all protein-coding? any?
+split_genes <- \(x) str_split(replace_na(x, ""), ";") |> map(\(g) g[g != ""])
+any_coding <- \(x) map_lgl(split_genes(x), \(g) any(g %in% coding_genes))
 
 # ---- genes per breakend (LINX breakend.tsv lists, aligned by position) ---
 
@@ -237,23 +296,45 @@ genes <- gene_hits |>
     hc_events = join_set(d$event_key[d$hc])
   )) |>
   ungroup() |>
-  # Only genes with 2 or more tumors in at least one count (user decision).
-  filter(if_any(starts_with("tumors_"), \(x) x >= 2)) |>
+  # Only genes with 2 or more tumors in at least one count (user decision),
+  # and only protein-coding genes (user decision 2026-12-05).
+  filter(if_any(starts_with("tumors_"), \(x) x >= 2), gene %in% coding_genes) |>
   left_join(gene_role, by = "gene", relationship = "one-to-one") |>
   relocate(role, .after = gene) |>
   arrange(desc(tumors_hc_disrupted), desc(tumors_hc_fusion), desc(tumors_hc_at_breakend), gene)
 
+# Fusions with at least one protein-coding partner (user decision
+# 2026-12-05), with the cytoband of each partner gene.
 fusions <- fusion_long |>
   mutate(hc = event_key %in% hc_keys) |>
   group_by(name) |>
+  filter(any(gene_5p %in% coding_genes | gene_3p %in% coding_genes)) |>
   summarize(
+    band_5p = join_set(discard(gene_band[gene_5p], is.na)), band_3p = join_set(discard(gene_band[gene_3p], is.na)),
     gene_5p = join_set(gene_5p), gene_3p = join_set(gene_3p),
     reported = any(reported),
     tumors_hc = n_distinct(sample_id[hc]), tumors_all = n_distinct(sample_id),
     samples = join_set(sample_id),
     hc_events = join_set(event_key[hc]), .groups = "drop"
   ) |>
+  relocate(gene_5p, gene_3p, band_5p, band_3p, .after = name) |>
   arrange(desc(tumors_hc), desc(tumors_all), name)
+
+# Every gene name the report shows must be in LINX's Ensembl data (a fusion
+# partner may also be a region of LINX's known fusion data), so that the
+# protein-coding selection and the bands cannot miss a gene silently.
+gene_cols <- c("start_gene", "start_disrupted_gene", "start_driver_disruption",
+               "end_gene", "end_disrupted_gene", "end_driver_disruption")
+unknown <- c(setdiff(unlist(map(gene_cols, \(cl) split_genes(events[[cl]]))), ens_genes$gene),
+             setdiff(c(fusion_long$gene_5p, fusion_long$gene_3p), c(ens_genes$gene, fusion_regions)))
+if (length(unknown) > 0) {
+  stop("gene names not in the Ensembl data (", length(unknown), "): ", str_c(head(unknown), collapse = ", "), call. = FALSE)
+}
+
+# High-confidence events with a protein-coding gene in a gene column
+# (user decision 2026-12-05).
+has_coding <- reduce(map(gene_cols, \(cl) any_coding(events[[cl]])), `|`)
+events_hc <- events |> filter(high_confidence & has_coding)
 
 # ---- rule sheet: definitions and what each flag removes ------------------
 
@@ -280,7 +361,7 @@ rule <- tibble(
 ) |>
   add_row(item = "pass_events", definition = "Somatic SV events with FILTER PASS (PURPLE), all analyzed by LINX.",
           pass_events_flagged = nrow(events), .before = 1) |>
-  add_row(item = "genes", definition = "start_gene/end_gene: LINX svs.tsv geneStart/geneEnd (genes whose span contains the breakend, or with a transcript starting 1 to 10,000 bases after it in the direction of transcription; any biotype). *_disrupted_gene: canonical transcript marked disruptive by LINX. *_driver_disruption: LINX reported driver disruption. Gene and fusion counts are tumors (sample_id). Sheet genes lists only genes with 2 or more tumors in at least one of its six counts. Details: Prism/docs/SV_REPORT.md.") |>
+  add_row(item = "genes", definition = "start_gene/end_gene: LINX svs.tsv geneStart/geneEnd (genes whose span contains the breakend, or with a transcript starting 1 to 10,000 bases after it in the direction of transcription; any biotype). *_disrupted_gene: canonical transcript marked disruptive by LINX. *_driver_disruption: LINX reported driver disruption. Gene and fusion counts are tumors (sample_id). Sheet genes lists only protein-coding genes (item protein_coding) with 2 or more tumors in at least one of its six counts. Details: Prism/docs/SV_REPORT.md.") |>
   add_row(item = "same_gene_fusions",
           definition = str_glue(
             "LINX fusions whose 5' and 3' breakends are in the same gene (gene_5p = gene_3p) join two parts of one gene ",
@@ -290,14 +371,26 @@ rule <- tibble(
             "the fusions columns of the events sheets. This run: {n_distinct(same_gene$sample_id, same_gene$name)} such ",
             "fusions in {n_distinct(same_gene$sample_id)} tumors."
           ),
-          pass_events_flagged = n_distinct(same_gene$event_key))
+          pass_events_flagged = n_distinct(same_gene$event_key)) |>
+  add_row(item = "protein_coding",
+          definition = str_glue(
+            "User decision of 2026-12-05. A gene is protein-coding if the Ensembl biotype of its canonical transcript ",
+            "in the Ensembl data cache LINX used (ensembl_trans_exon_data.csv) is protein_coding ({length(coding_genes)} ",
+            "genes). Not protein_coding: lncRNA (including the LINC genes), miRNA, pseudogenes, immunoglobulin and ",
+            "T-cell receptor gene segments (IG_*_gene, TR_*_gene) and others. Sheet genes lists protein-coding genes ",
+            "only. fusions_real lists the fusions with at least one protein-coding partner ({nrow(fusions)} of ",
+            "{n_distinct(fusion_long$name)}). events_hc lists the high-confidence events with a protein-coding gene in ",
+            "start_gene, end_gene, *_disrupted_gene or *_driver_disruption ({nrow(events_hc)} of ",
+            "{sum(events$high_confidence)}). events_all keeps every PASS event."
+          ),
+          pass_events_flagged = nrow(events_hc))
 
 # ---- write ---------------------------------------------------------------
 
 sheets <- list(
   fusions_real = fusions,
   genes = genes,
-  events_hc = events |> filter(high_confidence),
+  events_hc = events_hc,
   events_all = events,
   rule = rule
 )
@@ -339,7 +432,7 @@ glossary_text <- c(
   flag_linx_artifact = "See sheet rule, item flag_linx_artifact.",
   flag_region = "See sheet rule, item flag_region.",
   n_flags = "Number of flags set (0 to 5).",
-  high_confidence = "TRUE if no flag is set (n_flags = 0). These events are the sheet events_hc.",
+  high_confidence = "TRUE if no flag is set (n_flags = 0). Sheet events_hc holds those with a protein-coding gene in a gene column (sheet rule, protein_coding).",
   # genes
   gene = "Gene name (Ensembl, as LINX writes it).",
   role = "Driver gene panel role (ONCO or TSG); empty if the gene is not on the panel.",
@@ -355,13 +448,15 @@ glossary_text <- c(
   name = "LINX fusion name: 5' gene_3' gene, or @IGH, @IGK etc. for an enhancer 5' partner.",
   gene_5p = "Gene at the fusion's 5' breakend (LINX breakend.tsv gene of fivePrimeBreakendId).",
   gene_3p = "Gene at the fusion's 3' breakend (LINX breakend.tsv gene of threePrimeBreakendId).",
+  band_5p = "Cytoband of gene_5p, with the chromosome in front (1p36.33), from the Ensembl data LINX used (ensembl_gene_data.csv Chromosome and KaryotypeBand). No band for a partner that is a region of LINX's known fusion data (for example C19MC).",
+  band_3p = "Cytoband of gene_3p, as band_5p.",
   reported = "TRUE if LINX reports the fusion in any tumor (fusion.tsv reported).",
   tumors_hc = "Tumors with the fusion on a high-confidence event (a fusion of two chained SVs counts when either of its two events is high confidence).",
   tumors_all = "Tumors with the fusion on any PASS event.",
   # rule
   item = "Flag, count or term described on that row.",
   definition = "Definition of the item.",
-  pass_events_flagged = "Number of PASS events with the flag set (high_confidence row: events with no flag; pass_events row: all PASS events; same_gene_fusions row: PASS events with such a fusion).",
+  pass_events_flagged = "Number of PASS events with the flag set (high_confidence row: events with no flag; pass_events row: all PASS events; same_gene_fusions row: PASS events with such a fusion; protein_coding row: events in events_hc).",
   flagged_by_this_flag_only = "Number of PASS events with this flag and no other.",
   # glossary
   columnName = "Column name.",
@@ -391,8 +486,6 @@ for (nm in names(sheets)) {
   openxlsx::freezePane(wb, nm, firstRow = TRUE)
   openxlsx::setColWidths(wb, nm, cols = seq_along(sheets[[nm]]), widths = "auto")
 }
-gene_cols <- c("start_gene", "start_disrupted_gene", "start_driver_disruption",
-               "end_gene", "end_disrupted_gene", "end_driver_disruption")
 for (nm in c("events_hc", "events_all")) {
   openxlsx::setColWidths(wb, nm, cols = match(gene_cols, names(sheets[[nm]])), widths = 12)
 }

@@ -9,10 +9,17 @@
 # OUT_DIR (oncoanalyser output) defaults to out, DB_DIR to res/prism/db,
 # CNV_DIR to res/prism/cnv. Reads DB_DIR/samples.tsv, these PURPLE files in
 # OUT_DIR/<group>/purple/: cnv.gene.tsv, driver.catalog.somatic.tsv,
-# chromosome_arm.tsv, purity.tsv, purple.qc; and the driver gene panel PURPLE
-# used, located from PURPLE's task scripts in OUT_DIR/logs/<group>/. Writes
-# CNV_DIR/prism_cnv_report.xlsx (sheets gene_events, genes, arms, samples,
-# about, glossary) and CNV_DIR/prism_cnv_gene_events.csv.
+# chromosome_arm.tsv, purity.tsv, purple.qc; and the driver gene panel and
+# Ensembl data cache PURPLE used, located from PURPLE's task scripts in
+# OUT_DIR/logs/<group>/. Writes CNV_DIR/prism_cnv_report.xlsx (sheets genes,
+# amp_del_events, arms, samples, all_events, about, glossary) and
+# CNV_DIR/prism_cnv_gene_events.csv (the all_events sheet).
+#
+# Sheets (user decisions 2026-12-05): genes counts the tumors with AMP or DEL
+# of each gene in amp_del_events; amp_del_events holds the AMP rows above
+# the threshold and the DEL rows of protein-coding genes (Ensembl biotype of
+# the canonical transcript) that PURPLE's QC rule keeps; all_events holds
+# every record of every gene and type.
 #
 # PURPLE's rules (source at tag purple-v4.4: AmplificationDrivers,
 # DeletionDrivers, PurpleCommon, SegmentSupport), per cnv.gene.tsv row:
@@ -25,7 +32,8 @@
 #   HET_DEL      autosomes, not DEL: minCopyNumber / ploidy < hetDeletionThreshold
 #   LOH          not DEL or HET_DEL: minMinorAlleleCopyNumber < 0.5
 # PURPLE runs these only for panel genes and drops some records by QC status;
-# here that QC rule is a column (purple_qc_rule), not a filter. For the panel
+# here that QC rule is a column (purple_qc_rule) in all_events and a filter
+# only for amp_del_events and genes. For the panel
 # genes the run checks that the records PURPLE's rules keep are exactly the
 # copy number rows of PURPLE's somatic driver catalog, and stops otherwise.
 # Germline copy number is not in this report (user decision 2026-12-05).
@@ -128,22 +136,27 @@ sample_info <- samples |>
 
 # ---- driver gene panel ----------------------------------------------------
 
-# The panel PURPLE used: the file name from PURPLE's command (command.sh,
-# -driver_gene_panel) and its source from the task's staging link
-# (command.run, ln -s SOURCE NAME), in every group.
-panel_src <- samples |>
-  pmap_chr(\(group_id, ...) {
-    logs <- path(oa_dir, "logs", group_id, str_c("purple.", group_id, ".command.", c("sh", "run")))
-    if (!all(file_exists(logs))) fail("PURPLE task scripts not found: ", str_c(logs, collapse = ", "))
-    staged <- read_file(logs[1]) |> str_match("-driver_gene_panel\\s+(\\S+)") |> _[, 2]
-    if (is.na(staged)) fail(logs[1], ": no -driver_gene_panel argument")
-    src <- read_lines(logs[2]) |> str_match(str_glue("^\\s*ln -s (\\S+) {str_escape(staged)}$")) |> _[, 2] |> na.omit()
-    if (length(src) != 1) fail(logs[2], ": no single staging link for ", staged)
-    src
-  }) |>
-  unique()
-if (length(panel_src) != 1) fail("groups used different driver gene panels: ", str_c(panel_src, collapse = ", "))
-if (!file_exists(panel_src)) fail("driver gene panel not found: ", panel_src)
+# An input PURPLE used: the staged name from PURPLE's command (command.sh,
+# -<arg>) and its source from the task's staging link (command.run, ln -s
+# SOURCE NAME). It must be the same in every group.
+purple_input <- function(arg) {
+  src <- samples |>
+    pmap_chr(\(group_id, ...) {
+      logs <- path(oa_dir, "logs", group_id, str_c("purple.", group_id, ".command.", c("sh", "run")))
+      if (!all(file_exists(logs))) fail("PURPLE task scripts not found: ", str_c(logs, collapse = ", "))
+      staged <- read_file(logs[1]) |> str_match(str_glue("(?:^|\\s)-{arg}\\s+(\\S+)")) |> _[, 2]
+      if (is.na(staged)) fail(logs[1], ": no -", arg, " argument")
+      src <- read_lines(logs[2]) |> str_match(str_glue("^\\s*ln -s (\\S+) {str_escape(staged)}$")) |> _[, 2] |> na.omit()
+      if (length(src) != 1) fail(logs[2], ": no single staging link for ", staged)
+      src
+    }) |>
+    unique()
+  if (length(src) != 1) fail("groups used different -", arg, ": ", str_c(src, collapse = ", "))
+  if (!file_exists(src)) fail("-", arg, " not found: ", src)
+  src
+}
+
+panel_src <- purple_input("driver_gene_panel")
 panel <- read_tsv(panel_src, col_types = cols(.default = "c"), na = character(), show_col_types = FALSE,
                   progress = FALSE)
 if (anyDuplicated(panel$gene)) fail("driver gene panel: a gene is listed twice")
@@ -183,6 +196,30 @@ if (!all(genes$chromosome %in% CHROMOSOMES)) fail("cnv.gene.tsv: a chromosome ot
 if (anyNA(select(genes, where(is.numeric)))) fail("cnv.gene.tsv: a number column holds a value that is not a number")
 bad_support <- setdiff(c(genes$min_region_start_support, genes$min_region_end_support), c(SV_SUPPORT, OTHER_SUPPORT))
 if (length(bad_support) > 0) fail("cnv.gene.tsv: unknown segment support ", str_c(bad_support, collapse = ", "))
+
+# ---- gene biotype ---------------------------------------------------------
+
+# A gene's biotype is the Ensembl biotype of its canonical transcript in the
+# Ensembl data cache PURPLE used (ensembl_trans_exon_data.csv BioType); that
+# transcript is the gene's canonical cnv.gene.tsv row. amp_del_events and
+# genes keep protein_coding genes only (user decision 2026-12-05).
+ensembl_dir <- purple_input("ensembl_data_dir")
+trans_biotype <- read_csv(path(ensembl_dir, "ensembl_trans_exon_data.csv"), col_types = cols(.default = "c"),
+                          col_select = c(TransName, BioType), na = character(), show_col_types = FALSE,
+                          progress = FALSE) |>
+  distinct()
+if (anyDuplicated(trans_biotype$TransName)) fail("Ensembl data: a transcript with two biotypes")
+gene_biotype <- genes |>
+  filter(is_canonical) |>
+  distinct(gene, transcript) |>
+  left_join(trans_biotype, by = c("transcript" = "TransName"), relationship = "many-to-one")
+if (anyDuplicated(gene_biotype$gene)) fail("cnv.gene.tsv: a gene with two canonical transcripts")
+no_canonical <- setdiff(genes$gene, gene_biotype$gene)
+if (length(no_canonical) > 0) fail("cnv.gene.tsv: genes with no canonical row: ", str_c(head(no_canonical), collapse = ", "))
+no_biotype <- gene_biotype |> filter(is.na(BioType))
+if (nrow(no_biotype) > 0) fail("canonical transcripts not in the Ensembl data (", nrow(no_biotype), "): ",
+                               str_c(head(no_biotype$transcript), collapse = ", "))
+gene_biotype <- gene_biotype |> select(gene, gene_biotype = BioType)
 
 genes <- genes |>
   left_join(sample_info |> select(sample_id, has_normal, ploidy, amber_gender, purple_gender, purple_qc_status,
@@ -281,11 +318,12 @@ par_off_xy <- genes |> filter(gene %in% par_genes, !chromosome %in% c("chrX", "c
 if (nrow(par_off_xy) > 0) fail("cnv.gene.tsv: a PAR gene name is also used outside chrX and chrY: ", par_off_xy$gene[1])
 par_dropped <- events |> filter(gene %in% par_genes)
 events <- events |> filter(!gene %in% par_genes)
-if (nrow(events) > XLSX_MAX_ROWS) fail("gene_events has more rows than an Excel sheet holds: ", nrow(events))
+if (nrow(events) > XLSX_MAX_ROWS) fail("all_events has more rows than an Excel sheet holds: ", nrow(events))
 
-# ---- sheet gene_events -------------------------------------------------------
+# ---- sheet all_events -------------------------------------------------------
 
-gene_events <- events |>
+all_events <- events |>
+  left_join(gene_biotype, by = "gene", relationship = "many-to-one") |>
   mutate(
     # One germline copy of chrX and chrY outside the PAR in a male: PURPLE's
     # LOH rule then holds for every gene there, and one lost copy is a DEL.
@@ -297,14 +335,24 @@ gene_events <- events |>
   arrange(sample_id, chrom_order, gene_start, gene, transcript, event) |>
   transmute(
     group_id, sample_id, has_normal, gene, event = as.character(event), chromosome, band, gene_start, gene_end,
-    transcript, is_canonical, in_driver_panel, in_purple_catalog, in_orange_report, purple_qc_rule, amp_candidate,
-    male_sex_chromosome, min_copy_number, max_copy_number, min_minor_allele_copy_number,
+    transcript, is_canonical, gene_biotype, in_driver_panel, in_purple_catalog, in_orange_report, purple_qc_rule,
+    amp_candidate, male_sex_chromosome, min_copy_number, max_copy_number, min_minor_allele_copy_number,
     relative_min_copy_number, min_copy_number_over_ploidy, sample_ploidy = ploidy, amp_threshold,
     somatic_regions, min_regions, min_region_start, min_region_end, min_region_start_support,
     min_region_end_support, min_region_method, depth_window_count, amber_gender, purple_gender, purple_qc_status
   )
 
-# ---- sheet genes: distinct tumors per gene and event type -----------------
+# ---- sheet amp_del_events (user decisions 2026-12-05) -----------------------
+
+# The main event table: AMP rows above amp_threshold (no candidates) and DEL
+# rows, of protein-coding genes, that PURPLE's QC rule keeps. Every other
+# record is in all_events only.
+amp_del_events <- all_events |>
+  filter(gene_biotype == "protein_coding", (event == "AMP" & !amp_candidate) | event == "DEL",
+         purple_qc_rule != "not met") |>
+  select(-gene_biotype, -amp_candidate)
+
+# ---- sheet genes: tumors per gene in amp_del_events -------------------------
 
 gene_pos <- genes |>
   filter(is_canonical, !gene %in% par_genes) |>
@@ -312,37 +360,36 @@ gene_pos <- genes |>
 if (anyDuplicated(gene_pos$gene)) {
   fail("cnv.gene.tsv: a gene with two canonical positions: ", str_c(unique(gene_pos$gene[duplicated(gene_pos$gene)]), collapse = ", "))
 }
-# AMP and PARTIAL_AMP rows that pass only 0.85 x the threshold are counted
-# apart from those above it, so that tumors_AMP means above the threshold.
-COUNT_TYPES <- c("AMP", "AMP_candidate", "PARTIAL_AMP", "PARTIAL_AMP_candidate", "DEL", "HET_DEL", "LOH")
-gene_tumor <- gene_events |>
-  mutate(count_type = if_else(amp_candidate %in% TRUE, str_c(event, "_candidate"), event)) |>
-  distinct(gene, sample_id, has_normal, count_type)
+# One row per gene and tumor: a gene with two transcripts counts once. AMP
+# and DEL of one gene in one tumor (only possible with two transcripts) would
+# make total_count less than amp_count + del_count, so it stops the run.
+gene_tumor <- amp_del_events |> distinct(gene, sample_id, has_normal, event)
+both <- gene_tumor |> count(gene, sample_id) |> filter(n > 1)
+if (nrow(both) > 0) fail("a gene with both AMP and DEL in one tumor (not handled): ", both$gene[1], " in ", both$sample_id[1])
 counts <- gene_tumor |>
-  mutate(count_type = factor(count_type, levels = COUNT_TYPES)) |>
-  summarize(all = n_distinct(sample_id), with_normal = n_distinct(sample_id[has_normal]),
-            .by = c(gene, count_type)) |>
-  complete(gene, count_type, fill = list(all = 0L, with_normal = 0L)) |>
-  pivot_wider(names_from = count_type, values_from = c(all, with_normal),
-              names_glue = "tumors_{count_type}_{.value}") |>
-  rename_with(\(n) str_remove(n, "_all$"))
+  summarize(total_count = n(), amp_count = sum(event == "AMP"), del_count = sum(event == "DEL"),
+            n_with_normal = sum(has_normal), .by = gene)
 gene_sheet <- gene_pos |>
   inner_join(counts, by = "gene", relationship = "one-to-one") |>
-  mutate(in_driver_panel = gene %in% panel$gene, chrom_order = match(chromosome, CHROMOSOMES)) |>
-  arrange(chrom_order, gene_start, gene) |>
-  select(gene, chromosome, band, gene_start, gene_end, in_driver_panel,
-         all_of(as.vector(rbind(str_c("tumors_", COUNT_TYPES), str_c("tumors_", COUNT_TYPES, "_with_normal")))))
+  mutate(in_driver_panel = gene %in% panel$gene, chrom_order = match(chromosome, CHROMOSOMES),
+         with_normal = str_c(n_with_normal, "/", total_count)) |>
+  arrange(desc(total_count), chrom_order, gene_start, gene) |>
+  select(gene, chromosome, band, gene_start, gene_end, in_driver_panel, total_count, amp_count, del_count,
+         with_normal)
 missing_pos <- setdiff(gene_tumor$gene, gene_sheet$gene)
 if (length(missing_pos) > 0) fail("genes with an event but no canonical row: ", str_c(missing_pos, collapse = ", "))
-# Every count is a number of distinct tumors: recount from the key gene and
-# tumor, which must be unique per count type.
-if (anyDuplicated(gene_tumor[c("gene", "sample_id", "count_type")])) fail("gene and tumor not unique per count type")
-recount <- gene_tumor |> count(gene, count_type) |>
-  pivot_wider(names_from = count_type, values_from = n, values_fill = 0L)
-for (ct in COUNT_TYPES) {
-  re <- if (ct %in% names(recount)) recount[[ct]][match(gene_sheet$gene, recount$gene)] else rep(0L, nrow(gene_sheet))
-  if (anyNA(re) || any(gene_sheet[[str_c("tumors_", ct)]] != re)) fail("genes: tumors_", ct, " differs from a recount")
-}
+# Every count is a number of distinct tumors: recount from amp_del_events by
+# another route.
+recount <- amp_del_events |>
+  group_by(gene) |>
+  summarize(re_total = n_distinct(sample_id), re_amp = n_distinct(sample_id[event == "AMP"]),
+            re_del = n_distinct(sample_id[event == "DEL"]), re_normal = n_distinct(sample_id[has_normal]),
+            .groups = "drop")
+rechecked <- gene_sheet |>
+  left_join(recount, by = "gene", relationship = "one-to-one") |>
+  mutate(same = total_count == re_total & amp_count == re_amp & del_count == re_del &
+           with_normal == str_c(re_normal, "/", re_total) & total_count == amp_count + del_count)
+if (nrow(recount) != nrow(gene_sheet) || !all(rechecked$same %in% TRUE)) fail("genes: counts differ from a recount")
 
 # ---- sheet arms ------------------------------------------------------------
 
@@ -380,37 +427,42 @@ arms <- arms |>
 # ---- sheet samples -------------------------------------------------------------
 
 n_by <- \(df, name) count(df, sample_id, name = name)
-type_counts <- gene_events |>
+type_counts <- all_events |>
   mutate(event = factor(event, levels = CN_TYPES)) |>
   count(sample_id, event, .drop = FALSE) |>
   pivot_wider(names_from = event, values_from = n, names_prefix = "rows_", values_fill = 0L)
 samples_out <- sample_info |>
   select(group_id, sample_id, has_normal, purity, ploidy, purple_gender, amber_gender, purple_qc_status) |>
   left_join(n_by(cnv_gene, "gene_table_rows"), by = "sample_id") |>
-  left_join(n_by(gene_events, "gene_event_rows"), by = "sample_id") |>
+  left_join(n_by(amp_del_events, "amp_del_event_rows"), by = "sample_id") |>
+  left_join(n_by(all_events, "all_event_rows"), by = "sample_id") |>
   left_join(type_counts, by = "sample_id") |>
-  left_join(n_by(gene_events |> filter(amp_candidate %in% TRUE), "rows_amp_candidate"), by = "sample_id") |>
-  left_join(n_by(gene_events |> filter(purple_qc_rule == "not met"), "rows_qc_rule_not_met"), by = "sample_id") |>
-  left_join(n_by(gene_events |> filter(in_purple_catalog), "rows_in_purple_catalog"), by = "sample_id") |>
-  left_join(n_by(gene_events |> filter(in_orange_report), "rows_in_orange_report"), by = "sample_id") |>
+  left_join(n_by(all_events |> filter(amp_candidate %in% TRUE), "rows_amp_candidate"), by = "sample_id") |>
+  left_join(n_by(all_events |> filter(purple_qc_rule == "not met"), "rows_qc_rule_not_met"), by = "sample_id") |>
+  left_join(n_by(all_events |> filter(in_purple_catalog), "rows_in_purple_catalog"), by = "sample_id") |>
+  left_join(n_by(all_events |> filter(in_orange_report), "rows_in_orange_report"), by = "sample_id") |>
   left_join(n_by(arms |> filter(orange_call %in% "GAIN"), "arm_gains"), by = "sample_id") |>
   left_join(n_by(arms |> filter(orange_call %in% "LOSS"), "arm_losses"), by = "sample_id") |>
-  mutate(across(c(gene_event_rows, starts_with("rows_"), arm_gains, arm_losses), \(x) replace_na(x, 0L)))
+  mutate(across(c(amp_del_event_rows, all_event_rows, starts_with("rows_"), arm_gains, arm_losses),
+                \(x) replace_na(x, 0L)))
 
 # ---- about -------------------------------------------------------------------
 
-n_type <- \(ev) sum(gene_events$event == ev)
+n_type <- \(ev) sum(all_events$event == ev)
+n_coding <- sum(gene_biotype$gene_biotype == "protein_coding")
 about <- tribble(
   ~item, ~definition, ~records,
-  "source", "PURPLE 4.4 files of every tumor: cnv.gene.tsv (one row per gene and transcript, genome-wide), chromosome_arm.tsv, purity.tsv, purple.qc; the somatic driver catalog for the check only. Germline copy number is not in this report (user decision of 2026-12-05). Source code read at tags purple-v4.4 and orange-v5.0.1.", NA,
-  "rule", as.character(str_glue("PURPLE 4.4's copy number driver rules (AmplificationDrivers, DeletionDrivers), applied to every row of cnv.gene.tsv. PURPLE applies them only to the {nrow(panel)} genes of the driver gene panel; here they are applied to all genes. AMP: minimum copy number above ploidy x {amp_ratio} (the panel's amplificationRatio, the same for every panel gene), halved on chrX if purple.qc AmberGender is MALE (amp_threshold). PARTIAL_AMP: only the maximum above it. A gene that passes only 0.85 x the threshold gets the same type (amp_candidate TRUE; PURPLE gives it driver likelihood 0). DEL: minimum copy number below 0.5. HET_DEL (chr1-22): not DEL and minimum copy number / ploidy below {het_del_threshold} (the panel's hetDeletionThreshold). LOH: not DEL or HET_DEL and minimum minor allele copy number below 0.5. A gene can have two rows in a tumor: an amplification type and a deletion type (for example PARTIAL_AMP and DEL, or AMP and LOH). Not applied: PURPLE's selection of panel genes, its REPORTED status, and its QC rule (purple_qc_rule).")), NA,
-  "purple_qc_rule", "PURPLE drops some records by the tumor's QC status (purple.qc QCStatus); here they are kept and marked. With WARN_HIGH_COPY_NUMBER_NOISE an AMP or PARTIAL_AMP needs an SV at one end of the gene's minimum region. With WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE a DEL, HET_DEL or LOH needs SVs at both ends of the minimum region, or a region under 10 Mb with an SV at one end and a centromere or telomere at the other. SV: segment support BND, INV, DEL, SGL, INS, INF, DUP or MULTIPLE (SegmentSupport.isSV). Values: 'not applied' (the tumor has no such QC status), 'met', 'not met' (PURPLE would not make this record).", sum(gene_events$purple_qc_rule == "not met"),
+  "source", "PURPLE 4.4 files of every tumor: cnv.gene.tsv (one row per gene and transcript, genome-wide), chromosome_arm.tsv, purity.tsv, purple.qc; the somatic driver catalog for the check only. Gene biotypes from the Ensembl data cache PURPLE used (ensembl_trans_exon_data.csv). Germline copy number is not in this report (user decision of 2026-12-05). Source code read at tags purple-v4.4 and orange-v5.0.1.", NA,
+  "rule", as.character(str_glue("PURPLE 4.4's copy number driver rules (AmplificationDrivers, DeletionDrivers), applied to every row of cnv.gene.tsv. PURPLE applies them only to the {nrow(panel)} genes of the driver gene panel; here they are applied to all genes. AMP: minimum copy number above ploidy x {amp_ratio} (the panel's amplificationRatio, the same for every panel gene), halved on chrX if purple.qc AmberGender is MALE (amp_threshold). PARTIAL_AMP: only the maximum above it. A gene that passes only 0.85 x the threshold gets the same type (amp_candidate TRUE; PURPLE gives it driver likelihood 0). DEL: minimum copy number below 0.5. HET_DEL (chr1-22): not DEL and minimum copy number / ploidy below {het_del_threshold} (the panel's hetDeletionThreshold). LOH: not DEL or HET_DEL and minimum minor allele copy number below 0.5. A gene can have two rows in a tumor: an amplification type and a deletion type (for example PARTIAL_AMP and DEL, or AMP and LOH). Not applied: PURPLE's selection of panel genes and its REPORTED status. PURPLE's QC rule is a column in all_events (purple_qc_rule) and a filter only for amp_del_events and genes.")), NA,
+  "purple_qc_rule", "PURPLE drops some records by the tumor's QC status (purple.qc QCStatus). all_events keeps them and marks them 'not met'; amp_del_events and genes leave them out (user decision of 2026-12-05). With WARN_HIGH_COPY_NUMBER_NOISE an AMP or PARTIAL_AMP needs an SV at one end of the gene's minimum region. With WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE a DEL, HET_DEL or LOH needs SVs at both ends of the minimum region, or a region under 10 Mb with an SV at one end and a centromere or telomere at the other. SV: segment support BND, INV, DEL, SGL, INS, INF, DUP or MULTIPLE (SegmentSupport.isSV). Values: 'not applied' (the tumor has no such QC status), 'met', 'not met' (PURPLE would not make this record).", sum(all_events$purple_qc_rule == "not met"),
   "check", as.character(str_glue("For the genes of the driver gene panel, the records the rules keep (purple_qc_rule not 'not met') must be exactly the AMP, PARTIAL_AMP, DEL, HET_DEL and LOH rows of PURPLE's somatic driver catalog (sample, gene, transcript, type), with the same driver likelihood (0 for an amp_candidate, HET_DEL and LOH), reportedStatus (REPORTED if the panel reports that type for the gene) and copy numbers; the run stops otherwise. Checked before the PAR genes are left out: {n_checked} catalog rows.")), n_checked,
-  "gene_events", as.character(str_glue("One row per tumor, gene, transcript and event type, for every gene of cnv.gene.tsv the rule gives a type. cnv.gene.tsv has one row per gene (canonical transcript) and a second row for a transcript the driver gene panel names (CDKN2A in this panel), so such a gene can have two rows per type. AMP {n_type('AMP')}, PARTIAL_AMP {n_type('PARTIAL_AMP')}, DEL {n_type('DEL')}, HET_DEL {n_type('HET_DEL')}, LOH {n_type('LOH')}. Also in prism_cnv_gene_events.csv.")), nrow(gene_events),
-  "in_purple_catalog", "TRUE if PURPLE's somatic driver catalog has the row: a panel gene whose record PURPLE's QC rule keeps. in_orange_report: of these, the rows with reportedStatus REPORTED, which ORANGE lists (res/prism/cnv/orange_cnv_report.xlsx, sheet somatic_gains_dels).", sum(gene_events$in_purple_catalog),
-  "male_sex_chromosome", "In a tumor AMBER calls male, chrX outside the PAR and chrY have one germline copy. PURPLE's rules do not allow for this except in the AMP threshold: the minor allele copy number there is 0 (PURPLE uses no allele frequencies there), so every such gene that is not DEL gets LOH, and the loss of one copy gives DEL. Column male_sex_chromosome marks these rows.", sum(gene_events$male_sex_chromosome),
-  "genes", as.character(str_glue("One row per gene with at least one row in gene_events (no tumor-count cutoff), at the position of its canonical transcript, in genome order. tumors_<TYPE>: distinct tumors with that type (a gene with two transcripts counts once per tumor); tumors_<TYPE>_with_normal: of these, the tumors with a matched normal. tumors_AMP and tumors_PARTIAL_AMP count only rows above amp_threshold; rows that pass only 0.85 x amp_threshold are counted in tumors_AMP_candidate and tumors_PARTIAL_AMP_candidate ({sum(gene_events$amp_candidate %in% TRUE)} rows of gene_events). Every count includes rows with purple_qc_rule 'not met'. There is no count over all types together.")), nrow(gene_sheet),
-  "par_genes", as.character(str_glue("Left out of this report (user decision of 2026-12-05): the records of every gene in a pseudoautosomal region, in every sample, because their copy number cannot be called reliably at this time. PURPLE 4.4 gives all of chrX one germline copy in a male sample, PAR1 and PAR2 included, although these regions have two copies (one on chrX, one on chrY). A gene is left out when any base of any of its cnv.gene.tsv transcripts is in PAR1 (chrX and chrY 10,001-2,781,479) or PAR2 (chrX 155,701,383-156,030,895, chrY 56,887,903-57,217,415), GRCh38: {length(par_genes)} genes. The check against the catalog runs before this step. Left out: {nrow(par_dropped)} rows of gene_events. Arm rows are kept; the chrX p arm includes PAR1.")), nrow(par_dropped),
+  "gene_biotype", as.character(str_glue("The Ensembl biotype of the gene's canonical transcript (the transcript of its canonical cnv.gene.tsv row) in the Ensembl data cache PURPLE used (ensembl_trans_exon_data.csv, BioType); column gene_biotype of all_events. protein_coding: {n_coding} of the {nrow(gene_biotype)} genes of cnv.gene.tsv. Not protein_coding, so only in all_events: lncRNA (including the LINC genes), miRNA, snRNA, pseudogenes, immunoglobulin and T-cell receptor gene segments (IG_*_gene, TR_*_gene) and others. Ensembl labels some readthrough genes (one transcript through two neighboring genes, named GENE1-GENE2) and a few genes with LINC names protein_coding; they are kept (user decision of 2026-12-05).")), n_coding,
+  "amp_del_events", as.character(str_glue("The main event table (user decisions of 2026-12-05): the rows of all_events of protein-coding genes (gene_biotype protein_coding) with event AMP above amp_threshold (amp_candidate FALSE) or DEL, and purple_qc_rule not 'not met'. Same columns as all_events, without gene_biotype and amp_candidate. Only in all_events: PARTIAL_AMP, amplification candidates, HET_DEL, LOH, genes that are not protein-coding, and the records PURPLE's QC rule drops. AMP {sum(amp_del_events$event == 'AMP')}, DEL {sum(amp_del_events$event == 'DEL')}.")), nrow(amp_del_events),
+  "genes", "One row per gene with at least one row in amp_del_events (no tumor-count cutoff), sorted by total_count, high to low, then in genome order (position of the canonical transcript). total_count: distinct tumors with an AMP or DEL row of the gene in amp_del_events; amp_count: of these, the tumors with AMP; del_count: the tumors with DEL. A gene with two transcripts counts once per tumor. No tumor has both AMP and DEL of one gene (checked), so total_count = amp_count + del_count. with_normal: n/m, where n of the m tumors of total_count have a matched normal. Counts of other types, of other genes or with the records PURPLE's QC rule drops: filter all_events.", nrow(gene_sheet),
+  "all_events", as.character(str_glue("Every record: one row per tumor, gene, transcript and event type, for every gene of cnv.gene.tsv the rule gives a type, the records PURPLE's QC rule drops included. cnv.gene.tsv has one row per gene (canonical transcript) and a second row for a transcript the driver gene panel names (CDKN2A in this panel), so such a gene can have two rows per type. AMP {n_type('AMP')}, PARTIAL_AMP {n_type('PARTIAL_AMP')}, DEL {n_type('DEL')}, HET_DEL {n_type('HET_DEL')}, LOH {n_type('LOH')}. Also in prism_cnv_gene_events.csv.")), nrow(all_events),
+  "in_purple_catalog", "TRUE if PURPLE's somatic driver catalog has the row: a panel gene whose record PURPLE's QC rule keeps. in_orange_report: of these, the rows with reportedStatus REPORTED, which ORANGE lists (res/prism/cnv/orange_cnv_report.xlsx, sheet somatic_gains_dels).", sum(all_events$in_purple_catalog),
+  "male_sex_chromosome", "In a tumor AMBER calls male, chrX outside the PAR and chrY have one germline copy. PURPLE's rules do not allow for this except in the AMP threshold: the minor allele copy number there is 0 (PURPLE uses no allele frequencies there), so every such gene that is not DEL gets LOH, and the loss of one copy gives DEL. Column male_sex_chromosome marks these rows.", sum(all_events$male_sex_chromosome),
+  "par_genes", as.character(str_glue("Left out of this report (user decision of 2026-12-05): the records of every gene in a pseudoautosomal region, in every sample, because their copy number cannot be called reliably at this time. PURPLE 4.4 gives all of chrX one germline copy in a male sample, PAR1 and PAR2 included, although these regions have two copies (one on chrX, one on chrY). A gene is left out when any base of any of its cnv.gene.tsv transcripts is in PAR1 (chrX and chrY 10,001-2,781,479) or PAR2 (chrX 155,701,383-156,030,895, chrY 56,887,903-57,217,415), GRCh38: {length(par_genes)} genes. The check against the catalog runs before this step. Left out: {nrow(par_dropped)} rows of all_events. Arm rows are kept; the chrX p arm includes PAR1.")), nrow(par_dropped),
   "arms", "Every row of chromosome_arm.tsv of every tumor (mean, median, minimum and maximum copy number of the arm), with the call ORANGE makes from it (orange_call): GAIN if the mean is above 1.25 x the expected ploidy, LOSS if below 0.75 x; expected ploidy is the sample ploidy, halved for chrX and chrY if purity.tsv gender is MALE; no call for chrY if FEMALE (ORANGE 5.0.1, PurpleInterpreter). ORANGE reports the median as the arm's copy number, although it selects by the mean.", nrow(arms),
   "sex", as.character(str_glue("Two sex calls: purple.qc AmberGender (amber_gender), used by PURPLE's chrX amplification threshold and by male_sex_chromosome; purity.tsv gender (purple_gender), COBALT's call for a tumor with a normal and AMBER's without, used by ORANGE's arm calls. They differ in {sum(samples_out$purple_gender != samples_out$amber_gender)} tumor(s) of this run.")), NA,
   "not included", "Germline copy number (germline_amp_del.tsv; user decision of 2026-12-05). Copy number segments as events of their own (cnv.somatic.tsv): a gene row gives the segment at the gene's minimum (min_region_*), not the extent of the event (Prism/docs/SV_CNV_ISSUES.md 1.4, 1.5).", NA
@@ -419,40 +471,39 @@ about <- tribble(
 # ---- write ---------------------------------------------------------------------
 
 sheets <- list(
-  gene_events = gene_events,
   genes = gene_sheet,
+  amp_del_events = amp_del_events,
   arms = arms,
   samples = samples_out,
+  all_events = all_events,
   about = about
 )
 
-count_label <- c(AMP = "an AMP row above amp_threshold", AMP_candidate = "an AMP row with amp_candidate TRUE",
-                 PARTIAL_AMP = "a PARTIAL_AMP row above amp_threshold",
-                 PARTIAL_AMP_candidate = "a PARTIAL_AMP row with amp_candidate TRUE",
-                 DEL = "a DEL row", HET_DEL = "a HET_DEL row", LOH = "an LOH row")
-count_text <- c(
-  set_names(as.character(str_glue("Tumors with {count_label[COUNT_TYPES]} of the gene in gene_events.")),
-            str_c("tumors_", COUNT_TYPES)),
-  set_names(as.character(str_glue("Of tumors_{COUNT_TYPES}, the tumors with a matched normal.")),
-            str_c("tumors_", COUNT_TYPES, "_with_normal")),
-  set_names(as.character(str_glue("Rows of gene_events of the tumor with type {CN_TYPES}, amp_candidate rows included.")),
+rows_text <- c(
+  set_names(as.character(str_glue("Rows of all_events of the tumor with type {CN_TYPES}, amp_candidate rows included.")),
             str_c("rows_", CN_TYPES)),
-  rows_amp_candidate = "Rows of gene_events of the tumor with amp_candidate TRUE (AMP or PARTIAL_AMP)."
+  rows_amp_candidate = "Rows of all_events of the tumor with amp_candidate TRUE (AMP or PARTIAL_AMP)."
 )
 glossary_text <- c(
+  # genes
+  gene = "Gene name (cnv.gene.tsv gene).",
+  chromosome = "Chromosome.",
+  band = "Cytoband (cnv.gene.tsv chromosomeBand).",
+  gene_start = "Start of the transcript (cnv.gene.tsv start); on sheet genes, of the canonical transcript.",
+  gene_end = "End of the transcript (cnv.gene.tsv end); on sheet genes, of the canonical transcript.",
+  total_count = "Tumors with an AMP or DEL row of the gene in amp_del_events (amp_count + del_count).",
+  amp_count = "Tumors with an AMP row of the gene in amp_del_events (whole gene above amp_threshold).",
+  del_count = "Tumors with a DEL row of the gene in amp_del_events.",
+  with_normal = "n/m: n of the m tumors of total_count have a matched normal.",
   # keys
   group_id = "oncoanalyser group (one tumor, with its normal if any).",
   sample_id = "Tumor sample ID.",
   has_normal = "TRUE if the group has a matched normal.",
-  # gene_events
-  gene = "Gene name (cnv.gene.tsv gene).",
-  event = "Copy number type by PURPLE's rules (sheet about, rule): AMP, PARTIAL_AMP, DEL, HET_DEL or LOH.",
-  chromosome = "Chromosome.",
-  band = "Cytoband (cnv.gene.tsv chromosomeBand).",
-  gene_start = "Start of the transcript (cnv.gene.tsv start).",
-  gene_end = "End of the transcript (cnv.gene.tsv end).",
+  # amp_del_events, all_events
+  event = "Copy number type by PURPLE's rules (sheet about, rule): AMP, PARTIAL_AMP, DEL, HET_DEL or LOH; AMP or DEL in amp_del_events.",
   transcript = "Ensembl transcript (cnv.gene.tsv transcriptId).",
   is_canonical = "TRUE if the transcript is the canonical one (cnv.gene.tsv isCanonical).",
+  gene_biotype = "Ensembl biotype of the gene's canonical transcript in the Ensembl data PURPLE used (sheet about); amp_del_events and genes keep protein_coding only.",
   in_driver_panel = "TRUE if the gene is in the driver gene panel PURPLE used.",
   in_purple_catalog = "TRUE if PURPLE's somatic driver catalog has this record (sheet about).",
   in_orange_report = "TRUE if the catalog row is REPORTED, so ORANGE lists it (orange_cnv_report.xlsx).",
@@ -477,8 +528,6 @@ glossary_text <- c(
   amber_gender = "purple.qc AmberGender: the sex PURPLE uses for the chrX amplification threshold.",
   purple_gender = "purity.tsv gender: COBALT's sex call for a tumor with a normal, AMBER's without; ORANGE uses it for the arm calls.",
   purple_qc_status = "purple.qc QCStatus.",
-  # genes
-  count_text,
   # arms
   arm = "Chromosome arm, P or Q.",
   mean_copy_number = "chromosome_arm.tsv meanCopyNumber: the value ORANGE tests.",
@@ -493,10 +542,12 @@ glossary_text <- c(
   purity = "purity.tsv purity.",
   ploidy = "purity.tsv ploidy.",
   gene_table_rows = "Rows of cnv.gene.tsv (genes and transcripts PURPLE assessed).",
-  gene_event_rows = "Rows of gene_events of the tumor.",
-  rows_qc_rule_not_met = "Rows of gene_events of the tumor with purple_qc_rule 'not met'.",
-  rows_in_purple_catalog = "Rows of gene_events of the tumor with in_purple_catalog TRUE.",
-  rows_in_orange_report = "Rows of gene_events of the tumor with in_orange_report TRUE.",
+  amp_del_event_rows = "Rows of amp_del_events of the tumor.",
+  all_event_rows = "Rows of all_events of the tumor.",
+  rows_text,
+  rows_qc_rule_not_met = "Rows of all_events of the tumor with purple_qc_rule 'not met'.",
+  rows_in_purple_catalog = "Rows of all_events of the tumor with in_purple_catalog TRUE.",
+  rows_in_orange_report = "Rows of all_events of the tumor with in_orange_report TRUE.",
   arm_gains = "Arms with orange_call GAIN.",
   arm_losses = "Arms with orange_call LOSS.",
   # about
@@ -532,7 +583,7 @@ for (nm in names(sheets)) {
                       headerStyle = openxlsx::createStyle(textDecoration = "bold"))
   openxlsx::freezePane(wb, nm, firstRow = TRUE)
   # Widths from the header and the first rows: "auto" over every row of
-  # gene_events is slow.
+  # all_events is slow.
   widths <- map_int(names(sheets[[nm]]), \(col) {
     vals <- c(col, format(head(sheets[[nm]][[col]], 1000)))
     min(60L, max(8L, max(nchar(vals), na.rm = TRUE) + 2L))
@@ -550,7 +601,7 @@ wb$workbook$bookViews <- str_c('<bookViews><workbookView xWindow="4000" yWindow=
 xlsx_file <- path(cnv_dir, "prism_cnv_report.xlsx")
 openxlsx::saveWorkbook(wb, xlsx_file, overwrite = TRUE)
 csv_file <- path(cnv_dir, "prism_cnv_gene_events.csv")
-write_csv(gene_events, csv_file, na = "")
+write_csv(all_events, csv_file, na = "")
 
 print(about |> filter(!is.na(records)) |> select(item, records))
 message("-> ", xlsx_file, " and ", csv_file)

@@ -16,8 +16,9 @@ below, and a combined per-gene count.
 Two per-gene counts exist, one per event class, each a number of
 distinct tumors:
 
-- SV: sheet `genes` of `res/prism/sv/prism_sv_report.xlsx` (genes with
-  2 or more tumors in a count; `docs/SV_REPORT.md`).
+- SV: sheet `genes` of `res/prism/sv/prism_sv_report.xlsx`
+  (protein-coding genes with 2 or more tumors in a count;
+  `docs/SV_REPORT.md`).
 - Copy number: sheet `genes` of `res/prism/cnv/prism_cnv_report.xlsx`
   (protein-coding genes with AMP or DEL by PURPLE's rules applied to
   all genes, records PURPLE's QC rule drops left out; tumors with AMP,

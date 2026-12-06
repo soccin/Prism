@@ -36,6 +36,17 @@ log.
 
 ### Changed
 
+- `scripts/svReport.R` (user decisions of 2026-12-05): the summary
+  sheets keep protein-coding genes only, by the Ensembl biotype of the
+  canonical transcript in the Ensembl data cache LINX used. `genes`
+  lists protein-coding genes; `fusions_real` lists fusions with at
+  least one protein-coding partner and gains `band_5p` and `band_3p`
+  (cytoband of each partner, `14q32.33`); `events_hc` lists the
+  high-confidence events with a protein-coding gene. `events_all` and
+  `prism_sv_events.csv` are unchanged. New optional argument `OA_DIR`
+  (default `out`) to find LINX's Ensembl data and known fusion file
+  from its task scripts.
+
 - Copy number records of genes in the pseudoautosomal regions PAR1 and
   PAR2 are left out of the reports (user decision of 2026-12-05):
   PURPLE 4.4 gives all of chrX one germline copy in a male, PAR

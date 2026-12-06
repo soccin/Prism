@@ -1456,11 +1456,13 @@ one row per PASS event with the genes and fusions LINX gives it, five
 evidence flags, and a high-confidence set (events with no flag), plus
 gene and fusion sheets that count tumors over high-confidence and over
 all PASS events. It reads only the SV table of section 1
-(`res/prism/db/sv_cohort_filtered.parquet`) and writes
+(`res/prism/db/sv_cohort_filtered.parquet`), plus the Ensembl data
+cache and known fusion file LINX used (found from LINX's task scripts
+in `OA_DIR/logs/<group>/`) for gene biotypes and bands, and writes
 `res/prism/sv/prism_sv_report.xlsx` and `prism_sv_events.csv`:
 
 ```
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
 Its full description is a document of its own, `SV_REPORT.md`: why it
@@ -1482,6 +1484,15 @@ and every LINX fusion of it):
 - The `genes` sheet lists genes with 2 or more tumors in at least one
   count.
 
+Three more, user decisions of 2026-12-05, also limited to the summary
+sheets: protein-coding genes only, a gene being protein-coding if the
+Ensembl biotype of its canonical transcript in LINX's Ensembl data
+cache is protein_coding. `genes` lists protein-coding genes only;
+`fusions_real` lists fusions with at least one protein-coding partner
+and gives the cytoband of each partner (`band_5p`, `band_3p`, written
+`14q32.33`); `events_hc` lists the high-confidence events with a
+protein-coding gene in a gene column.
+
 The high-confidence set follows the project rule: it is a column
 (`high_confidence`, with `n_flags` and the five `flag_*` columns), and
 the `events_all` sheet keeps every PASS event. The flag rule is the
@@ -1492,7 +1503,10 @@ user's decision of 2026-11-23.
 `out/logs/other/prismReports.17123653.out`): 20,190 PASS events, 8,697
 high confidence (no flag); flags set: region 5,171, LINX ARTIFACT
 5,101, other patients 3,664, population 1,213, own normal 28
-(`SV_REPORT.md` section 6.6).
+(`SV_REPORT.md` section 6.6). With the protein-coding selection
+(report job 17131458): `events_hc` 6,211 events, `genes` 3,252 genes,
+`fusions_real` 2,034 fusions; checked against the workbook before the
+change, nothing else differs.
 
 **Review.** 2026-11-25, on the first run of the cohort (12,216 PASS
 events; not redone on the current run): every sheet recomputed from the

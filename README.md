@@ -227,22 +227,26 @@ All commands are run from the project folder.
    memory; run it after every `postOA.sh` build):
 
    ```
-   Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+   Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
    ```
 
-   It reads only `res/prism/db/sv_cohort_filtered.parquet` and writes
+   It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
+   data and known fusion file LINX used (found from LINX's task
+   scripts under `OA_DIR`, default `out`) for gene biotypes and bands.
+   It writes
    `res/prism/sv/prism_sv_report.xlsx` and
    `res/prism/sv/prism_sv_events.csv`. The workbook has one row per
    PASS somatic SV event (`events_all`) with LINX's genes and fusions
    and five evidence flags (split reads in the group's own normal; the
    same event in other groups' calls or BAMs; a population SV site
    matching both breakpoints; a LINX ARTIFACT cluster; a low-mappability
-   or blacklisted region). Events with no flag are the high-confidence
-   set (`events_hc`). The `fusions_real` sheet (fusions of two
-   different genes; LINX fusions of a gene with itself are left out of
-   it and of the gene fusion counts, and kept on the events sheets) and the
-   `genes` sheet (genes with 2 or more tumors in at
-   least one count) count tumors over high-confidence and over all PASS
+   or blacklisted region). Events with no flag and a protein-coding
+   gene are `events_hc`. The `fusions_real` sheet (fusions of two
+   different genes with at least one protein-coding partner, with the
+   band of each partner; LINX fusions of a gene with itself are left out
+   of it and of the gene fusion counts, and kept on the events sheets)
+   and the `genes` sheet (protein-coding genes with 2 or more tumors in
+   at least one count) count tumors over high-confidence and over all PASS
    events and list the tumors (`samples`); `rule` defines the flags and
    what each removes; `glossary` describes every column. It needs
    `Rscript` with `tidyverse`, `fs`, `nanoparquet` and `openxlsx`.

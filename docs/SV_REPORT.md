@@ -68,13 +68,17 @@ because four of the five flags use evidence that only Prism computes.
 ## 2. Running it
 
 ```
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
 Run from the project folder, after `postOA.sh` (section 8). `DB_DIR`
-defaults to `res/prism/db`, `OUT_DIR` to `res/prism/sv`. It takes about
-a minute and little memory. A rerun replaces both outputs. Rerun it
-after every rebuild of the SV table.
+defaults to `res/prism/db`, `OUT_DIR` to `res/prism/sv`, `OA_DIR` (the
+oncoanalyser output) to `out`. From `OA_DIR/logs/<group>/` it reads
+LINX's task scripts (`linx_somatic.<group>.command.sh` and `.run`) to
+find the Ensembl data cache and known fusion file LINX used
+(`-ensembl_data_dir`, `-known_fusion_file`), for gene biotypes and
+bands (section 3). It takes about a minute and little memory. A rerun
+replaces both outputs. Rerun it after every rebuild of the SV table.
 
 Outputs:
 
@@ -90,12 +94,12 @@ data sheets.
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `fusions_real` | a LINX fusion name over the cohort, fusions of two different genes only | 2,046 |
-| `genes` | a gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 4,050 |
-| `events_hc` | a high-confidence event (no flag) | 8,697 |
+| `fusions_real` | a LINX fusion name over the cohort, fusions of two different genes with at least one protein-coding partner | 2,034 |
+| `genes` | a protein-coding gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 3,252 |
+| `events_hc` | a high-confidence event (no flag) with a protein-coding gene in a gene column | 6,211 |
 | `events_all` | a PASS somatic SV event, with its flags | 20,190 |
-| `rule` | a flag, term or exclusion, with its definition and count | 9 |
-| `glossary` | a column name, the sheets that have it, and what it holds | 57 |
+| `rule` | a flag, term or exclusion, with its definition and count | 10 |
+| `glossary` | a column name, the sheets that have it, and what it holds | 59 |
 
 Three choices made by the user on 2026-11-23 shape these sheets:
 
@@ -118,6 +122,29 @@ Three choices made by the user on 2026-11-23 shape these sheets:
   its six counts.
 - **`fusions_real` and `genes` have a `samples` column** (before
   `hc_events`): the tumors behind the all-PASS counts.
+
+Three more, made by the user on 2026-12-05 (row `protein_coding` of
+`rule`):
+
+- **Protein-coding genes only.** A gene is protein-coding if the
+  Ensembl biotype of its canonical transcript in the Ensembl data cache
+  LINX used (`ensembl_trans_exon_data.csv`) is protein_coding (19,281
+  genes). lncRNA (including the LINC genes), miRNA, pseudogenes and the
+  immunoglobulin and T-cell receptor gene segments (`IG_*_gene`,
+  `TR_*_gene`) are not. `genes` lists protein-coding genes only.
+- **`fusions_real` keeps a fusion with at least one protein-coding
+  partner**, so enhancer fusions (`@IGH`, `@BCL11B` etc., whose 5' gene
+  is an immunoglobulin segment or a LINC gene) stay when their 3' gene
+  codes. It has the cytoband of each partner, `band_5p` and `band_3p`,
+  with the chromosome in front (`14q32.33`), from the same Ensembl data
+  (`ensembl_gene_data.csv` `Chromosome` and `KaryotypeBand`). A partner
+  that LINX's known fusion data defines as a region, not a gene
+  (`FIVE_PRIME_RANGE`/`THREE_PRIME_RANGE`, for example C19MC), has no
+  band and is not protein-coding.
+- **`events_hc` keeps the high-confidence events with a protein-coding
+  gene** in `start_gene`, `end_gene`, `*_disrupted_gene` or
+  `*_driver_disruption`. `events_all` and the CSV keep every PASS
+  event.
 
 In the events sheets the six gene columns are 12 characters wide; the
 other columns are sized to their content.
@@ -621,8 +648,8 @@ Counts are numbers of tumors: distinct `sample_id` (one tumor per group
 in this cohort). Each count is made twice, over high-confidence events
 (`_hc_`) and over all PASS events (`_all_`).
 
-`genes` (one row per gene with 2 or more tumors in at least one of the
-six counts), sorted by `tumors_hc_disrupted`, then `tumors_hc_fusion`,
+`genes` (one row per protein-coding gene with 2 or more tumors in at
+least one of the six counts), sorted by `tumors_hc_disrupted`, then `tumors_hc_fusion`,
 then `tumors_hc_at_breakend`, then gene name:
 
 | Kind | A tumor counts when one of its events |
@@ -635,8 +662,9 @@ then `tumors_hc_at_breakend`, then gene name:
 `hc_events` lists the high-confidence events behind any of the counts.
 
 `fusions_real` (one row per fusion name over the cohort, fusions of two
-different genes only), sorted by `tumors_hc`, then `tumors_all`, then
-name: `gene_5p` and `gene_3p` (all values seen, normally one),
+different genes with at least one protein-coding partner), sorted by
+`tumors_hc`, then `tumors_all`, then name: `gene_5p` and `gene_3p` (all
+values seen, normally one), then their bands `band_5p` and `band_3p`,
 `reported` (TRUE if LINX reports it in any tumor), the two tumor
 counts, `samples` (the tumors with the fusion) and `hc_events`. A
 fusion made by two chained SVs is on two events; it counts as high
@@ -711,6 +739,11 @@ the list columns (`sv_flatten()` joins every list with `|`).
 - if the entries of one fusion name on one event differ in `reported`
   or in the 5' or 3' gene (one entry per name and event is kept);
 - if a gene has two driver gene panel roles;
+- if LINX's task scripts or the Ensembl data and known fusion file they
+  name are missing or differ between groups; if the Ensembl data uses a
+  gene name twice or has a gene without a canonical transcript biotype;
+  if a gene name the report shows is not in the Ensembl data (a fusion
+  partner may also be a region of the known fusion data);
 - if the events sheet does not have one row per PASS event, or a
   `high_confidence` value is missing;
 - if a column of any sheet has no glossary description, or a
@@ -742,6 +775,17 @@ missing FILTER value, the transcript lists and the fusion entries were
 added then; the workbook written with them is identical to the one
 before, and a test table without one region column stops the script.
 The same review measured the five limits at the end of section 6.7.
+
+Checked on 2026-12-05 (script in the session scratch folder, not part
+of the repo), against a copy of the workbook made before the
+protein-coding change and against the Ensembl data read by another
+route (canonical biotype grouped by Ensembl gene): `genes` equals the
+earlier `genes` without the genes that are not protein_coding (3,252
+of 4,050); `fusions_real` equals the earlier sheet without the fusions
+with no protein-coding partner (2,034 of 2,046) plus the two band
+columns, each band equal to the Ensembl band of its gene; `events_hc`
+equals the earlier sheet without the events with no protein-coding
+gene in a gene column (6,211 of 8,697); `events_all` is unchanged.
 
 ## 10. Issues we had making it
 
@@ -803,7 +847,8 @@ The same review measured the five limits at the end of section 6.7.
     (section 3).
 14. **The genes sheet was too long to read** (8,224 genes on the first
     run of the cohort, most in one tumor). It now lists genes with 2 or
-    more tumors in at least one count (4,050 in the current run).
+    more tumors in at least one count (4,050 in the current run), and
+    since 2026-12-05 only protein-coding genes (3,252).
 
 ## 11. Results of this run
 
@@ -818,7 +863,10 @@ normal, 6 tumor-only), report of 2026-12-05 (job 17123653):
   a fusion of two different genes), 13 in a fusion LINX reports.
 - Same-gene fusions (left out of `fusions_real` and the gene fusion
   counts): 102 fusions on 107 events in 12 tumors.
-- `genes` 4,050 rows, `fusions_real` 2,046 rows.
+- Protein-coding selection (2026-12-05): `genes` 3,252 rows (4,050
+  before; 598 of the 798 left out are lncRNA), `fusions_real` 2,034
+  rows (2,046 before; 18 of the 29 enhancer fusions kept), `events_hc`
+  6,211 of the 8,697 high-confidence events.
 
 ## 12. Open points
 

@@ -39,7 +39,7 @@ sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record 
 Rscript --vanilla Prism/docs/scripts/checkLinx.R [OUT_DIR]  # recheck the LINX rows of docs/ACTUAL_METHODS.md
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]  # rebuild the sources from sv_cohort_filtered and compare; recompute gene roles and fusion genes; check the Parquet copy (postOA.sh step 4)
 Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 10 minutes)
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set) into res/prism/sv/; about a minute
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; summary sheets protein-coding genes only, biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
@@ -160,7 +160,17 @@ products; LINX calls no splicing), left out of the fusion sheet
 (`fusions_real`) and the
 gene fusion counts, kept on the events sheets; `genes`
 keeps genes with 2 or more tumors in at least one count (user
-decisions). It stops if an SV table column it reads is missing, if a
+decisions). User decisions of 2026-12-05: `genes` lists protein-coding
+genes only, `fusions_real` fusions with at least one protein-coding
+partner (with `band_5p`, `band_3p`), `events_hc` high-confidence events
+with a protein-coding gene in a gene column; protein-coding is the
+Ensembl biotype of the canonical transcript in the Ensembl data cache
+LINX used (`-ensembl_data_dir` in
+`OA_DIR/logs/<group>/linx_somatic.<group>.command.*`); a fusion partner
+that LINX's known fusion file defines as a region (C19MC) is allowed
+and has no band; any other gene name not in the Ensembl data stops the
+run. `events_all` and `prism_sv_events.csv` keep every PASS event. It
+stops if an SV table column it reads is missing, if a
 column has no glossary entry or an entry matches no column (all its
 checks: `docs/SV_REPORT.md` section 9; what "no flag" does and does
 not prove: section 6.7). `docs/SV_REPORT.md` describes it in full,

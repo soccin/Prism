@@ -807,10 +807,12 @@ Then build the SV report, the workbook people read (about a minute;
 rerun after every `postOA.sh` build):
 
 ```bash
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
-It reads only `res/prism/db/sv_cohort_filtered.parquet` and writes
+It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
+data and known fusion file LINX used (from LINX's task scripts under
+`OA_DIR`, default `out`), and writes
 `res/prism/sv/prism_sv_report.xlsx` (sheets `fusions_real`, `genes`,
 `events_hc`, `events_all`, `rule`, `glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
@@ -819,7 +821,11 @@ be a real tumor event (split reads in the group's own normal, the same
 event in another group's calls or BAMs, a population SV site matching
 both breakpoints, a LINX ARTIFACT cluster, a low-mappability or
 blacklisted region), and events with no flag are the high-confidence
-set. LINX's gene columns are not the nearest gene: LINX attaches genes
+set. The summary sheets keep protein-coding genes only (by the Ensembl
+biotype of the canonical transcript): `genes` lists protein-coding
+genes, `fusions_real` fusions with at least one protein-coding partner
+(with the band of each partner), `events_hc` high-confidence events
+with a protein-coding gene. LINX's gene columns are not the nearest gene: LINX attaches genes
 containing a breakend or starting up to 100 kb after it, and none on
 the 3' side. `docs/SV_REPORT.md` describes the report, the flags and
 the LINX rules in full.

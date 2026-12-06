@@ -2,7 +2,11 @@
 
 Written while building `scripts/svCnvReport.R` (2026-11-25). The report
 itself is described in `SV_CNV_REPORT.md`. Numbers are from the run of
-that date (14 tumors, 5 without a matched normal).
+that date, the first pipeline run of the cohort (14 tumors, 5 without a
+matched normal). The cohort was later run again from FASTQ (14 tumors,
+6 without a matched normal; reports of 2026-12-05). The measurements
+below were not redone on that run; the issues concern the method and
+still apply. Counts of the current run: `SV_CNV_REPORT.md` section 8.
 
 Each issue says what was seen, why it matters, and what to do about it.
 Section 1 holds the points the Prism CNV report must address, because

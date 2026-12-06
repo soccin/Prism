@@ -30,6 +30,16 @@ log.
   into NA.
 - `postOA.sh` usage text lists IRanges and S4Vectors.
 
+### Docs
+
+- `docs/sv_cohort_filtered.columns.csv` updated with the four corrected
+  descriptions (reviewed: no other row differs).
+- Results in `docs/prism_methods.md`, `SV_REPORT.md`, `CNV_REPORT.md`,
+  `SV_CNV_REPORT.md` and `LINX_tables.md` are now from the build of
+  2026-12-05 on the second pipeline run of the cohort (14 groups, 22
+  samples). Measurements made by hand on the first run are kept and
+  labeled as such; they were not redone.
+
 ## v1.0.0 (2026-11-29)
 
 First release. Prism runs nf-core/oncoanalyser on IRIS and builds

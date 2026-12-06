@@ -10,8 +10,10 @@ planned and will be described here.
 Every statement about a Hartwig tool below was checked in its source
 code at the tag the run used (PURPLE `purple-v4.4`, ORANGE
 `orange-v5.0.1`, hmftools repository) and against this run's files.
-Numbers are from the run of 2026-11-25 (14 samples, 9 with a matched
-normal).
+Numbers are from the second pipeline run of the cohort (report of
+2026-12-05; 14 samples, 8 with a matched normal), except where a
+passage says it is from the first run (2026-11-25; 9 with a matched
+normal); those were measured by hand and not redone.
 
 Contents:
 
@@ -22,22 +24,24 @@ Contents:
 
 ## 1. The copy number files
 
-All in `out/<group>/`. "9" means the groups with a matched normal only.
+All in `out/<group>/`. "8" means the groups with a matched normal only.
+The group counts are of the current run; the rows per sample were
+measured on the first run of the cohort.
 
 Primary files: genome-wide, nothing selected.
 
 | File | Groups | Rows per sample | What it holds |
 |---|---|---|---|
 | `cobalt/<S>.cobalt.ratio.tsv.gz` | 14 | one per 1 kb window | tumor and normal read depth and GC-normalized ratio |
-| `cobalt/<S>.cobalt.ratio.pcf` | 14 tumor + 9 normal | 847 to 5,941 | segmented COBALT ratios |
+| `cobalt/<S>.cobalt.ratio.pcf` | 14 tumor + 8 normal | 847 to 5,941 | segmented COBALT ratios |
 | `amber/<T>.amber.baf.tsv.gz` | 14 | 0.5 to 1.7 million | tumor and normal B-allele frequency at heterozygous SNP sites |
 | `amber/<T>.amber.baf.pcf` | 14 | 47 to 11,311 | segmented B-allele frequency |
 | `purple/<T>.purple.segment.tsv` | 14 | 4,053 to 9,057 | segments used in the purity fit, each with a germline status |
 | `purple/<T>.purple.cnv.somatic.tsv` | 14 | 145 to 7,578 | the somatic copy number call: segments that tile every chromosome with no gap or overlap; total, minor and major allele copy number, BAF, what starts and ends each segment (an SV type, centromere, telomere or NONE), method |
-| `purple/<T>.purple.cnv.gene.tsv` | 14 | 39,073 or 39,501 (428 chrY genes in the 9 samples called male) | one row per gene: minimum and maximum copy number, minor allele copy number, the segments at the minimum |
+| `purple/<T>.purple.cnv.gene.tsv` | 14 | 39,073 or 39,501 (428 chrY genes in the samples called male) | one row per gene: minimum and maximum copy number, minor allele copy number, the segments at the minimum |
 | `purple/<T>.purple.chromosome_arm.tsv` | 14 | 41 or 43 | mean, median, minimum and maximum copy number per arm |
 | `purple/<T>.purple.purity.tsv`, `.purple.qc` | 14 | 1 | purity, ploidy, sex, QC status |
-| `purple/<T>.purple.germline_amp_del.tsv` | 9 | 259 to 7,285 | germline amplifications and deletions, one row per gene and region, with a `filter` column (PASS or the reasons in 2.2) |
+| `purple/<T>.purple.germline_amp_del.tsv` | 8 | 259 to 7,285 | germline amplifications and deletions, one row per gene and region, with a `filter` column (PASS or the reasons in 2.2) |
 
 Selected records, made from the primary files:
 
@@ -190,13 +194,13 @@ sheets.
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `somatic_gains_dels` | an ORANGE somatic gain or deletion (gene, transcript, type) | 82 |
-| `germline_gains_dels` | an ORANGE germline gain or deletion (gene) | 54 |
+| `somatic_gains_dels` | an ORANGE somatic gain or deletion (gene, transcript, type) | 85 |
+| `germline_gains_dels` | an ORANGE germline gain or deletion (gene) | 36 |
 | `driver_gene_panel` | a gene of the driver gene panel the run used (`DriverGenePanel.38.tsv`, as written, plus column `par_gene`, 3.6) | 514 |
-| `arm_gains_losses` | an arm ORANGE calls GAIN or LOSS | 144 |
+| `arm_gains_losses` | an arm ORANGE calls GAIN or LOSS | 140 |
 | `samples` | a sample: purity, ploidy, both sex calls, PURPLE QC status, record counts | 14 |
-| `about` | a record type or rule, with its definition and count | 12 |
-| `glossary` | a column name, the sheets that have it, and what it holds | 103 |
+| `about` | a record type or rule, with its definition and count | 13 |
+| `glossary` | a column name, the sheets that have it, and what it holds | 104 |
 
 The panel sheet shows which genes PURPLE considers for its copy number
 catalog and which event types it reports for each (`report*` columns,
@@ -263,31 +267,34 @@ unchanged copy.
 
 ### 3.5 Results of this run
 
-2026-11-25:
+2026-12-05, second pipeline run of the cohort (14 samples, 8 with a
+matched normal):
 
-- 82 somatic records in 10 of the 14 samples: AMP 25, PARTIAL_AMP 9,
-  DEL 42, LOH 6, HET_DEL 0. 14 are on chrX; 2 are on a non-canonical
-  transcript. 10 AMP or PARTIAL_AMP records and the 6 LOH records have
-  driver likelihood 0 (interpretation LOW). 31 of the 42 DEL records
-  have the whole gene below 0.5 copies but `geneRange` PARTIAL (4.3).
-  18 records have a negative minimum copy number in `cnv.gene.tsv`,
-  shown as 0 by ORANGE. 5 AMP records also have an LOH row in the
-  catalog, and their `cnv.gene.tsv` row shows LOH (4.1).
-- 54 germline records in 6 of the 9 samples with a normal, 28 genes.
-  All 54 are germline amplifications (germline and tumor status
-  AMPLIFICATION, germline copy number 2.60 to 3.10) typed
+- Left out as PAR genes (3.6): 6 somatic records, the CRLF2 records of
+  6 samples (AMP in 5 samples PURPLE calls male, PARTIAL_AMP in 1
+  sample it calls female); no germline record.
+- 85 somatic records kept, in 9 of the 14 samples: AMP 23, PARTIAL_AMP
+  12, DEL 40, LOH 10, HET_DEL 0. 9 are on chrX; 2 are on a
+  non-canonical transcript. 15 AMP or PARTIAL_AMP records and the 10
+  LOH records have driver likelihood 0 (interpretation LOW). 29 of the
+  40 DEL records have the whole gene below 0.5 copies but `geneRange`
+  PARTIAL (4.3). 18 records have a negative minimum copy number in
+  `cnv.gene.tsv`, shown as 0 by ORANGE. No kept AMP record has an LOH
+  row in the catalog; the CRLF2 AMP records, which do (4.1), are left
+  out.
+- 36 germline records in 5 of the 8 samples with a normal, 23 genes.
+  All 36 are germline amplifications (germline and tumor status
+  AMPLIFICATION, germline copy number 2.60 to 3.08) typed
   GERMLINE_DELETION (4.2). Tumor copy number of the gene: -0.89 to
   5.35.
-- 144 arm records in all 14 samples: 79 GAIN (48 HIGH), 65 LOSS (27
-  HIGH); 25 on chrX or chrY. For 16 of them the reported median would
+- 140 arm records in all 14 samples: 78 GAIN (49 HIGH), 62 LOSS (25
+  HIGH); 23 on chrX or chrY. For 15 of them the reported median would
   not pass the threshold the mean passed (4.4).
-- Not listed by ORANGE: 801 NOT_REPORTED copy number rows of the
-  somatic catalog, and 29,031 `germline_amp_del.tsv` rows that are not
-  REPORTED (6,935 of them not PASS).
-- PURPLE's two sex calls differ in 1 sample (4.5).
-- The 5 AMP records of CRLF2, all in male tumors, were made with the
-  halved chrX threshold and would not be made with the unhalved one
-  (4.6).
+- Not listed by ORANGE: 851 NOT_REPORTED copy number rows of the
+  somatic catalog, and 21,748 `germline_amp_del.tsv` rows that are not
+  REPORTED (6,632 of them not PASS).
+- PURPLE's two sex calls agree in every sample (4.5). In the first run
+  they differed in 1 sample, whose normal has since been left out.
 
 ### 3.6 Genes in PAR1 and PAR2 left out
 
@@ -326,8 +333,8 @@ pipeline still show the records.
 PURPLE writes the type of each catalog row into the gene's
 `cnv.gene.tsv` row, amplifications first, then deletions and LOH
 (`PurpleApplication`). A gene with both an AMP and an LOH row shows LOH
-in `cnv.gene.tsv`. The somatic catalog is the full list: it has 883
-copy number rows in this run, `cnv.gene.tsv` 871 flagged rows.
+in `cnv.gene.tsv`. The somatic catalog is the full list: it has 942
+copy number rows in this run, `cnv.gene.tsv` 927 flagged rows.
 
 ### 4.2 Germline amplifications typed GERMLINE_DELETION
 
@@ -371,9 +378,9 @@ right when an SV bounds the segment. The panel has two such genes,
 CRLF2 and PPP2R3B, both in pseudoautosomal region 1. Since 2026-12-05
 their records are left out of the reports (3.6).
 
-All 5 CRLF2 AMP records of this run are in male tumors. With two
-germline copies and the unhalved ratio of 3, PURPLE would make none of
-them. Two of the tumors show no gain at the gene; three show a gain
+On the first run of the cohort (2026-11-25; not redone on the current
+run) all 5 CRLF2 AMP records were in male tumors. With two germline
+copies and the unhalved ratio of 3, PURPLE would make none of them. Two of the tumors show no gain at the gene; three show a gain
 below the threshold, and in two of those the stretch upstream of the
 gene is higher than the gene and not resolved by depth. The same code is in purple-v4.5-beta.5 and on
 master of 2026-11-18. Full account, with the per-tumor values:

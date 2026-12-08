@@ -8,6 +8,25 @@ log.
 
 ### Added
 
+- `scripts/orangeSnvReport.R`: the ORANGE SNV report
+  `res/prism/snv/orange_snv_report.xlsx`. Every ORANGE somatic variant
+  and MUTATION driver of every sample, ORANGE fields unchanged, with
+  columns from the PURPLE somatic VCF and driver catalog; every field
+  is recomputed by ORANGE 5.0.1's rules and the run stops on any
+  difference. No germline records (user decision of 2026-12-07:
+  germline reporting needs IRB approval). Described in
+  `docs/SNV_REPORT.md` section 2.
+- `scripts/prismSnvReport.R`: the Prism SNV report
+  `res/prism/snv/prism_snv_report.xlsx` and `prism_snv_events.csv`
+  (user decisions of 2026-12-07). Every PASS somatic variant with a
+  protein-changing canonical effect in a protein-coding gene, with no
+  driver gene panel filter; PURPLE's REPORTED flag is the column
+  `driver`. Sheets `genes` (tumors per gene and variant class),
+  `events_hc`, `samples`, `about`, `glossary`. Tumor-only tumors kept
+  and annotated; no germline variants and no normal-sample values. It
+  stops unless PURPLE's REPORTED flags and somatic driver catalog
+  MUTATION rows are what PURPLE 4.4's rules give. Described in
+  `docs/SNV_REPORT.md` section 3.
 - `scripts/prismCnvReport.R`: the Prism CNV report
   `res/prism/cnv/prism_cnv_report.xlsx` and
   `prism_cnv_gene_events.csv` (user decisions of 2026-12-05). The

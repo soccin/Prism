@@ -9,13 +9,13 @@
 # DB_DIR defaults to res/prism/db, OUT_DIR to res/prism/sv, OA_DIR (the
 # oncoanalyser output, for the Ensembl data cache LINX used, located from
 # LINX's task scripts in OA_DIR/logs/<group>/) to out. Writes
-#   prism_sv_report.xlsx   sheets: fusions_real, genes, events_hc,
+#   prism_sv_report.xlsx   sheets: putative_fusions, genes, events_hc,
 #                          events_all, rule, glossary (every column of
 #                          every sheet, once per column name)
 #   prism_sv_events.csv    the events_all sheet
 #
 # User decisions of 2026-12-05: genes lists protein-coding genes only;
-# fusions_real lists fusions with at least one protein-coding partner,
+# putative_fusions lists fusions with at least one protein-coding partner,
 # with the cytoband of each partner; events_hc lists high-confidence
 # events with at least one protein-coding gene in a gene column.
 # Protein-coding: the Ensembl biotype of the gene's canonical transcript
@@ -24,9 +24,12 @@
 # User decisions of 2026-11-23: a LINX fusion with the same gene at both
 # ends joins two parts of one gene (treated by the user as a cryptic
 # splice product), not two genes, and is left out of
-# fusions_real and of the fusion counts of genes (kept on the events
+# putative_fusions and of the fusion counts of genes (kept on the events
 # sheets); the genes sheet lists only genes with 2 or more tumors in
-# at least one count; fusions_real and genes have a samples column.
+# at least one count; putative_fusions and genes have a samples column.
+# User decision of 2026-12-07: the fusion sheet, named fusions_real until
+# then, is named putative_fusions: LINX fusions are predicted from the
+# DNA, with no reading frame requirement (Prism/docs/LINX_FUSION_DEFS.md).
 #
 # Genes come from LINX only: start_gene/end_gene are LINX svs.tsv
 # geneStart/geneEnd (genes whose span contains the breakend, or with a
@@ -212,7 +215,7 @@ event_fusions <- fusion_long |>
 # A LINX fusion whose 5' and 3' breakends are in the same gene joins two
 # parts of one gene (an intragenic rearrangement; the user treats these
 # as cryptic splice products), not two genes (user decision,
-# 2026-11-23): it is left out of fusions_real and of the fusion counts of
+# 2026-11-23): it is left out of putative_fusions and of the fusion counts of
 # genes (counted in the rule sheet), and kept on the events sheets.
 same_gene <- fusion_long |> filter(gene_5p == gene_3p)
 fusion_long <- fusion_long |> filter(gene_5p != gene_3p)
@@ -366,7 +369,7 @@ rule <- tibble(
           definition = str_glue(
             "LINX fusions whose 5' and 3' breakends are in the same gene (gene_5p = gene_3p) join two parts of one gene ",
             "(intragenic rearrangements; treated as cryptic splice products by user decision), not two genes: they are ",
-            "left out of fusions_real and of the fusion counts of genes (the genes still count as disrupted and at a ",
+            "left out of putative_fusions and of the fusion counts of genes (the genes still count as disrupted and at a ",
             "breakend), and kept in ",
             "the fusions columns of the events sheets. This run: {n_distinct(same_gene$sample_id, same_gene$name)} such ",
             "fusions in {n_distinct(same_gene$sample_id)} tumors."
@@ -378,7 +381,7 @@ rule <- tibble(
             "in the Ensembl data cache LINX used (ensembl_trans_exon_data.csv) is protein_coding ({length(coding_genes)} ",
             "genes). Not protein_coding: lncRNA (including the LINC genes), miRNA, pseudogenes, immunoglobulin and ",
             "T-cell receptor gene segments (IG_*_gene, TR_*_gene) and others. Sheet genes lists protein-coding genes ",
-            "only. fusions_real lists the fusions with at least one protein-coding partner ({nrow(fusions)} of ",
+            "only. putative_fusions lists the fusions with at least one protein-coding partner ({nrow(fusions)} of ",
             "{n_distinct(fusion_long$name)}). events_hc lists the high-confidence events with a protein-coding gene in ",
             "start_gene, end_gene, *_disrupted_gene or *_driver_disruption ({nrow(events_hc)} of ",
             "{sum(events$high_confidence)}). events_all keeps every PASS event."
@@ -388,7 +391,7 @@ rule <- tibble(
 # ---- write ---------------------------------------------------------------
 
 sheets <- list(
-  fusions_real = fusions,
+  putative_fusions = fusions,
   genes = genes,
   events_hc = events_hc,
   events_all = events,
@@ -416,7 +419,7 @@ glossary_text <- c(
   end_gene = "As start_gene, for the end breakend (LINX svs.tsv geneEnd). For a single breakend (SGL, no end position) LINX fills it from the alignments of the inserted sequence (PURPLE SV VCF INFO INSALN), not from a breakend.",
   end_disrupted_gene = "As start_disrupted_gene, for the end breakend.",
   end_driver_disruption = "As start_driver_disruption, for the end breakend.",
-  fusions = "LINX fusions this event takes part in (fusion.tsv name, 5' gene_3' gene; @IGH etc. for enhancer partners), each once, including fusions of a gene with itself (left out of fusions_real; see rule sheet, same_gene_fusions); sorted, several joined with ;. A fusion made by two SVs of a chain is listed on both events.",
+  fusions = "LINX fusions this event takes part in (fusion.tsv name, 5' gene_3' gene; @IGH etc. for enhancer partners), each once, including fusions of a gene with itself (left out of putative_fusions; see rule sheet, same_gene_fusions); sorted, several joined with ;. A fusion made by two SVs of a chain is listed on both events.",
   reported_fusions = "Those of fusions that LINX reports (fusion.tsv reported TRUE).",
   cluster_type = "LINX resolved type of the event's cluster (clusters.tsv resolvedType), e.g. DEL, DUP, UNBAL_TRANS, LINE, COMPLEX, LOW_VAF.",
   cluster_size = "Number of SVs in the event's LINX cluster (clusters.tsv clusterCount).",
@@ -442,10 +445,10 @@ glossary_text <- c(
   tumors_all_fusion = "As tumors_hc_fusion, over all PASS events.",
   tumors_hc_at_breakend = "Tumors with a high-confidence event that has the gene in start_gene or end_gene.",
   tumors_all_at_breakend = "As tumors_hc_at_breakend, over all PASS events.",
-  samples = "Tumors (sample_id) behind the row's all-PASS counts (genes: gene disrupted, in a fusion or at a breakend; fusions_real: tumors with the fusion); sorted, joined with ;.",
-  hc_events = "event_key of the high-confidence events behind the row's counts (genes: gene disrupted, in a fusion or at a breakend; fusions_real: events in the fusion); joined with ;.",
+  samples = "Tumors (sample_id) behind the row's all-PASS counts (genes: gene disrupted, in a fusion or at a breakend; putative_fusions: tumors with the fusion); sorted, joined with ;.",
+  hc_events = "event_key of the high-confidence events behind the row's counts (genes: gene disrupted, in a fusion or at a breakend; putative_fusions: events in the fusion); joined with ;.",
   # fusions
-  name = "LINX fusion name: 5' gene_3' gene, or @IGH, @IGK etc. for an enhancer 5' partner.",
+  name = "LINX fusion name: 5' gene_3' gene, or @IGH, @IGK etc. for an enhancer 5' partner. A fusion LINX predicts from the DNA (fusion.tsv): the SV's two ends lie in two genes arranged so that one transcript could run from the 5' gene into the 3' gene; reading frame not required, no RNA evidence (Prism/docs/LINX_FUSION_DEFS.md).",
   gene_5p = "Gene at the fusion's 5' breakend (LINX breakend.tsv gene of fivePrimeBreakendId).",
   gene_3p = "Gene at the fusion's 3' breakend (LINX breakend.tsv gene of threePrimeBreakendId).",
   band_5p = "Cytoband of gene_5p, with the chromosome in front (1p36.33), from the Ensembl data LINX used (ensembl_gene_data.csv Chromosome and KaryotypeBand). No band for a partner that is a region of LINX's known fusion data (for example C19MC).",

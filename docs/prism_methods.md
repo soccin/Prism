@@ -53,7 +53,7 @@ kept in every report. The Prism CNV report has no germline copy number
 | LINX | 2.3.1 | same file; also `samples.tsv` column `linx_version` |
 | R | 4.5.1 | `Rscript` on the `PATH` of the job |
 | Bioconductor | 3.22: GenomicRanges 1.62.1, IRanges 2.44.0, S4Vectors 0.48.1 | same |
-| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`) | same |
+| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R`, `prismSnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`, `orangeSnvReport.R`) | same |
 | Python | 3.10.14, pyarrow 25.0.1 | `python3` on the `PATH` of the job |
 | pysam | 0.24.0 (its own htslib 1.23.1) | `python3` on the `PATH` of the `bamEvidence.sh` job |
 | bcftools | 1.20 | `/admin/software/bcftools/bcftools-1.20/bin/bcftools` (`BCFTOOLS` in `popSvSites.sh` and `spotCheckSvCohort.R`); first line of the `popSvSites.sh` log |
@@ -1699,3 +1699,93 @@ tumors; 18,186 `male_sex_chromosome` rows; 590 arms, 140 with an
 ORANGE call. `events_hc`: 2,652 rows (AMP 1,047, DEL 1,605), 2,375
 of them from the 6 tumors without a matched normal; `genes`: 2,378
 protein-coding genes, 263 with 2 or more tumors, at most 4.
+
+## 6. `scripts/orangeSnvReport.R`: the ORANGE SNV report
+
+The small variant records (SNVs, MNVs, indels) of every ORANGE JSON,
+with the fields as ORANGE wrote them, checked against the PURPLE files
+they are built from.
+
+```
+Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+```
+
+It writes `res/prism/snv/orange_snv_report.xlsx` (sheets
+`somatic_variants`, `mutation_drivers`, `driver_gene_panel`,
+`samples`, `about`, `glossary`).
+
+Definitions (ORANGE 5.0.1, `PurpleDataLoader`, `PurpleInterpreter`,
+`PurpleVariantFactory`, read at `orange-v5.0.1`):
+
+- `somaticVariants`: the records of PURPLE's somatic VCF with FILTER
+  PASS and the INFO flag REPORTED, on chr1 to chr22, chrX, chrY, with
+  a tumor read count above 0.
+- `somaticDrivers`: the somatic driver catalog rows that are not
+  NOT_REPORTED; the report lists the MUTATION rows.
+- Every field of every record is recomputed from the VCF record and
+  the catalog (`SNV_REPORT.md` 2.1); the run stops on any difference
+  or on a record that is not exactly one of these.
+- No germline records (user decision of 2026-12-07: germline reporting
+  needs IRB approval); ORANGE's `germlineVariants` and
+  `germlineDrivers` are not read.
+
+**Result.** 2026-12-07, second run of the cohort: 107 somatic variant
+records and 101 MUTATION driver records (likelihood method DNDS 86,
+BIALLELIC 9, HOTSPOT 6), every field equal to the recomputed value.
+
+## 7. `scripts/prismSnvReport.R`: the Prism SNV report
+
+The somatic variants that change a protein, in every tumor, without
+the driver selection of PURPLE and ORANGE (user decisions of
+2026-12-07). The script reads PURPLE's primary files, not the ORANGE
+JSON.
+
+```
+Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+```
+
+It writes `res/prism/snv/prism_snv_report.xlsx` (sheets `genes`,
+`events_hc`, `samples`, `about`, `glossary`) and
+`prism_snv_events.csv` (sheet `events_hc`).
+
+Definitions:
+
+- Rows: PASS records of PURPLE's somatic VCF whose canonical coding
+  effect (PAVE `IMPACT`) is MISSENSE (missense and inframe),
+  NONSENSE_OR_FRAMESHIFT or SPLICE, in genes whose canonical transcript
+  has Ensembl biotype protein_coding (the Ensembl data cache PAVE used,
+  `ensembl_trans_exon_data.csv`).
+- `driver`: PURPLE's REPORTED flag, which marks exactly the variants
+  ORANGE lists. PURPLE 4.4's rule (`SomaticStream`,
+  `SomaticVariantDrivers`, `ReportablePredicate`, read at
+  `purple-v4.4`): a PASS variant of a panel gene that reports somatic
+  variants, a hotspot or with a protein-changing canonical effect or a
+  canonical splice region, and with a hotspot the panel reports or an
+  effect of a type the panel reports for the gene; plus phased
+  variants (`SNV_REPORT.md` section 1).
+- `driver_likelihood`, `driver_likelihood_method`: from the somatic
+  driver catalog MUTATION row of the gene's canonical transcript.
+- `variant_class`: PURPLE's `DriverImpact` from the variant type and
+  canonical coding effect.
+- Tumors without a matched normal are kept; `somatic_likelihood` is
+  PURPLE's `SOM_LH`. No germline variants and no values of the normal
+  sample.
+- `genes`: per gene of `events_hc`, the distinct tumors with a row
+  (`total_count`), with a driver row, and with each variant class;
+  the rows; `with_normal` as `n/m`. No tumor-count cutoff.
+
+Check on every run: the REPORTED flag of every PASS record of every
+tumor, and every MUTATION row of the somatic driver catalog (rows,
+reportedStatus, likelihood method, counts, biallelic, isCanonical,
+category, fixed likelihoods), must equal what PURPLE 4.4's rules give
+from the VCF and the panel, or the run stops. Not yet tested on
+changed inputs; the phased rule had no case in this run.
+
+**Result.** 2026-12-07, second run of the cohort: REPORTED reproduced
+for every PASS record (6,776 to 162,851 per tumor) and 115 catalog
+rows reproduced. `events_hc`: 2,721 rows (MISSENSE 2,382, NONSENSE
+119, FRAMESHIFT 95, INFRAME 46, SPLICE 79), 2,247 of them from the 6
+tumors without a matched normal; 107 with `driver` TRUE, all of
+ORANGE's variants. 34 protein-changing variants of genes that are not
+protein_coding left out. `genes`: 2,322 genes, 254 with 2 or more
+tumors, at most 6.

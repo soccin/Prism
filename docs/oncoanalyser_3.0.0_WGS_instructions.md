@@ -886,6 +886,25 @@ PAR1 and PAR2 are left out; there is no germline copy number.
 `docs/CNV_REPORT.md` section 5 describes it; `docs/SV_CNV_ISSUES.md`
 section 1 lists what it leaves open.
 
+Then the two small variant reports (as a job; they read every somatic
+VCF; under a minute together):
+
+```bash
+Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+```
+
+The first writes `res/prism/snv/orange_snv_report.xlsx`: every ORANGE
+somatic variant and MUTATION driver, fields unchanged, each recomputed
+from the PURPLE files. The second writes
+`res/prism/snv/prism_snv_report.xlsx` (sheets `genes`, `events_hc`,
+`samples`, `about`, `glossary`) and `prism_snv_events.csv`: every PASS
+somatic variant with a protein-changing canonical effect in a
+protein-coding gene, with PURPLE's REPORTED flag as the column
+`driver` instead of a filter. It stops unless PURPLE's REPORTED flags
+and catalog MUTATION rows are what PURPLE's rules give. No germline
+variants in either. `docs/SNV_REPORT.md` describes both.
+
 ## 8. Optional controls
 
 - Skip tools: `--processes_exclude virusinterpreter,orange`

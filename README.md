@@ -309,6 +309,42 @@ All commands are run from the project folder.
     `docs/CNV_REPORT.md`; open points: `docs/SV_CNV_ISSUES.md`
     section 1.
 
+11. Collect the small variant records of the ORANGE JSON files (as a
+    SLURM job; it reads every somatic VCF; needs only
+    `res/prism/db/samples.tsv` from step 6):
+
+    ```
+    Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+    ```
+
+    It writes `res/prism/snv/orange_snv_report.xlsx`: every ORANGE
+    somatic variant (SNV, MNV, indel) and MUTATION driver of every
+    sample, with the ORANGE fields unchanged and columns from the
+    PURPLE files, and the driver gene panel. It stops if any record or
+    value differs from what ORANGE's rules give from the PURPLE files.
+    No germline variants. It needs `Rscript` with `tidyverse`, `fs`,
+    `jsonlite` and `openxlsx`. Details: `docs/SNV_REPORT.md`.
+
+12. Build the Prism SNV report (as a SLURM job; both SNV reports take
+    under a minute):
+
+    ```
+    Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+    ```
+
+    It writes `res/prism/snv/prism_snv_report.xlsx` and
+    `prism_snv_events.csv`: every PASS somatic variant that changes the
+    protein (missense, inframe, nonsense, frameshift, splice) in a
+    protein-coding gene, in every tumor, with no driver gene panel
+    filter; PURPLE's driver flag (REPORTED, the variants ORANGE lists)
+    is the column `driver`. Sheets: tumors per gene (`genes`), the
+    variants (`events_hc`), `samples`. Tumor-only tumors are kept and
+    annotated. It stops unless PURPLE's REPORTED flags and somatic
+    driver catalog rows are what PURPLE's rules give. No germline
+    variants and no values of the normal sample. It needs `Rscript`
+    with `tidyverse`, `fs` and `openxlsx`. Details:
+    `docs/SNV_REPORT.md`.
+
 Outputs go to the project folder, not to `Prism/`:
 
 - `out/`: pipeline results (`outdir` in `conf/params.yaml`)
@@ -317,7 +353,9 @@ Outputs go to the project folder, not to `Prism/`:
   `cohortReport.sh`, `res/prism/db/` from `postOA.sh`,
   `res/prism/sv/` from `scripts/svReport.R` and
   `scripts/orangeSvReport.R`, `res/prism/cnv/` from
-  `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`); their
+  `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`,
+  `res/prism/snv/` from `scripts/orangeSnvReport.R` and
+  `scripts/prismSnvReport.R`); their
   logs go to
   `out/logs/other/`
 - `oncoanalyser.<jobid>.out`: head job log (sbatch only)
@@ -386,6 +424,8 @@ Prism/
     orangeSvReport.R         ORANGE JSON SV records linked to the SV report, into res/prism/sv/
     orangeCnvReport.R        ORANGE JSON copy number records checked against PURPLE, into res/prism/cnv/
     prismCnvReport.R         Prism CNV report: copy number events of every gene by PURPLE's rules, into res/prism/cnv/
+    orangeSnvReport.R        ORANGE JSON small variant records checked against PURPLE, into res/prism/snv/
+    prismSnvReport.R         Prism SNV report: protein-changing somatic variants, PURPLE's drivers as a column, into res/prism/snv/
     bamEvidence.py           counts the reads of one BAM at every breakend (run by bamEvidence.sh)
     fetchTracks.sh           downloads the region tracks and population SV call sets postOA.sh uses
     popSvSites.sh            reduces the population SV call sets to site tables (job)
@@ -470,6 +510,10 @@ are not removed automatically.
   ORANGE CNV report (`scripts/orangeCnvReport.R`), the Prism CNV report
   (`scripts/prismCnvReport.R`) and the traps in the PURPLE and ORANGE
   copy number output
+- `docs/SNV_REPORT.md`: how PURPLE selects driver variants (checked
+  in the PURPLE code), the ORANGE SNV report
+  (`scripts/orangeSnvReport.R`) and the Prism SNV report
+  (`scripts/prismSnvReport.R`)
 - `docs/SV_CNV_ISSUES.md`: the shortcomings of the ORANGE copy number
   data and what the Prism CNV report addresses of them or leaves open
   (section 1), and the issues of the unified SV + CNV report, removed

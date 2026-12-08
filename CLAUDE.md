@@ -43,6 +43,8 @@ Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV rep
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
+Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]  # ORANGE JSON somatic variant and MUTATION driver records of all samples, every field recomputed from the PURPLE somatic VCF and catalog, no germline, into res/prism/snv/orange_snv_report.xlsx; as a job
+Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]  # Prism SNV report: PASS somatic variants with a protein-changing canonical effect in protein-coding genes, PURPLE's REPORTED flag as column driver, REPORTED flags and catalog MUTATION rows checked against PURPLE's rules, no germline or normal values; into res/prism/snv/prism_snv_report.xlsx and prism_snv_events.csv; as a job, both SNV reports under a minute
 Rscript Prism/docs/dbScheme/scripts/fetchOrangeDatamodel.R orange-v5.0.1 DATAMODEL_DIR  # ORANGE data model sources
 Rscript Prism/docs/dbScheme/scripts/buildScheme.R --datamodel DATAMODEL_DIR --out-dir out  # rebuild docs/dbScheme tables
 ```
@@ -250,6 +252,28 @@ the current ones. Described in `docs/CNV_REPORT.md` section 5; what
 it still leaves open in `docs/SV_CNV_ISSUES.md` section 1. Update both
 with any change to the script.
 
+`scripts/orangeSnvReport.R` writes `res/prism/snv/orange_snv_report.xlsx`:
+ORANGE's `purple.somaticVariants` (PASS records of the PURPLE somatic
+VCF with the REPORTED flag) and the MUTATION records of
+`purple.somaticDrivers`, ORANGE fields unchanged, with `catalog_*` and
+`vcf_*` columns added. It recomputes every field by ORANGE 5.0.1's
+rules and stops on any difference. `scripts/prismSnvReport.R` writes
+`res/prism/snv/prism_snv_report.xlsx` (sheets `genes`, `events_hc`,
+`samples`, `about`, `glossary`) and `prism_snv_events.csv` (user
+decisions of 2026-12-07): every PASS somatic variant whose canonical
+coding effect (PAVE `IMPACT`) is MISSENSE, NONSENSE_OR_FRAMESHIFT or
+SPLICE, in genes whose canonical transcript has Ensembl biotype
+protein_coding (the Ensembl data cache PAVE used); no driver gene
+panel filter, `driver` = PURPLE's REPORTED flag (exactly ORANGE's
+variants). It recomputes the REPORTED flag of every PASS record and
+every catalog MUTATION row by PURPLE 4.4's rules (`SomaticStream`,
+`SomaticVariantDriverFinder`, `OncoDrivers`, `TsgDrivers`,
+`ReportablePredicate`) and stops on any difference. Tumor-only tumors
+are kept and annotated. Neither SNV report holds germline variants or
+values of the normal sample (user: germline reporting needs IRB
+approval). Both read every somatic VCF: run them as a job. Described
+in `docs/SNV_REPORT.md`; update it with any change to either script.
+
 Any statement about what a Hartwig tool does goes into
 `docs/ACTUAL_METHODS.md` (or `SV_REPORT.md`, `CNV_REPORT.md`) only
 after it is checked in the tool's source at the tag the run used
@@ -276,7 +300,7 @@ Checks after a change (there is no test suite):
 ```
 bash -n Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
 shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
-Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
+Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/scripts/orangeSnvReport.R', 'Prism/scripts/prismSnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/bamEvidence.py

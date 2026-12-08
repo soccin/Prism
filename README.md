@@ -241,7 +241,7 @@ All commands are run from the project folder.
    same event in other groups' calls or BAMs; a population SV site
    matching both breakpoints; a LINX ARTIFACT cluster; a low-mappability
    or blacklisted region). Events with no flag and a protein-coding
-   gene are `events_hc`. The `fusions_real` sheet (fusions of two
+   gene are `events_hc`. The `putative_fusions` sheet (fusions of two
    different genes with at least one protein-coding partner, with the
    band of each partner; LINX fusions of a gene with itself are left out
    of it and of the gene fusion counts, and kept on the events sheets)

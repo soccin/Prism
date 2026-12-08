@@ -57,6 +57,13 @@ log.
 
 ### Changed
 
+- `scripts/svReport.R` (user decision of 2026-12-07): the fusion sheet
+  `fusions_real` is renamed `putative_fusions`; its rows and columns
+  are unchanged. New `docs/LINX_FUSION_DEFS.md` says how LINX defines
+  a fusion: predicted from the DNA, with no reading frame requirement
+  by default. The glossary and `docs/SV_REPORT.md` section 5.6 point
+  to it.
+
 - `scripts/svReport.R` (user decisions of 2026-12-05): the summary
   sheets keep protein-coding genes only, by the Ensembl biotype of the
   canonical transcript in the Ensembl data cache LINX used. `genes`

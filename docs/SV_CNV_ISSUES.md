@@ -642,7 +642,7 @@ rebuilt. The script detects an events CSV and SV workbook that disagree
 (its SV counts must equal sheet `genes`), but not a stale ORANGE CNV
 report.
 
-A fusion's two genes come from sheet `fusions_real` by fusion name. The
+A fusion's two genes come from sheet `putative_fusions` by fusion name. The
 events CSV has only the names. If a name had two different gene pairs
 the script stops.
 

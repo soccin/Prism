@@ -813,7 +813,7 @@ Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
 data and known fusion file LINX used (from LINX's task scripts under
 `OA_DIR`, default `out`), and writes
-`res/prism/sv/prism_sv_report.xlsx` (sheets `fusions_real`, `genes`,
+`res/prism/sv/prism_sv_report.xlsx` (sheets `putative_fusions`, `genes`,
 `events_hc`, `events_all`, `rule`, `glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
 fusions come from LINX; five flags mark evidence that an event may not
@@ -823,7 +823,7 @@ both breakpoints, a LINX ARTIFACT cluster, a low-mappability or
 blacklisted region), and events with no flag are the high-confidence
 set. The summary sheets keep protein-coding genes only (by the Ensembl
 biotype of the canonical transcript): `genes` lists protein-coding
-genes, `fusions_real` fusions with at least one protein-coding partner
+genes, `putative_fusions` fusions with at least one protein-coding partner
 (with the band of each partner), `events_hc` high-confidence events
 with a protein-coding gene. LINX's gene columns are not the nearest gene: LINX attaches genes
 containing a breakend or starting up to 100 kb after it, and none on

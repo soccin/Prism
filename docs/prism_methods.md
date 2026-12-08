@@ -1479,7 +1479,7 @@ and every LINX fusion of it):
 - LINX fusions whose 5' and 3' breakends are in the same gene join two
   parts of one gene (intragenic rearrangements, which the user treats
   as cryptic splice products), not two genes. They are left out of the
-  fusion sheet, named `fusions_real`, and of the gene fusion counts
+  fusion sheet, named `putative_fusions`, and of the gene fusion counts
   (102 fusions on 107 events in this run, counted in the `rule` sheet).
 - The `genes` sheet lists genes with 2 or more tumors in at least one
   count.
@@ -1488,7 +1488,7 @@ Three more, user decisions of 2026-12-05, also limited to the summary
 sheets: protein-coding genes only, a gene being protein-coding if the
 Ensembl biotype of its canonical transcript in LINX's Ensembl data
 cache is protein_coding. `genes` lists protein-coding genes only;
-`fusions_real` lists fusions with at least one protein-coding partner
+`putative_fusions` lists fusions with at least one protein-coding partner
 and gives the cytoband of each partner (`band_5p`, `band_3p`, written
 `14q32.33`); `events_hc` lists the high-confidence events with a
 protein-coding gene in a gene column.
@@ -1506,7 +1506,12 @@ high confidence (no flag); flags set: region 5,171, LINX ARTIFACT
 (`SV_REPORT.md` section 6.6). With the protein-coding selection
 (report job 17131458): `events_hc` 6,211 events, `genes` 3,252 genes,
 `fusions_real` 2,034 fusions; checked against the workbook before the
-change, nothing else differs.
+change, nothing else differs. On 2026-12-07 the fusion sheet was
+renamed `putative_fusions` (user decision; report job 17556318): every
+sheet and the events CSV equal to the workbook before, apart from the
+name and the glossary description of `name` (`SV_REPORT.md` section 9).
+LINX fusions are predicted from the DNA with no reading frame
+requirement (`LINX_FUSION_DEFS.md`).
 
 **Review.** 2026-11-25, on the first run of the cohort (12,216 PASS
 events; not redone on the current run): every sheet recomputed from the

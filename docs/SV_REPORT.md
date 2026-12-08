@@ -27,7 +27,7 @@ Contents:
 4. Which events
 5. Genes and fusions: what LINX provides
 6. High-confidence events: the five flags
-7. The genes and fusions_real sheets
+7. The genes and putative_fusions sheets
 8. How the SV table (Parquet) is built
 9. Checks
 10. Issues we had making it
@@ -94,12 +94,17 @@ data sheets.
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `fusions_real` | a LINX fusion name over the cohort, fusions of two different genes with at least one protein-coding partner | 2,034 |
+| `putative_fusions` | a LINX fusion name over the cohort (a fusion predicted from the DNA, reading frame not required; 5.6), fusions of two different genes with at least one protein-coding partner | 2,034 |
 | `genes` | a protein-coding gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 3,252 |
 | `events_hc` | a high-confidence event (no flag) with a protein-coding gene in a gene column | 6,211 |
 | `events_all` | a PASS somatic SV event, with its flags | 20,190 |
 | `rule` | a flag, term or exclusion, with its definition and count | 10 |
 | `glossary` | a column name, the sheets that have it, and what it holds | 59 |
+
+The fusion sheet was named `fusions_real` until 2026-12-07, when the
+user renamed it `putative_fusions` (user decision). "real" meant only
+"two different genes", not validated. Passages below that record
+earlier checks keep the old name.
 
 Three choices made by the user on 2026-11-23 shape these sheets:
 
@@ -113,14 +118,14 @@ Three choices made by the user on 2026-11-23 shape these sheets:
   introns of one transcript through an SV, an intragenic
   rearrangement. This run: 102 fusions from 72 DEL, 31 DUP and 4 INV
   events, none reported.) They are left out of
-  `fusions_real` and of the fusion counts of `genes`, and kept in the
+  `putative_fusions` and of the fusion counts of `genes`, and kept in the
   `fusions` and `reported_fusions` columns of the events sheets, which
   list every LINX fusion of the event. This run: 102 such fusions on 107
   PASS events in 12 tumors (row `same_gene_fusions` of `rule`). These
   genes still count as disrupted and at a breakend.
 - **`genes` lists only genes with 2 or more tumors** in at least one of
   its six counts.
-- **`fusions_real` and `genes` have a `samples` column** (before
+- **`putative_fusions` and `genes` have a `samples` column** (before
   `hc_events`): the tumors behind the all-PASS counts.
 
 Three more, made by the user on 2026-12-05 (row `protein_coding` of
@@ -132,7 +137,7 @@ Three more, made by the user on 2026-12-05 (row `protein_coding` of
   genes). lncRNA (including the LINC genes), miRNA, pseudogenes and the
   immunoglobulin and T-cell receptor gene segments (`IG_*_gene`,
   `TR_*_gene`) are not. `genes` lists protein-coding genes only.
-- **`fusions_real` keeps a fusion with at least one protein-coding
+- **`putative_fusions` keeps a fusion with at least one protein-coding
   partner**, so enhancer fusions (`@IGH`, `@BCL11B` etc., whose 5' gene
   is an immunoglobulin segment or a LINC gene) stay when their 3' gene
   codes. It has the cytoband of each partner, `band_5p` and `band_3p`,
@@ -197,7 +202,7 @@ sample; join to LINX files on `sample_id` and `svId` (in the SV table:
 
 All gene and fusion columns of the report come from LINX. On the events
 sheets they are unchanged apart from sorting and de-duplication; the
-`fusions_real` sheet and the gene fusion counts leave out same-gene
+`putative_fusions` sheet and the gene fusion counts leave out same-gene
 fusions, and the `genes` sheet leaves out genes with fewer than 2
 tumors in every count (section 3). No other gene annotation is used
 (decision of 2026-11-23: no annotator is written here). It is
@@ -341,7 +346,7 @@ so a few exceptions are expected).
 | `start_gene`, `end_gene` | `svs.tsv` `geneStart`, `geneEnd` (5.3), each gene once, sorted. Usually one gene: of the 22,361 PASS breakends, 11,087 have one, 1,587 two or more, 9,687 none (LINX lists one gene twice at one breakend) |
 | `start_disrupted_gene`, `end_disrupted_gene` | `breakend.tsv` rows with `canonical` and `disruptive` TRUE |
 | `start_driver_disruption`, `end_driver_disruption` | `breakend.tsv` rows with `reportedStatus` REPORTED |
-| `fusions`, `reported_fusions` | `fusion.tsv` `name` (and `reported`) of every fusion the event takes part in, each once, including fusions whose 5' and 3' gene are the same (left out of `fusions_real`; section 3) |
+| `fusions`, `reported_fusions` | `fusion.tsv` `name` (and `reported`) of every fusion the event takes part in, each once, including fusions whose 5' and 3' gene are the same (left out of `putative_fusions`; section 3) |
 | `role` (genes sheet) | driver gene panel `likelihoodType` (ONCO, TSG), via the SV table's `*_gene_role`, which exists only for genes with `breakend.tsv` rows. A panel gene seen only in `start_gene`/`end_gene` (for example a single breakend's insert-alignment gene) would get an empty role; in this run there are 2, MSH6 and MTAP, both counted only at a breakend, not disrupted or in a fusion (checked against `DriverGenePanel.38.tsv`) |
 
 A fusion is listed once per event. In the SV table each fusion appears
@@ -352,10 +357,28 @@ each (89 fusions); see issue 5 in section 10. Fusion names are unique
 within a sample in `fusion.tsv` (2,158 names, 2,158 rows), so keeping
 one entry per name and event loses nothing. LINX names an enhancer
 5' partner by its region (`@BCL11B_LRP12`); the gene at that breakend is in
-the `fusions_real` sheet's `gene_5p` (from the SV table's
+the `putative_fusions` sheet's `gene_5p` (from the SV table's
 `fusion_gene_5p`). Same-gene fusions are recognized by these breakend
 genes (`gene_5p` = `gene_3p`), not by the name, so an enhancer fusion
 is never one.
+
+### 5.6 What a LINX fusion is
+
+A row of `fusion.tsv` is a fusion predicted from the DNA, with no
+reading frame requirement; the rules are in `LINX_FUSION_DEFS.md`. In
+this run every LINX log has `fusion config: requirePhaseMatch(false)
+allowExonSkipping(true)`, and no fusion of the report is a known pair.
+
+The `putative_fusions` sheet does not show the frame. Measured on this
+run (2,044 fusions counted per tumor behind its 2,034 rows; LINX
+`breakend.tsv` `codingType` of each side and `fusion.tsv` `phased`):
+616 join coding sequence in frame, 757 only with exon skipping, 72 out
+of frame; 449 join the 5'UTR or a non-coding transcript of the 5' gene
+to the 3' gene before its coding start; 132 have the 5' break after
+its coding region; 18 are enhancer fusions. 568 of the first 1,445
+have the 3' break before the 3' transcript of a gene whose coding start
+is in exon 1. 13 are reported, all PROMISCUOUS_5 or PROMISCUOUS_3.
+This grouping is not in the report.
 
 ## 6. High-confidence events: the five flags
 
@@ -642,7 +665,7 @@ not change what the script does; they say how much "no flag" proves.
   translocations in five groups (those four and one fitted at purity
   0.46).
 
-## 7. The genes and fusions_real sheets
+## 7. The genes and putative_fusions sheets
 
 Counts are numbers of tumors: distinct `sample_id` (one tumor per group
 in this cohort). Each count is made twice, over high-confidence events
@@ -661,7 +684,7 @@ then `tumors_hc_at_breakend`, then gene name:
 `samples` lists the tumors behind any of the all-PASS counts;
 `hc_events` lists the high-confidence events behind any of the counts.
 
-`fusions_real` (one row per fusion name over the cohort, fusions of two
+`putative_fusions` (one row per fusion name over the cohort, fusions of two
 different genes with at least one protein-coding partner), sorted by
 `tumors_hc`, then `tumors_all`, then name: `gene_5p` and `gene_3p` (all
 values seen, normally one), then their bands `band_5p` and `band_3p`,
@@ -787,6 +810,16 @@ columns, each band equal to the Ensembl band of its gene; `events_hc`
 equals the earlier sheet without the events with no protein-coding
 gene in a gene column (6,211 of 8,697); `events_all` is unchanged.
 
+Checked on 2026-12-07 (report job 17556318; script in the session
+scratch folder, not part of the repo), against a copy of the workbook
+made before the rename: the sheets are the same in the same order,
+with `fusions_real` named `putative_fusions`; every sheet is cell for
+cell equal (2,034 x 10 fusions, 3,252 x 10 genes, 6,211 x 34 and
+20,190 x 34 events, rule 10 x 4) apart from the sheet name in the
+rule and glossary texts and the glossary description of `name`; the
+events CSV is byte for byte equal, so `orange_sv_report.xlsx` was not
+rebuilt.
+
 ## 10. Issues we had making it
 
 1. **The SV table was taken for the deliverable.** It has 458 columns
@@ -842,9 +875,16 @@ gene in a gene column (6,211 of 8,697); `events_all` is unchanged.
     made by 72 DEL, 31 DUP and 4 INV events, none reported. They join
     two parts of one transcript, not two genes (section 3); the user,
     who treats them as cryptic splice products, decided to
-    leave them out of the fusion sheet, named `fusions_real`, and of
-    the gene fusion counts, and to keep them on the events sheets
-    (section 3).
+    leave them out of the fusion sheet, named `fusions_real` (renamed
+    `putative_fusions` on 2026-12-07), and of the gene fusion counts,
+    and to keep them on the events sheets (section 3).
+15. **The fusion sheet's name and content were unclear.** The sheet
+    reduced LINX's fusions to one row per name with tumor counts and
+    did not show LINX's frame. A collaborator asked (2026-12-07)
+    whether the rows are protein-coding chimeras or juxtapositions.
+    They are LINX's predicted fusions, with no frame requirement
+    (5.6). The user renamed the sheet `putative_fusions`; its columns
+    are unchanged.
 14. **The genes sheet was too long to read** (8,224 genes on the first
     run of the cohort, most in one tumor). It now lists genes with 2 or
     more tumors in at least one count (4,050 in the current run), and
@@ -861,10 +901,10 @@ normal, 6 tumor-only), report of 2026-12-05 (job 17123653):
 - 11,802 events with a `start_gene`, 10,233 with an `end_gene`, 10,581
   with a disrupted gene at either end, 2,190 in a LINX fusion (2,085 in
   a fusion of two different genes), 13 in a fusion LINX reports.
-- Same-gene fusions (left out of `fusions_real` and the gene fusion
+- Same-gene fusions (left out of `putative_fusions` and the gene fusion
   counts): 102 fusions on 107 events in 12 tumors.
 - Protein-coding selection (2026-12-05): `genes` 3,252 rows (4,050
-  before; 598 of the 798 left out are lncRNA), `fusions_real` 2,034
+  before; 598 of the 798 left out are lncRNA), `putative_fusions` 2,034
   rows (2,046 before; 18 of the 29 enhancer fusions kept), `events_hc`
   6,211 of the 8,697 high-confidence events.
 

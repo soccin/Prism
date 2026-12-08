@@ -505,6 +505,10 @@ are not removed automatically.
   and the issues met building it; section 13: the ORANGE SV report
   (`scripts/orangeSvReport.R`) and what ORANGE lists (checked in the
   ORANGE code)
+- `docs/LINX_FUSION_DEFS.md`: how LINX 2.3.1 defines a gene fusion
+  (the rows of `fusion.tsv` and of the SV report's `putative_fusions`
+  sheet): predicted from the DNA, no reading frame required by
+  default, checked in the LINX code
 - `docs/CNV_REPORT.md`: the copy number files (primary and selected),
   how PURPLE calls copy number drivers (checked in the PURPLE code), the
   ORANGE CNV report (`scripts/orangeCnvReport.R`), the Prism CNV report

@@ -269,9 +269,27 @@ The run stops, naming the problem, if:
   `events_hc`;
 - a column has no glossary entry, or an entry matches no column.
 
-Not yet tested by changed inputs, as the CNV report was
-(`CNV_REPORT.md` 5.5). The phased rule had no case in this run, so
-that part of the check has not been exercised.
+Tested on 2026-12-07 by running both scripts on 10 changed copies of
+the inputs of 3 tumors (links to the run's files with one file
+changed): REPORTED removed from a driver (both scripts), REPORTED
+added to a variant of a gene outside the panel, HOTSPOT added to a
+driver, a catalog likelihood method changed, a catalog row removed, a
+catalog missense count changed, a panel gene's `reportMissense` set
+to FALSE, an `IMPACT` transcript replaced by an unknown one; for the
+ORANGE report, a protein change edited in the JSON and a variant copy
+number edited in the VCF. Each run stopped at the check meant for it,
+naming the variant; an unchanged copy ran through. The phased rule
+had no case in this run, so that part of the check has not been
+exercised.
+
+Checked against the files by a separate script (not in Prism; it
+reads the VCFs with bcftools, finds the biotype by gene name instead
+of by transcript, and takes the drivers from the ORANGE JSON): the
+same 2,721 rows, none missing on either side, every value of every
+column of `events_hc` equal (numbers within bcftools' 32-bit float
+precision), `driver` TRUE on exactly ORANGE's 107 variants, every
+count of `genes` and `samples` equal, and the workbook and the CSV
+equal.
 
 ### 3.6 Results of this run
 
@@ -305,3 +323,43 @@ matched normal):
   `pon_count`; no row is removed (user decision).
 - `driver_likelihood` is per gene and tumor: every variant of the gene
   in the tumor has the same value.
+- `purity_adjusted_vaf` can be above 1, and on a few rows it is in the
+  tens to thousands. It is PURPLE's value (INFO `PURPLE_AF`) as
+  written; the report does not change or cap it. What it is and why
+  it gets large:
+  - PURPLE 4.4 (`PurityAdjuster.purityAdjustedVAF`, called from
+    `SomaticPurityEnrichment`) computes
+
+        purity_adjusted_vaf = VAF x (p x CN + N x (1 - p)) / (p x max(CN, 0.001))
+
+    where VAF is the tumor's observed allele frequency
+    (`tumor_alt_reads / tumor_depth`), p the tumor's purity (sheet
+    `samples`), CN PURPLE's tumor copy number at the variant
+    (`copy_number`) and N the normal copy number of the chromosome
+    (about 2 on autosomes). On this run the formula with N = 2
+    reproduces 2,628 of the 2,636 autosomal rows within 5% and 2,635
+    within 10%.
+  - It estimates the fraction of the tumor's copies at that position
+    that carry the variant: the observed VAF with the normal cells'
+    reads taken out. The expected range is 0 to 1 (1 = every tumor
+    copy carries the variant). PURPLE does not cap it.
+  - Above 1 means the reads show more of the variant than tumor cells
+    alone can explain at that purity and copy number. The read signal
+    is divided by the purity, so at low purity small differences in
+    VAF or copy number grow. Example: a variant on one of two copies
+    in every cell of the sample, normal cells included (as a germline
+    heterozygous variant is), has VAF 0.5; at purity 0.18 and copy
+    number 2 that gives 0.5 x 2 / 0.36 = 2.8.
+  - Values in the tens to thousands come from a copy number near or
+    below 0: the formula divides by max(CN, 0.001). PURPLE's
+    `copy_number` is a fitted value and can be slightly below 0;
+    there `variant_copy_number` is set to 0 by PURPLE
+    (`max(0, purity_adjusted_vaf x CN)`).
+  - This run: 709 rows above 1, 697 of them in the 6 tumors without a
+    matched normal; 248 above 1.5; 20 above 10. 12 rows have
+    `copy_number` at or below 0, all 12 above 10; the other 8 above 10
+    have `copy_number` between 0.05 and 0.18. The two tumors with the
+    lowest purity (0.18 and 0.19, both without a matched normal) have
+    median values of 1.44 and 1.30; the tumors with a matched normal
+    have 12 rows above 1 in total.
+  - The `about` sheet repeats this with the counts of the run.

@@ -1773,13 +1773,32 @@ Definitions:
 - `genes`: per gene of `events_hc`, the distinct tumors with a row
   (`total_count`), with a driver row, and with each variant class;
   the rows; `with_normal` as `n/m`. No tumor-count cutoff.
+- `purity_adjusted_vaf`: PURPLE's `PURPLE_AF` as written, not capped.
+  PURPLE 4.4 (`PurityAdjuster.purityAdjustedVAF`, called from
+  `SomaticPurityEnrichment`) computes VAF x (p x CN + N x (1 - p)) /
+  (p x max(CN, 0.001)), with VAF the tumor's observed allele
+  frequency, p the purity, CN PURPLE's tumor copy number at the
+  variant and N the chromosome's normal copy number (about 2 on
+  autosomes): the fraction of the tumor's copies that carry the
+  variant, expected between 0 and 1. It exceeds 1 when the reads show
+  more of the variant than tumor cells alone explain (frequent at low
+  purity, since the signal is divided by p) and reaches the tens to
+  thousands where CN is near or below 0. PURPLE then sets
+  `variant_copy_number` to max(0, value x CN). This run: 709 of 2,721
+  rows above 1 (697 from tumors without a matched normal), 20 above
+  10, 12 rows with CN at or below 0 (`SNV_REPORT.md` section 3.7).
 
 Check on every run: the REPORTED flag of every PASS record of every
 tumor, and every MUTATION row of the somatic driver catalog (rows,
 reportedStatus, likelihood method, counts, biallelic, isCanonical,
 category, fixed likelihoods), must equal what PURPLE 4.4's rules give
-from the VCF and the panel, or the run stops. Not yet tested on
-changed inputs; the phased rule had no case in this run.
+from the VCF and the panel, or the run stops. On 2026-12-07 both SNV
+scripts were run on 10 changed copies of their inputs, each of which
+they rejected at the check meant for it, and on an unchanged copy,
+which ran through; the phased rule had no case in this run. A
+separate script (bcftools, biotype by gene name, drivers from the
+ORANGE JSON) rebuilt every row and value of `events_hc` and every
+count of `genes` and `samples` with no difference.
 
 **Result.** 2026-12-07, second run of the cohort: REPORTED reproduced
 for every PASS record (6,776 to 162,851 per tumor) and 115 catalog

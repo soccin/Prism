@@ -26,7 +26,9 @@ log.
   and annotated; no germline variants and no normal-sample values. It
   stops unless PURPLE's REPORTED flags and somatic driver catalog
   MUTATION rows are what PURPLE 4.4's rules give. Described in
-  `docs/SNV_REPORT.md` section 3.
+  `docs/SNV_REPORT.md` section 3. The `about` sheet and glossary
+  explain `purity_adjusted_vaf` (PURPLE's formula, why it exceeds 1)
+  with the run's counts.
 - `scripts/prismCnvReport.R`: the Prism CNV report
   `res/prism/cnv/prism_cnv_report.xlsx` and
   `prism_cnv_gene_events.csv` (user decisions of 2026-12-05). The

@@ -241,14 +241,21 @@ All commands are run from the project folder.
    same event in other groups' calls or BAMs; a population SV site
    matching both breakpoints; a LINX ARTIFACT cluster; a low-mappability
    or blacklisted region). Events with no flag and a protein-coding
-   gene are `events_hc`. The `putative_fusions` sheet (fusions of two
-   different genes with at least one protein-coding partner, with the
-   band of each partner; LINX fusions of a gene with itself are left out
-   of it and of the gene fusion counts, and kept on the events sheets)
-   and the `genes` sheet (protein-coding genes with 2 or more tumors in
-   at least one count) count tumors over high-confidence and over all PASS
-   events and list the tumors (`samples`); `rule` defines the flags and
-   what each removes; `glossary` describes every column. It needs
+   gene are `events_hc`. The first sheet, `recurrent_gene`, counts for
+   each fusion partner gene the tumors in which it is in an in-frame
+   coding fusion and in any fusion (each gene once per tumor; genes in
+   2 or more tumors), with the tumors behind each count. The
+   `fusion_events` sheet has one row per LINX
+   fusion per tumor (fusions of two different genes with at least one
+   protein-coding partner; LINX fusions of a gene with itself are left
+   out of it and of the gene fusion counts, and kept on the events
+   sheets), with LINX's frame (`phased`), what the join would encode
+   (`join_type`), the transcripts and exons joined, the break positions
+   and the SV events behind it. The `genes` sheet (protein-coding genes
+   with 2 or more tumors in at least one count) counts tumors over
+   high-confidence and over all PASS events and lists the tumors
+   (`samples`); `rule` defines the flags and what each removes;
+   `glossary` describes every column. It needs
    `Rscript` with `tidyverse`, `fs`, `nanoparquet` and `openxlsx`.
    Details, including the LINX rules behind each gene column:
    `docs/SV_REPORT.md`.
@@ -506,7 +513,7 @@ are not removed automatically.
   (`scripts/orangeSvReport.R`) and what ORANGE lists (checked in the
   ORANGE code)
 - `docs/LINX_FUSION_DEFS.md`: how LINX 2.3.1 defines a gene fusion
-  (the rows of `fusion.tsv` and of the SV report's `putative_fusions`
+  (the rows of `fusion.tsv` and of the SV report's `fusion_events`
   sheet): predicted from the DNA, no reading frame required by
   default, checked in the LINX code
 - `docs/CNV_REPORT.md`: the copy number files (primary and selected),

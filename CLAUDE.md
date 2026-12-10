@@ -159,14 +159,25 @@ five evidence flags, high confidence = no flag (user decision
 and a `glossary` sheet. Same-gene LINX fusions (`gene_5p` = `gene_3p`)
 join two parts of one gene (the user treats them as cryptic splice
 products; LINX calls no splicing), left out of the fusion sheet
-(`putative_fusions`, named `fusions_real` until 2026-12-07) and the
-gene fusion counts, kept on the events sheets. A LINX fusion is
+(`fusion_events`; before 2026-12-09 a per-name sheet named
+`putative_fusions`, `fusions_real` until 2026-12-07) and the gene
+fusion counts, kept on the events sheets. `fusion_events` (user
+decision 2026-12-09) has one row per LINX fusion per tumor with
+`phased`, `join_type` (from LINX's `codingType` of the two transcripts
+and `phased`), transcripts, fused exons, break positions and the SV
+event(s); a fusion of two SVs has one value per SV joined with `:`
+(event keys with `;`), 5' SV first. First sheet `recurrent_gene` (user
+decision 2026-12-10): per fusion partner gene of `fusion_events` (any
+biotype), tumors with a `coding_in_frame` fusion and with any fusion,
+each gene once per tumor, tumor lists, genes with 2 or more tumors in a
+count; `tumors_all` must equal `genes` `tumors_all_fusion` (the script
+stops otherwise). A LINX fusion is
 predicted from the DNA with no reading frame requirement; the rules
 are in `docs/LINX_FUSION_DEFS.md` (recheck after a LINX upgrade);
 `genes`
 keeps genes with 2 or more tumors in at least one count (user
 decisions). User decisions of 2026-12-05: `genes` lists protein-coding
-genes only, `putative_fusions` fusions with at least one protein-coding
+genes only, the fusion sheet fusions with at least one protein-coding
 partner (with `band_5p`, `band_3p`), `events_hc` high-confidence events
 with a protein-coding gene in a gene column; protein-coding is the
 Ensembl biotype of the canonical transcript in the Ensembl data cache

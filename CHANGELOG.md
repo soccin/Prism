@@ -57,6 +57,28 @@ log.
 
 ### Changed
 
+- `scripts/svReport.R` (user decision of 2026-12-10): new first sheet
+  `recurrent_gene`. For each gene that is a 5' or 3' partner in
+  `fusion_events` (any biotype), the tumors with a `coding_in_frame`
+  fusion of it (`tumors_coding_in_frame`) and with any fusion of it
+  (`tumors_all`), each gene counted once per tumor, with the tumors
+  behind each count; genes with 2 or more tumors in at least one count.
+  The script stops if `tumors_all` differs from `tumors_all_fusion` of
+  `genes`. Glossary, `rule` sheet and `docs/SV_REPORT.md` sections 2,
+  3, 7, 9 and 11 updated.
+- `scripts/svReport.R` (user decisions of 2026-12-09): the fusion sheet
+  `putative_fusions` (one row per fusion name with tumor counts) is
+  replaced by `fusion_events`, one row per LINX fusion per tumor, with
+  the same fusions. Columns: tumor, name, genes and bands, `join_type`
+  (what the joined transcript would encode, from LINX's coding context
+  of the two transcripts and `phased`), LINX's `phased`, the
+  transcripts and exons joined, the break positions, `sv_type`,
+  `tumor_fragments`, `high_confidence`, `reported`, `has_normal` and
+  `event_key`; a fusion made by two SVs has one value per SV joined
+  with `:` (event keys with `;`). New checks stop the script on a
+  fusion whose SVs are not all PASS, a breakend ID not found, or an
+  unexplained fused exon 0. Glossary, `rule` sheet and
+  `docs/SV_REPORT.md` sections 3, 5.6, 7, 9 and 11 updated.
 - `scripts/svReport.R` (user decision of 2026-12-07): the fusion sheet
   `fusions_real` is renamed `putative_fusions`; its rows and columns
   are unchanged. New `docs/LINX_FUSION_DEFS.md` says how LINX defines

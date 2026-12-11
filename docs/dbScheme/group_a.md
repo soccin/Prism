@@ -18,8 +18,10 @@ Paths are relative to `out/<group>/`.
   of `purity.tsv`), `Contamination` (= AMBER).
 - Sex: `gender` in `purity.tsv` is the sex PURPLE used. `AmberGender`
   and `CobaltGender` in `purple.qc` are the two separate estimates.
-  `gender` equals `CobaltGender` in all 14 samples; `AmberGender`
-  differs in 1.
+  On the first run of the cohort `gender` equaled `CobaltGender` in
+  all 14 samples and `AmberGender` differed in 1; in the second run
+  `AmberGender` and `gender` agree in all 14 (ORANGE CNV report, sheet
+  `samples`).
 - `purple.qc` is the first file with `AmberMeanDepth`, `LohPercent` and
   `TincLevel`. The PURPLE README says SAGE measures the TINC level, but
   no SAGE output file holds it.

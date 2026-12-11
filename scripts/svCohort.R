@@ -531,7 +531,7 @@ point_labels <- function(gr, labels) {
 # BED: 0-based start, end exclusive; a breakend at POS p is in it when
 # start < p <= end, so the interval is [start + 1, end] 1-based.
 read_bed <- function(file) {
-  read_tsv(file, col_names = FALSE, col_types = cols(.default = "c"), show_col_types = FALSE)
+  read_chr(file, col_names = FALSE)
 }
 
 region <- points |> select(row, side)
@@ -562,9 +562,9 @@ region$region_hmf_unmap <- IRanges::overlapsAny(
 )
 
 # RepeatMasker: name, class and family of the repeats at the breakend.
-rmsk <- read_tsv(
+rmsk <- read_chr(
   path(track_dir, tracks$file[tracks$name == "ucsc_rmsk"]), col_names = FALSE,
-  col_select = c(6, 7, 8, 11, 12, 13), col_types = cols(.default = "c"), show_col_types = FALSE
+  col_select = c(6, 7, 8, 11, 12, 13)
 )
 rmsk_gr <- as_ranges(rmsk$X6, as.integer(rmsk$X7) + 1L, rmsk$X8)
 region$region_rmsk_name <- point_labels(rmsk_gr, rmsk$X11)
@@ -1390,6 +1390,14 @@ describe <- function(col) {
       "<5' gene>_<3' gene>, except where LINX names an enhancer partner on the 5' side by its region ",
       "(@IGH, @IGK, @BCL11B): then fusion_gene_5p is the gene at the breakend (checked)"
     ),
+    # Added by collapse_rows() and the fusion side; not LINX columns.
+    col == "linx_fusion_n" ~ "number of LINX fusion.tsv rows this SV takes part in, on the 5' or 3' side (empty: none)",
+    col == "linx_fusion_side" ~ str_c(
+      "derived: side of this SV in each of those fusions, 5p (the SV of fivePrimeBreakendId) or 3p ",
+      "(the SV of threePrimeBreakendId), in the order of the linx_fusion_* lists, joined with |"
+    ),
+    col == "linx_link_n" ~ "number of LINX links.tsv rows of this SV, as lowerSvId or upperSvId (empty: none)",
+    col == "linx_cluster_driver_n" ~ "number of LINX drivers.tsv rows of the event's cluster (empty: none)",
     str_starts(col, "linx_cluster_driver_") ~ str_c(
       "LINX drivers.tsv column ", str_remove(col, "^linx_cluster_driver_"), " for the event's cluster, joined with |"
     ),

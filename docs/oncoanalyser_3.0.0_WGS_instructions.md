@@ -612,6 +612,13 @@ sheets and columns that hold long text have fixed widths
   gene of the list given with `-g` is kept for every sample, in every
   sheet (`gene_cols` of `redact_xy` in the R script). Without `-g` there is
   no exception: the default list is made after the rule is applied.
+- Copy number rows of genes in the pseudoautosomal regions PAR1 and
+  PAR2 (`gene_cn`, `genes_of_interest_events`, and the AMP, PARTIAL_AMP,
+  DEL, HET_DEL, LOH and germline copy number rows of `drivers`) are left
+  out for every sample, also for genes of `-g` (user decision of
+  2026-12-05: PURPLE 4.4 cannot call their copy number reliably;
+  `docs/SV_CNV_ISSUES.md` 1.2). Their mutations and disruptions are
+  kept. Sheet `manifest` gives the number of rows left out.
 - DPYD status is from PEACH, which needs the normal; samples without
   one show `not assessed`.
 - The driver gene panel (for `panel_role` and the LOH rows of `gene_cn`) is read
@@ -800,19 +807,31 @@ Then build the SV report, the workbook people read (about a minute;
 rerun after every `postOA.sh` build):
 
 ```bash
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
-It reads only `res/prism/db/sv_cohort_filtered.parquet` and writes
-`res/prism/sv/prism_sv_report.xlsx` (sheets `fusions_real`, `genes`,
-`events_hc`, `events_all`, `rule`, `glossary`) and
+It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
+data and known fusion file LINX used (from LINX's task scripts under
+`OA_DIR`, default `out`), and writes
+`res/prism/sv/prism_sv_report.xlsx` (sheets `recurrent_gene`,
+`fusion_events`, `genes`, `events_hc`, `events_all`, `rule`,
+`glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
 fusions come from LINX; five flags mark evidence that an event may not
 be a real tumor event (split reads in the group's own normal, the same
 event in another group's calls or BAMs, a population SV site matching
 both breakpoints, a LINX ARTIFACT cluster, a low-mappability or
 blacklisted region), and events with no flag are the high-confidence
-set. LINX's gene columns are not the nearest gene: LINX attaches genes
+set. `recurrent_gene` counts, for each fusion partner gene (any
+biotype), the tumors with an in-frame coding fusion of it and with any
+fusion of it, each gene once per tumor. The other summary sheets keep
+protein-coding genes only (by the Ensembl
+biotype of the canonical transcript): `genes` lists protein-coding
+genes, `fusion_events` fusions with at least one protein-coding partner,
+one row per fusion per tumor (with the band of each partner, LINX's
+frame, what the join would encode, the transcripts and exons joined,
+the break positions and the SV events), `events_hc` high-confidence
+events with a protein-coding gene. LINX's gene columns are not the nearest gene: LINX attaches genes
 containing a breakend or starting up to 100 kb after it, and none on
 the 3' side. `docs/SV_REPORT.md` describes the report, the flags and
 the LINX rules in full.
@@ -844,23 +863,53 @@ germline gain or deletion and every arm gain or loss ORANGE lists, with
 the ORANGE fields unchanged and the PURPLE values each was built from,
 and the driver gene panel the run used. It stops if any
 ORANGE value differs from what ORANGE's rules give from the PURPLE
-files. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
+files. After that check it leaves out the gain/deletion records of
+genes in PAR1 and PAR2 (user decision of 2026-12-05; CRLF2 and
+PPP2R3B on the panel), whose copy number PURPLE 4.4 cannot call
+reliably. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
 driver rules.
 
-Then build the unified SV + CNV report from the SV report and the
-ORANGE CNV report (seconds):
+Then build the Prism CNV report (as a job or on a compute node; under
+a minute; needs only `res/prism/db/samples.tsv`):
 
 ```bash
-Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
-It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` (sheets `genes`,
-`gene_by_tumor`, `records`, `about`, `glossary`) and a CSV of each of
-the first three: tumor counts per gene (every gene with a record, no
-tumor-count cutoff), one row per gene and tumor, and every SV event,
-copy number segment and arm record by position.
-`docs/SV_CNV_REPORT.md` describes it; `docs/SV_CNV_ISSUES.md` lists its
-limits.
+It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
+`events_hc`, `arms`, `samples`, `all_events`, `about`,
+`glossary`) and `prism_cnv_gene_events.csv` (`all_events`): the
+somatic AMP, PARTIAL_AMP, DEL, HET_DEL and LOH events of every gene of
+PURPLE's gene table in every tumor, by PURPLE's own rules applied to
+all genes instead of only the driver gene panel, with no REPORTED
+selection. `genes` counts the tumors with AMP or DEL per gene, from
+`events_hc`, the AMP and DEL rows of protein-coding genes that
+PURPLE's QC rule keeps; `all_events` keeps every record, with that QC
+rule as a column; `arms` has every chromosome arm with ORANGE's call.
+It stops unless its
+records for the panel genes are exactly PURPLE's catalog rows. Genes in
+PAR1 and PAR2 are left out; there is no germline copy number.
+`docs/CNV_REPORT.md` section 5 describes it; `docs/SV_CNV_ISSUES.md`
+section 1 lists what it leaves open.
+
+Then the two small variant reports (as a job; they read every somatic
+VCF; under a minute together):
+
+```bash
+Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+```
+
+The first writes `res/prism/snv/orange_snv_report.xlsx`: every ORANGE
+somatic variant and MUTATION driver, fields unchanged, each recomputed
+from the PURPLE files. The second writes
+`res/prism/snv/prism_snv_report.xlsx` (sheets `genes`, `events_hc`,
+`samples`, `about`, `glossary`) and `prism_snv_events.csv`: every PASS
+somatic variant with a protein-changing canonical effect in a
+protein-coding gene, with PURPLE's REPORTED flag as the column
+`driver` instead of a filter. It stops unless PURPLE's REPORTED flags
+and catalog MUTATION rows are what PURPLE's rules give. No germline
+variants in either. `docs/SNV_REPORT.md` describes both.
 
 ## 8. Optional controls
 

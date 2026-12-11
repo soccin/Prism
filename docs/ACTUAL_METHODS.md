@@ -20,9 +20,11 @@ Each statement is marked:
 | VARIANCE | The tool does something other than its README says. The README is wrong or incomplete for this run |
 | OPEN | Not known yet |
 
-Counts below are ranges over the run they were checked on (14 groups:
-9 with a matched normal, 5 tumor-only), with no sample names. They show
-the size of each effect; they will differ in another cohort.
+Counts below are ranges over the run they were checked on, the first
+pipeline run of the cohort (14 groups: 9 with a matched normal, 5
+tumor-only), with no sample names. They were not redone on the second
+run (2026-11-30; 8 with a matched normal, 6 tumor-only). They show the
+size of each effect; they will differ in another run or cohort.
 
 ## How to re-confirm anything here
 

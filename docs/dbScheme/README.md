@@ -113,7 +113,8 @@ and the ORANGE JSON of every sample in `out/`. It:
   samples;
 - compares every copy in a one-value-per-sample file with its source,
   sample by sample, and writes the result to `check` (for example
-  `equal in 23 of 23`);
+  `equal in 23 of 23`, from the first run of the cohort, which had 23
+  samples);
 - assigns every ORANGE JSON path to a row of `orange_map.csv`.
 
 It writes only all/some/none and counts: no sample names and no values.

@@ -4,8 +4,10 @@ The SV report is the workbook people read about the somatic structural
 variants (SVs) of a cohort: the events, the genes LINX puts at their
 breakends, the fusions of two genes LINX calls, and for each event five flags of
 evidence that it may not be a real tumor event. Events with no flag are
-the high-confidence set. Gene and fusion sheets count tumors over the
-high-confidence events and over all PASS events side by side.
+the high-confidence set. The gene sheet counts tumors over the
+high-confidence events and over all PASS events side by side; the
+fusion sheet lists each fusion in each tumor, and the first sheet
+counts the tumors in which each fusion partner gene is in a fusion.
 
 Every statement about a Hartwig tool below was checked in its source
 code at the tag the run used (LINX `linx-v2.3.1`, hmftools repository)
@@ -13,8 +15,11 @@ and, where possible, against this run's files. Where the tool's README
 says something else, this is marked **README differs**. Interpretations
 that are the user's, not the tool's, are marked as user decisions.
 This document was checked against the code by an independent review on
-2026-11-23 and corrected where it differed. Numbers are from the run of
-2026-11-23 (SV table of `postOA.sh` job 13376226).
+2026-11-23 and corrected where it differed. Numbers are from the second
+pipeline run of the cohort (SV table of `postOA.sh` job 17123359,
+report of 2026-12-05), except where a passage says it is from the first
+run (SV table of job 13376226, 2026-11-23 to 2026-11-25): those
+measurements were made by hand and were not redone.
 
 Contents:
 
@@ -24,7 +29,7 @@ Contents:
 4. Which events
 5. Genes and fusions: what LINX provides
 6. High-confidence events: the five flags
-7. The genes and fusions_real sheets
+7. The recurrent_gene, genes and fusion_events sheets
 8. How the SV table (Parquet) is built
 9. Checks
 10. Issues we had making it
@@ -65,13 +70,17 @@ because four of the five flags use evidence that only Prism computes.
 ## 2. Running it
 
 ```
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
 Run from the project folder, after `postOA.sh` (section 8). `DB_DIR`
-defaults to `res/prism/db`, `OUT_DIR` to `res/prism/sv`. It takes about
-a minute and little memory. A rerun replaces both outputs. Rerun it
-after every rebuild of the SV table.
+defaults to `res/prism/db`, `OUT_DIR` to `res/prism/sv`, `OA_DIR` (the
+oncoanalyser output) to `out`. From `OA_DIR/logs/<group>/` it reads
+LINX's task scripts (`linx_somatic.<group>.command.sh` and `.run`) to
+find the Ensembl data cache and known fusion file LINX used
+(`-ensembl_data_dir`, `-known_fusion_file`), for gene biotypes and
+bands (section 3). It takes about a minute and little memory. A rerun
+replaces both outputs. Rerun it after every rebuild of the SV table.
 
 Outputs:
 
@@ -80,19 +89,32 @@ Outputs:
 
 It needs `Rscript` with the R packages `tidyverse`, `fs`, `nanoparquet`
 and `openxlsx`. The workbook is written with an explicit window size,
-Arial font, a frozen header row on every sheet and filters on the four
+Arial font, a frozen header row on every sheet and filters on the five
 data sheets.
 
 ## 3. The workbook
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `fusions_real` | a LINX fusion name over the cohort, fusions of two different genes only | 1,066 |
-| `genes` | a gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 2,435 |
-| `events_hc` | a high-confidence event (no flag) | 4,180 |
-| `events_all` | a PASS somatic SV event, with its flags | 12,216 |
-| `rule` | a flag, term or exclusion, with its definition and count | 9 |
-| `glossary` | a column name, the sheets that have it, and what it holds | 57 |
+| `recurrent_gene` | a gene that is a fusion partner in `fusion_events` (any biotype), in 2 or more tumors by at least one count | 468 |
+| `fusion_events` | a LINX fusion in one tumor (a fusion predicted from the DNA, reading frame not required; 5.6), fusions of two different genes with at least one protein-coding partner | 2,044 |
+| `genes` | a protein-coding gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 3,252 |
+| `events_hc` | a high-confidence event (no flag) with a protein-coding gene in a gene column | 6,211 |
+| `events_all` | a PASS somatic SV event, with its flags | 20,190 |
+| `rule` | a flag, term or exclusion, with its definition and count | 12 |
+| `glossary` | a column name, the sheets that have it, and what it holds | 70 |
+
+The fusion sheet was named `fusions_real` until 2026-12-07, when the
+user renamed it `putative_fusions` (user decision). "real" meant only
+"two different genes", not validated. On 2026-12-09 the user replaced
+it with `fusion_events` (user decision): one row per LINX fusion per
+tumor instead of one row per fusion name with tumor counts, with the
+frame, what the join would encode, the transcripts and exons joined,
+the break positions and the SV events behind it (section 7). The same
+fusions are kept: the rows are the (tumor, name) pairs of the old
+sheet. Passages below that record earlier checks keep the old names.
+On 2026-12-10 the user added `recurrent_gene` as the first sheet
+(section 7).
 
 Three choices made by the user on 2026-11-23 shape these sheets:
 
@@ -104,17 +126,44 @@ Three choices made by the user on 2026-11-23 shape these sheets:
   non-coding pairs and pairs within one intron,
   `FusionFinder.isIrrelevantSameGene`; what remains joins two exons or
   introns of one transcript through an SV, an intragenic
-  rearrangement. This run: 96 fusions from 70 DEL, 27 DUP and 4 INV
-  events, none reported, all `reportedType` NONE.) They are left out of
-  `fusions_real` and of the fusion counts of `genes`, and kept in the
+  rearrangement. This run: 102 fusions from 72 DEL, 31 DUP and 4 INV
+  events, none reported.) They are left out of
+  `fusion_events` and of the fusion counts of `genes`, and kept in the
   `fusions` and `reported_fusions` columns of the events sheets, which
-  list every LINX fusion of the event. This run: 96 such fusions on 101
+  list every LINX fusion of the event. This run: 102 such fusions on 107
   PASS events in 12 tumors (row `same_gene_fusions` of `rule`). These
   genes still count as disrupted and at a breakend.
 - **`genes` lists only genes with 2 or more tumors** in at least one of
   its six counts.
-- **`fusions_real` and `genes` have a `samples` column** (before
-  `hc_events`): the tumors behind the all-PASS counts.
+- **`genes` has a `samples` column** (before `hc_events`): the tumors
+  behind the all-PASS counts. (The per-name fusion sheet had one too
+  until it was replaced on 2026-12-09; `fusion_events` has the tumor on
+  every row.)
+
+Three more, made by the user on 2026-12-05 (row `protein_coding` of
+`rule`):
+
+- **Protein-coding genes only.** A gene is protein-coding if the
+  Ensembl biotype of its canonical transcript in the Ensembl data cache
+  LINX used (`ensembl_trans_exon_data.csv`) is protein_coding (19,281
+  genes). lncRNA (including the LINC genes), miRNA, pseudogenes and the
+  immunoglobulin and T-cell receptor gene segments (`IG_*_gene`,
+  `TR_*_gene`) are not. `genes` lists protein-coding genes only.
+  (`recurrent_gene`, added 2026-12-10, lists fusion partner genes of
+  any biotype, by user decision.)
+- **The fusion sheet (now `fusion_events`) keeps a fusion with at least
+  one protein-coding partner**, so enhancer fusions (`@IGH`, `@BCL11B` etc., whose 5' gene
+  is an immunoglobulin segment or a LINC gene) stay when their 3' gene
+  codes. It has the cytoband of each partner, `band_5p` and `band_3p`,
+  with the chromosome in front (`14q32.33`), from the same Ensembl data
+  (`ensembl_gene_data.csv` `Chromosome` and `KaryotypeBand`). A partner
+  that LINX's known fusion data defines as a region, not a gene
+  (`FIVE_PRIME_RANGE`/`THREE_PRIME_RANGE`, for example C19MC), has no
+  band and is not protein-coding.
+- **`events_hc` keeps the high-confidence events with a protein-coding
+  gene** in `start_gene`, `end_gene`, `*_disrupted_gene` or
+  `*_driver_disruption`. `events_all` and the CSV keep every PASS
+  event.
 
 In the events sheets the six gene columns are 12 characters wide; the
 other columns are sized to their content.
@@ -127,7 +176,11 @@ without the glossary; whether a description's text is right is checked
 by reading, as in this document.
 
 In the other sheets, cells with several values (genes, fusions, event
-keys, groups, samples) hold them sorted and joined with `;`. An empty
+keys, groups, samples) hold them sorted and joined with `;`. In
+`fusion_events`, a fusion made by two SVs has the two event keys in
+`event_key` joined with `;`, and one value per SV in `sv_type`,
+`tumor_fragments` and `high_confidence` joined with `:`, 5' SV first
+(user decision of 2026-12-09). An empty
 cell means none, except where a test does not apply: for example
 `other_patients_with_event` is empty for every one-breakend event, and
 `end_*` columns are empty for single breakends unless LINX filled them
@@ -140,9 +193,9 @@ the SV table the FILTER values are:
 
 | FILTER | Events | In the report |
 |---|---|---|
-| PASS | 12,216 | yes |
-| INFERRED | 8,241 | no: copy-number breakpoints PURPLE inferred from read depth, not SV calls |
-| PON | 1,433 | no: matched the SV panel of normals, a filter ESVEE applies (`-pon_sv_file`, `-pon_sgl_file` in `esvee.*.command.sh`); PURPLE keeps the label; LINX does not analyze them |
+| PASS | 20,190 | yes |
+| INFERRED | 7,396 | no: copy-number breakpoints PURPLE inferred from read depth, not SV calls |
+| PON | 1,196 | no: matched the SV panel of normals, a filter ESVEE applies (`-pon_sv_file`, `-pon_sgl_file` in `esvee.*.command.sh`); PURPLE keeps the label; LINX does not analyze them |
 
 The table has no event with more than one FILTER value. LINX analyzed
 every PASS event (the script stops otherwise). An event is one row of
@@ -151,12 +204,12 @@ breakend (SGL, only one side mapped). `sv_type` is LINX's type.
 
 | sv_type | PASS events | High confidence |
 |---|---|---|
-| BND (translocation) | 6,249 | 1,883 |
-| DEL | 2,001 | 897 |
-| DUP | 1,227 | 449 |
-| INS | 117 | 21 |
-| INV | 551 | 382 |
-| SGL | 2,071 | 548 |
+| BND (translocation) | 11,480 | 5,349 |
+| DEL | 2,347 | 1,048 |
+| DUP | 1,555 | 607 |
+| INS | 134 | 28 |
+| INV | 881 | 615 |
+| SGL | 3,793 | 1,050 |
 
 `event_key` (`sample_id:VCF ID of the start breakend`) is unique over
 the cohort and is the row key. LINX's own `svId` is numbered within a
@@ -167,7 +220,7 @@ sample; join to LINX files on `sample_id` and `svId` (in the SV table:
 
 All gene and fusion columns of the report come from LINX. On the events
 sheets they are unchanged apart from sorting and de-duplication; the
-`fusions_real` sheet and the gene fusion counts leave out same-gene
+`fusion_events` sheet and the gene fusion counts leave out same-gene
 fusions, and the `genes` sheet leaves out genes with fewer than 2
 tumors in every count (section 3). No other gene annotation is used
 (decision of 2026-11-23: no annotator is written here). It is
@@ -175,6 +228,11 @@ therefore essential to know exactly what LINX annotates. LINX was run
 with `-ensembl_data_dir`, `-known_fusion_file` and `-driver_gene_panel`
 and no option that changes the distances below
 (`linx_somatic.*.command.sh`).
+
+The counts in 5.1 to 5.4 and in the first row of the table in 5.5 were
+measured by hand on the first run of the cohort (2026-11-23) and not
+redone on the current run. They illustrate LINX's rules, which do not
+depend on the run.
 
 ### 5.1 Which genes LINX attaches to a breakend
 
@@ -272,7 +330,7 @@ SV VCF INFO `INSALN`, parsed by `SglMapping`), not from a breakend
 position: 332 PASS single breakends have a `geneEnd`.
 
 **README differs:** it says "Gene(s) overlapping start breakend of SV".
-Checked on this run: of the PASS breakends whose LINX rows are all
+Checked on the first run: of the PASS breakends whose LINX rows are all
 UPSTREAM, 2,530 of the 2,667 with a `geneStart`/`geneEnd` are within
 10 kb of a listed gene's 5' end, and 5,092 of the 5,155 without one are
 farther (distance measured to the gene's 5' end, not the transcript's,
@@ -293,7 +351,7 @@ so a few exceptions are expected).
   the breakend rows cover genes at the two ends only. The one place
   they can appear is LINX's `drivers.tsv` (SV table
   `linx_cluster_driver_gene`), which links PURPLE driver genes to the
-  SV cluster that explains their copy number change; this run has 9
+  SV cluster that explains their copy number change; the first run has 9
   such links on single-SV PASS DEL or DUP clusters (for example a
   deletion with MTAP, CDKN2A and CDKN2B as drivers, none at its
   breakends). The report does not show `linx_cluster_driver_*`.
@@ -306,21 +364,57 @@ so a few exceptions are expected).
 | `start_gene`, `end_gene` | `svs.tsv` `geneStart`, `geneEnd` (5.3), each gene once, sorted. Usually one gene: of the 22,361 PASS breakends, 11,087 have one, 1,587 two or more, 9,687 none (LINX lists one gene twice at one breakend) |
 | `start_disrupted_gene`, `end_disrupted_gene` | `breakend.tsv` rows with `canonical` and `disruptive` TRUE |
 | `start_driver_disruption`, `end_driver_disruption` | `breakend.tsv` rows with `reportedStatus` REPORTED |
-| `fusions`, `reported_fusions` | `fusion.tsv` `name` (and `reported`) of every fusion the event takes part in, each once, including fusions whose 5' and 3' gene are the same (left out of `fusions_real`; section 3) |
-| `role` (genes sheet) | driver gene panel `likelihoodType` (ONCO, TSG), via the SV table's `*_gene_role`, which exists only for genes with `breakend.tsv` rows. A panel gene seen only in `start_gene`/`end_gene` (for example a single breakend's insert-alignment gene) would get an empty role; there are none in this run (checked against `DriverGenePanel.38.tsv`) |
+| `fusions`, `reported_fusions` | `fusion.tsv` `name` (and `reported`) of every fusion the event takes part in, each once, including fusions whose 5' and 3' gene are the same (left out of `fusion_events`; section 3) |
+| `role` (genes sheet) | driver gene panel `likelihoodType` (ONCO, TSG), via the SV table's `*_gene_role`, which exists only for genes with `breakend.tsv` rows. A panel gene seen only in `start_gene`/`end_gene` (for example a single breakend's insert-alignment gene) would get an empty role; in this run there are 2, MSH6 and MTAP, both counted only at a breakend, not disrupted or in a fusion (checked against `DriverGenePanel.38.tsv`) |
 
 A fusion is listed once per event. In the SV table each fusion appears
 once for its 5' breakend's SV and once for its 3' breakend's SV
 (`linx_fusion_side`), so a fusion made by one SV appears twice on that
-SV's row (1,149 fusions) and a fusion made by two chained SVs once on
-each (22 fusions); see issue 5 in section 10. Fusion names are unique
-within a sample in `fusion.tsv` (1,171 names, 1,171 rows), so keeping
+SV's row (2,069 fusions) and a fusion made by two chained SVs once on
+each (89 fusions); see issue 5 in section 10. Fusion names are unique
+within a sample in `fusion.tsv` (2,158 names, 2,158 rows), so keeping
 one entry per name and event loses nothing. LINX names an enhancer
-5' partner by its region (`@IGH_PSD3`); the gene at that breakend is in
-the `fusions_real` sheet's `gene_5p` (from the SV table's
+5' partner by its region (`@BCL11B_LRP12`); the gene at that breakend is in
+the `fusion_events` sheet's `gene_5p` (from the SV table's
 `fusion_gene_5p`). Same-gene fusions are recognized by these breakend
 genes (`gene_5p` = `gene_3p`), not by the name, so an enhancer fusion
 is never one.
+
+### 5.6 What a LINX fusion is
+
+A row of `fusion.tsv` is a fusion predicted from the DNA, with no
+reading frame requirement; the rules are in `LINX_FUSION_DEFS.md`. In
+this run every LINX log has `fusion config: requirePhaseMatch(false)
+allowExonSkipping(true)`, and no fusion of the report is a known pair.
+
+Since 2026-12-09 the `fusion_events` sheet shows LINX's frame
+(`phased`) and `join_type`, what the joined transcript would encode,
+from LINX's `breakend.tsv` `codingType` of the fusion's 5' and 3'
+transcripts (`BreakendTransData.setCodingType`: CODING if the break is
+between the transcript's coding start and end, UTR_5P before the coding
+start, UTR_3P after the coding end, NON_CODING if the transcript has no
+coding region; ENHANCER for an enhancer region) and `phased`:
+
+| `join_type` | 5' side | 3' side | `phased` | Rows (this run) |
+|---|---|---|---|---|
+| `coding_in_frame` (predicted chimeric protein) | CODING | CODING | INFRAME | 616 |
+| `coding_exon_skipping` | CODING | CODING | SKIPPED_EXONS | 757 |
+| `coding_out_of_frame` | CODING | CODING | OUT_OF_FRAME | 72 |
+| `promoter_swap` (whole 3' protein, 5' promoter) | UTR_5P or NON_CODING | UTR_5P | any (all INFRAME here) | 449 |
+| `after_5p_stop` (5' protein complete) | UTR_3P | any | any (SKIPPED_EXONS 102, INFRAME 19, OUT_OF_FRAME 11) | 132 |
+| `enhancer` (no fused transcript) | ENHANCER | any | any (all INFRAME here) | 18 |
+| `other` (any other combination) | | | | 0 |
+
+LINX writes INFRAME also where neither side joins coding sequence:
+it compares the phases of the two sides, and both are -1 (no coding
+frame) at untranslated or non-coding positions (`FusionFinder`
+`transcriptPairHasFusion`; `CodingBaseData.PHASE_NONE`); a 5' break
+after the stop codon has phase -2 (`BreakendTransData`
+`POST_CODING_PHASE`), so its label does not describe a frame. 568 of
+the 1,445 coding-to-coding fusions have the 3' break before the 3'
+transcript of a gene whose coding start is in exon 1. 13 are reported, all
+PROMISCUOUS_5 or PROMISCUOUS_3: 8 coding_in_frame, 4 promoter_swap, 1
+coding_exon_skipping.
 
 ## 6. High-confidence events: the five flags
 
@@ -351,10 +445,11 @@ alignment (`SA` tag) ends at the mate breakend by the same rule.
 Duplicate, secondary, QC-fail and unmapped reads are skipped; no
 mapping-quality threshold. It is empty for tumor-only groups and for
 single breakends (no mate), so the flag can only be set for
-two-breakend events of the 9 groups with a matched normal
-(`has_normal`). Set on 34 events. The recount finds no split read in
-the event's own tumor for about half of the two-breakend PASS events,
-so for those a count of 0 in the normal is not informative (6.7).
+two-breakend events of the 8 groups with a matched normal
+(`has_normal`). Set on 28 events. On the first run of the cohort the
+recount found no split read in the event's own tumor for about half of
+the two-breakend PASS events, so for those a count of 0 in the normal
+is not informative (6.7).
 
 ### 6.2 `flag_other_patients`
 
@@ -377,7 +472,7 @@ ESVEE calls, which this flag does not use.
 Positions only are compared: no confidence interval, homology or
 inserted sequence. A real event that occurs at the same position in
 several tumors is flagged as well. `other_patients_with_event` lists
-the groups found by the two-breakend call match only. Set on 2,338
+the groups found by the two-breakend call match only. Set on 3,664
 events.
 
 ### 6.3 `flag_population`
@@ -393,7 +488,7 @@ gnomAD-SV v2.1 (dbVar nstd166) and CCDG (dbVar nstd200), all short-read.
 One-breakend events are never flagged (the rule needs two breakpoints).
 101,132 gnomAD BND records carry no second chromosome position; their
 second breakpoint is taken as their `END`, which equals `POS` in 98,515
-of them (`prism_methods.md`, Population SV call sets). Set on 1,006
+of them (`prism_methods.md`, Population SV call sets). Set on 1,213
 events.
 
 ### 6.4 `flag_linx_artifact`
@@ -405,18 +500,20 @@ cluster the category ARTIFACT when its resolved type is one of four
 types. Each is assigned to single SVs before clustering; the SV is put
 in a cluster of its own and kept out of all further clustering and
 chaining (`ClusterAnalyser`: `applyFilters`, `clusterExcludedVariants`).
-In this run every ARTIFACT cluster has one SV (7,001 events with any
-FILTER, 4,233 of them PASS).
+In this run every ARTIFACT cluster has one SV (7,641 events with any
+FILTER, 5,101 of them PASS; the other 2,540 are INFERRED, type
+PAIR_INF).
 
 | Resolved type | Rule in the code | PASS events |
 |---|---|---|
-| LOW_VAF, BND or SGL | LINX's junction copy number maximum (`jcnMax`, written as `svs.tsv` `junctionCopyNumberMax`) below 0.75; no poly-A/poly-T LINE motif at a breakend and inserted-sequence repeat class not `LINE/L1`; and every breakend at least 5,000 bases from the next breakend on both sides (all breakends LINX analyzed in the sample) | 3,610 BND, 587 SGL |
-| LOW_VAF, INV | the inversion's two breakends are neighbors on the chromosome (no other breakend between them) and at most 100 bases apart, and `jcnMax` below 0.75 or the allele fraction at the start breakend (copy number change / copy number) below 0.05 | 24 |
-| DUP_BE | a single breakend (SGL) at most 1 base from the next breakend, with the same orientation; or a two-breakend SV with an inserted sequence of at least 30 bases (`MIN_TEMPLATED_INSERTION_LENGTH`) whose two breakends each lie at most 1 base from a breakend of another SV (same orientation), where those two other SVs are linked by assembly at their other breakends, the ends of an assembled templated insertion (`checkCandidateSpanningVariant`): a duplicate call of that insertion | 12 |
+| LOW_VAF, BND or SGL | LINX's junction copy number maximum (`jcnMax`, written as `svs.tsv` `junctionCopyNumberMax`) below 0.75; no poly-A/poly-T LINE motif at a breakend and inserted-sequence repeat class not `LINE/L1`; and every breakend at least 5,000 bases from the next breakend on both sides (all breakends LINX analyzed in the sample) | 4,372 BND, 666 SGL |
+| LOW_VAF, INV | the inversion's two breakends are neighbors on the chromosome (no other breakend between them) and at most 100 bases apart, and `jcnMax` below 0.75 or the allele fraction at the start breakend (copy number change / copy number) below 0.05 | 42 |
+| DUP_BE | a single breakend (SGL) at most 1 base from the next breakend, with the same orientation; or a two-breakend SV with an inserted sequence of at least 30 bases (`MIN_TEMPLATED_INSERTION_LENGTH`) whose two breakends each lie at most 1 base from a breakend of another SV (same orientation), where those two other SVs are linked by assembly at their other breakends, the ends of an assembled templated insertion (`checkCandidateSpanningVariant`): a duplicate call of that insertion | 21 (all SGL) |
 | PAIR_INF | two neighboring inferred breakends with opposite orientations and matching junction copy number | 0 (inferred breakends are not PASS) |
 | SGL_MAPPED_INF | a single breakend with an alignment of its inserted sequence within 1,000 bases of an inferred breakend, same orientation, is merged with it (`ClusteringPrep.linkSglMappedInferreds`); both the single and the inferred breakend get this type | 0 |
 
-Checked on this run: all 4,197 LOW_VAF BND and SGL events have
+Checked on the first run of the cohort (not redone on the current
+run): all 4,197 LOW_VAF BND and SGL events have
 `junctionCopyNumberMax` below 0.75 (largest 0.7498) and no other
 breakend within 5,000 bases (smallest gap 5,065); all 24 LOW_VAF
 inversions are at most 94 bases long. The reverse is not exact: 499
@@ -444,7 +541,7 @@ weighted by their uncertainties; `jcnMax` is the upper end of that
 estimate (`SvCNData.setSvCopyNumberData`,
 `CnJcnCalcs.calcAdjustedJcnValues`). So LOW_VAF is LINX's judgment that
 an isolated SV has too little copy-number change and read support
-combined. Set on 4,233 events (4,221 LOW_VAF, 12 DUP_BE).
+combined. Set on 5,101 events (5,080 LOW_VAF, 21 DUP_BE).
 
 ### 6.5 `flag_region`
 
@@ -461,30 +558,30 @@ Hartwig's `unmap_regions.38.tsv` is already 1-based). Four tracks:
 | `hmf_unmap` | Hartwig `common/unmap_regions.38.tsv` (the file ESVEE was given) |
 
 Downloads, versions and md5 sums: `prism_methods.md`, Coordinates and
-region tracks. Set on 3,363 events.
+region tracks. Set on 5,171 events.
 
 ### 6.6 What each flag removes
 
 | Flag | Events flagged | Flagged by this flag only |
 |---|---|---|
-| `flag_linx_artifact` | 4,233 | 3,012 |
-| `flag_region` | 3,363 | 1,334 |
-| `flag_other_patients` | 2,338 | 884 |
-| `flag_population` | 1,006 | 339 |
-| `flag_own_normal` | 34 | 4 |
-| no flag (high confidence) | 4,180 of 12,216 | |
+| `flag_region` | 5,171 | 2,571 |
+| `flag_linx_artifact` | 5,101 | 3,603 |
+| `flag_other_patients` | 3,664 | 1,774 |
+| `flag_population` | 1,213 | 405 |
+| `flag_own_normal` | 28 | 3 |
+| no flag (high confidence) | 8,697 of 20,190 | |
 
-Number of flags per event: 0 for 4,180; 1 for 5,573; 2 for 1,995; 3 for
-461; 4 for 7.
+Number of flags per event: 0 for 8,697; 1 for 8,356; 2 for 2,597; 3 for
+533; 4 for 7.
 
 ### 6.7 Limits of the rule
 
-- Not every event can get every flag. Tumor-only groups (5 of 14) have
+- Not every event can get every flag. Tumor-only groups (6 of 14) have
   no own-normal test. Single breakends cannot get `flag_own_normal` or
   `flag_population`, and their `flag_other_patients` uses the call
   match only. These events face fewer tests, so "no flag" means less
-  for them: high confidence is 2,149 of 6,151 events in tumor-only
-  groups and 2,031 of 6,065 in matched groups.
+  for them: high confidence is 7,015 of 14,961 events in tumor-only
+  groups and 1,682 of 5,229 in matched groups.
 - The other-patient and population tests compare positions within 50 or
   100 bases; they do not compare sequence.
 - Only the LINX test uses the event's own tumor evidence (copy number
@@ -494,8 +591,10 @@ Number of flags per event: 0 for 4,180; 1 for 5,573; 2 for 1,995; 3 for
   report shows `tumor_fragments`, `start_af` and `end_af` but sets no
   threshold on them.
 
-The next five limits were measured in the review of 2026-11-25 (same
-table and report; group names are left out of this document). They do
+The next five limits were measured in the review of 2026-11-25, on the
+first run of the cohort (SV table of job 13376226, 12,216 PASS events,
+9 groups with a matched normal), and were not redone on the current
+run; group names are left out of this document. They do
 not change what the script does; they say how much "no flag" proves.
 
 - **The BAM recount cannot see about half of the events it tests.**
@@ -602,14 +701,39 @@ not change what the script does; they say how much "no flag" proves.
   translocations in five groups (those four and one fitted at purity
   0.46).
 
-## 7. The genes and fusions_real sheets
+## 7. The recurrent_gene, genes and fusion_events sheets
 
 Counts are numbers of tumors: distinct `sample_id` (one tumor per group
-in this cohort). Each count is made twice, over high-confidence events
+in this cohort).
+
+`recurrent_gene` (user decision of 2026-12-10; the first sheet): one row
+per gene that is `gene_5p` or `gene_3p` of a `fusion_events` row, of any
+biotype (so immunoglobulin segments at enhancer fusions are included).
+A gene is counted once per tumor, however many fusions it is in there
+and on whichever side. Columns:
+
+| Column | What it holds |
+|---|---|
+| `gene`, `band` | the gene and its cytoband (as `band_5p`) |
+| `tumors_coding_in_frame` | tumors with a `coding_in_frame` fusion of the gene (`phased` INFRAME and both breaks in coding sequence: a predicted chimeric protein) |
+| `tumors_all` | tumors with any fusion of the gene in `fusion_events` |
+| `samples_coding_in_frame`, `samples_all` | the tumors behind each count, sorted, joined with `;` |
+
+It keeps genes with 2 or more tumors in at least one count (as
+`genes`), sorted by `tumors_coding_in_frame`, then `tumors_all`, then
+gene name. For a protein-coding gene, `tumors_all` equals
+`tumors_all_fusion` of `genes`: both count the tumors with a fusion of
+two different genes that has the gene as a partner (the script stops if
+they differ). The new count is `tumors_coding_in_frame`. This run:
+468 genes of the 3,106 partner genes; 78 have 2 or more tumors
+in `tumors_coding_in_frame`; 3 are not protein-coding (IGHA1, IGHA2,
+TSNAX-DISC1).
+
+In `genes` each count is made twice, over high-confidence events
 (`_hc_`) and over all PASS events (`_all_`).
 
-`genes` (one row per gene with 2 or more tumors in at least one of the
-six counts), sorted by `tumors_hc_disrupted`, then `tumors_hc_fusion`,
+`genes` (one row per protein-coding gene with 2 or more tumors in at
+least one of the six counts), sorted by `tumors_hc_disrupted`, then `tumors_hc_fusion`,
 then `tumors_hc_at_breakend`, then gene name:
 
 | Kind | A tumor counts when one of its events |
@@ -621,15 +745,41 @@ then `tumors_hc_at_breakend`, then gene name:
 `samples` lists the tumors behind any of the all-PASS counts;
 `hc_events` lists the high-confidence events behind any of the counts.
 
-`fusions_real` (one row per fusion name over the cohort, fusions of two
-different genes only), sorted by `tumors_hc`, then `tumors_all`, then
-name: `gene_5p` and `gene_3p` (all values seen, normally one),
-`reported` (TRUE if LINX reports it in any tumor), the two tumor
-counts, `samples` (the tumors with the fusion) and `hc_events`. A
-fusion made by two chained SVs is on two events; it counts as high
-confidence when either event is. In this run 17 of these fusions are on
-two events, and for 7 of them exactly one of the two events is high
-confidence.
+`fusion_events` (user decision of 2026-12-09): one row per LINX fusion
+per tumor, a `fusion.tsv` row, for fusions of two different genes with
+at least one protein-coding partner. A tumor has each fusion name once
+in this run (the script stops otherwise). Sorted by `join_type` in the
+order of the table in 5.6, then name, then tumor. Columns, chosen so
+that a biologist can see what is joined and check it:
+
+| Column | What it holds |
+|---|---|
+| `group_id`, `sample_id` | the tumor |
+| `name`, `gene_5p`, `gene_3p`, `band_5p`, `band_3p` | the fusion and its two genes with their cytobands (section 3) |
+| `join_type` | what the joined transcript would encode (5.6) |
+| `phased` | LINX `fusion.tsv` `phased` |
+| `transcript_5p`, `transcript_3p` | the Ensembl transcripts LINX chose (`breakend.tsv` `transcriptId` of the fusion's breakends; not always canonical; for an enhancer, the region name, e.g. `@IGH`) |
+| `fused_exon_5p`, `fused_exon_3p` | last 5' exon and first 3' exon of the fused transcript (`fusion.tsv` `fusedExonUp`, `fusedExonDown`, after any skipped exons; a 3' break in front of the gene joins exon 2 plus any skipped exons; LINX writes 1 or 0 for enhancer and region partners) |
+| `break_5p`, `break_3p` | the two break positions, `chrom:position` (`fusion.tsv` coordinates without the orientation) |
+| `sv_type`, `tumor_fragments`, `high_confidence` | of the SV event(s) behind the fusion, as on `events_all` |
+| `reported` | LINX `fusion.tsv` `reported` |
+| `has_normal` | the group has a matched normal |
+| `event_key` | the SV event(s) behind the fusion, to look up in `events_all` |
+
+84 rows are fusions made by a chain of two SVs. Their `event_key` holds
+the two keys joined with `;`, and `sv_type`, `tumor_fragments` and
+`high_confidence` one value per SV joined with `:`, 5' SV first (user
+decision of 2026-12-09: one column, no combined value). This run:
+`high_confidence` TRUE 1,072, FALSE 888, TRUE:TRUE 58, TRUE:FALSE 12,
+FALSE:TRUE 12, FALSE:FALSE 2. (The per-name sheet before counted a
+chained fusion as high confidence when either SV was.)
+
+For a fusion of a single breakend (`sv_type` SGL), one of `break_5p`
+and `break_3p` is not a called breakpoint: LINX places that side at an
+alignment of the SV's unmapped inserted sequence (VCF `INSALN`; read
+into `SvVarData`, genes searched there in
+`BreakendGenePrep.setSvGeneData`). In this run 12 rows are single
+breakends: 7 have the 5' side placed this way, 5 the 3' side.
 
 ## 8. How the SV table (Parquet) is built
 
@@ -677,10 +827,8 @@ Inputs made first (once per site, or once per run):
 After a change to the computed columns, `docs/scripts/spotCheckSvCohort.R`
 recomputes the region, cross-sample, BAM and population columns of a
 random sample by a second method (bcftools, samtools) and compares.
-Last run: job 13361310, 31,772 of 31,772 values equal, on the table of
-`postOA.sh` job 13347029. The table the report reads (job 13376226) was
-rebuilt from scratch from the same code and inputs and passed every
-check of step 4; the spot check was not rerun on it.
+Last run: job 17123652, 33,840 of 33,840 values equal, on the table the
+report reads (`postOA.sh` job 17123359).
 
 In R, `Prism/examples/readSvCohort.R` loads the table with helpers for
 the list columns (`sv_flatten()` joins every list with `|`).
@@ -699,11 +847,30 @@ the list columns (`sv_flatten()` joins every list with `|`).
 - if a fusion has no name, `reported` value, or 5' or 3' gene;
 - if the entries of one fusion name on one event differ in `reported`
   or in the 5' or 3' gene (one entry per name and event is kept);
+- for `fusion_events`: if a fusion entry lacks a breakend ID, name,
+  `reported`, `phased`, fused exon, coordinate or gene; if a fusion
+  does not have exactly one 5' and one 3' entry on PASS events of one
+  tumor (a fusion with an SV that is not PASS would stop it), or its
+  two entries differ in a LINX value; if a fusion breakend ID is not in
+  the PASS events' breakend lists, or not unique in its tumor; if a
+  fusion's coordinates are not `chrom:position:orientation`; if its two
+  SVs differ in `has_normal`; if a fused exon is 0 outside enhancer and
+  region fusions; if a tumor has two fusions of one name;
+- if a gene's `tumors_all` in `recurrent_gene` differs from its
+  `tumors_all_fusion` in `genes`;
 - if a gene has two driver gene panel roles;
+- if LINX's task scripts or the Ensembl data and known fusion file they
+  name are missing or differ between groups; if the Ensembl data uses a
+  gene name twice or has a gene without a canonical transcript biotype;
+  if a gene name the report shows is not in the Ensembl data (a fusion
+  partner may also be a region of the known fusion data);
 - if the events sheet does not have one row per PASS event, or a
   `high_confidence` value is missing;
 - if a column of any sheet has no glossary description, or a
   description matches no column.
+
+The two checks below were made on the first run of the cohort and were
+not redone on the current run.
 
 Checked by hand on 2026-11-23 (scripts in the session scratch folder,
 not part of the repo): the LINX rules of section 5 and 6.4 against the
@@ -728,6 +895,72 @@ missing FILTER value, the transcript lists and the fusion entries were
 added then; the workbook written with them is identical to the one
 before, and a test table without one region column stops the script.
 The same review measured the five limits at the end of section 6.7.
+
+Checked on 2026-12-05 (script in the session scratch folder, not part
+of the repo), against a copy of the workbook made before the
+protein-coding change and against the Ensembl data read by another
+route (canonical biotype grouped by Ensembl gene): `genes` equals the
+earlier `genes` without the genes that are not protein_coding (3,252
+of 4,050); `fusions_real` equals the earlier sheet without the fusions
+with no protein-coding partner (2,034 of 2,046) plus the two band
+columns, each band equal to the Ensembl band of its gene; `events_hc`
+equals the earlier sheet without the events with no protein-coding
+gene in a gene column (6,211 of 8,697); `events_all` is unchanged.
+
+Checked on 2026-12-07 (report job 17556318; script in the session
+scratch folder, not part of the repo), against a copy of the workbook
+made before the rename: the sheets are the same in the same order,
+with `fusions_real` named `putative_fusions`; every sheet is cell for
+cell equal (2,034 x 10 fusions, 3,252 x 10 genes, 6,211 x 34 and
+20,190 x 34 events, rule 10 x 4) apart from the sheet name in the
+rule and glossary texts and the glossary description of `name`; the
+events CSV is byte for byte equal, so `orange_sv_report.xlsx` was not
+rebuilt.
+
+Checked on 2026-12-09 (report job 18229522, written to a staging folder
+because the delivered workbook was open, copied to `res/prism/sv/` on
+2026-12-10; script `verifyFusionEvents.R` in
+`/scratch/core001/bic/socci/fusionEvents/`, not part of the repo),
+against a copy of the workbook made before the change and against
+LINX's own tables (`linx_somatic_fusion.tsv.gz`,
+`linx_somatic_breakend.tsv.gz` of `res/prism/db/data/`): `genes`,
+`events_hc` and `events_all` cell for cell equal, the events CSV byte
+for byte equal (so `orange_sv_report.xlsx` was not rebuilt), the `rule`
+rows and counts unchanged apart from the fusion sheet's description in
+the texts of `same_gene_fusions` and `protein_coding` and the new row
+`fusion_events`. `fusion_events` (2,044 x 21): its rows are
+exactly the (tumor, name) pairs of `putative_fusions`, each gene and
+band one of that sheet's values for the name; `phased`, `reported`,
+transcripts, fused exons and break positions equal the `fusion.tsv`
+and `breakend.tsv` rows; `join_type` equals the class recomputed from
+those tables; `event_key` names one or two `events_all` events of the
+row's tumor whose positions are the break positions (single breakends:
+exactly the called side); `sv_type`, `tumor_fragments`,
+`high_confidence` and `has_normal` equal those events' values. A
+first run (job 18228628) failed the position check for the 7 single
+breakends whose 5' side LINX placed by alignment; the check was
+corrected and the glossary of `break_5p` now says so.
+
+Checked on 2026-12-10 (report job 18420342, written to a staging
+folder and copied to `res/prism/sv/` the same day; script
+`verifyRecurrent.R` in
+`/scratch/core001/bic/socci/fusionEvents/`, not part of the repo),
+against the workbook of job 18229522: the old sheets follow
+`recurrent_gene` in the same order and are cell for cell equal; the
+events CSV is byte for byte equal; the `rule` rows and counts are
+unchanged apart from the text of `protein_coding` and the new row
+`recurrent_gene`; the glossary has the five new columns, and only
+`gene` (its sheets) and `pass_events_flagged` changed.
+`recurrent_gene` (468 x 6) was recomputed with separate code from the
+`fusion_events` sheet (each tumor once per gene, in-frame rows taken
+as `join_type` coding_in_frame and `phased` INFRAME) and from
+`ensembl_gene_data.csv` for the bands: same genes, counts, tumor lists,
+bands and order; `tumors_all` equals `tumors_all_fusion` for the 465
+genes on both sheets. (A first comparison against a copy of the
+delivered workbook failed for `start_af` and `end_af`: that copy had
+been saved in Excel, which rewrote the numbers, for example
+7.1999999999999995E-2 for 0.072; its values were equal to the job's
+workbook.)
 
 ## 10. Issues we had making it
 
@@ -762,9 +995,9 @@ The same review measured the five limits at the end of section 6.7.
    `svs.tsv` lists (including `linx_geneStart`/`linx_geneEnd`), `,` for
    2 VCF lists. `sv_flatten()` joins every list with `|`; the report
    joins with `;`.
-8. **Row counts that did not match.** LINX `svs.tsv` (20,457 rows over
-   the cohort) has PASS and INFERRED events only; the SV table (21,890)
-   adds the PON records; the report has PASS only (12,216).
+8. **Row counts that did not match.** LINX `svs.tsv` (27,586 rows over
+   the cohort) has PASS and INFERRED events only; the SV table (28,782)
+   adds the PON records; the report has PASS only (20,190).
 9. **LINX IDs restart in every sample.** `svId`, `clusterId` and
    breakend `id` are unique within a sample only; join on `sample_id`
    too. `event_key` is unique over the cohort.
@@ -777,41 +1010,63 @@ The same review measured the five limits at the end of section 6.7.
     ends outside genes has no row" in `breakend`; rows "for all
     transcripts LINX matched"). Corrected from the code (5.1, 5.2). The
     same wording was in the table descriptions of `scripts/postOA.R`,
-    which go into `manifest.tsv`; corrected there too, so the
-    `manifest.tsv` text changes at the next `postOA.sh` build (the
-    current one still has the old text).
-13. **LINX calls fusions of a gene with itself.** 96 LINX fusions in 12
+    which go into `manifest.tsv`; corrected there too (in
+    `manifest.tsv` from the build of 2026-12-05 on).
+13. **LINX calls fusions of a gene with itself.** 102 LINX fusions in 12
     tumors join two breakends of the same gene (names like `GENE_GENE`),
-    made by 70 DEL, 27 DUP and 4 INV events, none reported. They join
+    made by 72 DEL, 31 DUP and 4 INV events, none reported. They join
     two parts of one transcript, not two genes (section 3); the user,
     who treats them as cryptic splice products, decided to
-    leave them out of the fusion sheet, named `fusions_real`, and of
-    the gene fusion counts, and to keep them on the events sheets
-    (section 3).
-14. **The genes sheet was too long to read** (8,224 genes, most in one
-    tumor). It now lists genes with 2 or more tumors in at least one
-    count (2,435).
+    leave them out of the fusion sheet, named `fusions_real` (renamed
+    `putative_fusions` on 2026-12-07), and of the gene fusion counts,
+    and to keep them on the events sheets (section 3).
+15. **The fusion sheet's name and content were unclear.** The sheet
+    reduced LINX's fusions to one row per name with tumor counts and
+    did not show LINX's frame. A collaborator asked (2026-12-07)
+    whether the rows are protein-coding chimeras or juxtapositions.
+    They are LINX's predicted fusions, with no frame requirement
+    (5.6). The user renamed the sheet `putative_fusions`; its columns
+    were unchanged. On 2026-12-09 the user replaced it with
+    `fusion_events`, one row per fusion per tumor with `phased`,
+    `join_type`, the transcripts and exons joined, the break positions
+    and the SV events (section 7).
+14. **The genes sheet was too long to read** (8,224 genes on the first
+    run of the cohort, most in one tumor). It now lists genes with 2 or
+    more tumors in at least one count (4,050 in the current run), and
+    since 2026-12-05 only protein-coding genes (3,252).
 
 ## 11. Results of this run
 
-SV table of `postOA.sh` job 13376226 (Prism commit `180d01f`), 14
-groups (9 with a matched normal, 5 tumor-only), report rebuilt on
-2026-11-23:
+SV table of `postOA.sh` job 17123359 (second pipeline run of the
+cohort; Prism branch `fix/postoa-01`), 14 groups (8 with a matched
+normal, 6 tumor-only), report of 2026-12-05 (job 17123653):
 
-- 12,216 PASS events; 4,180 high confidence (section 6.6 for the
+- 20,190 PASS events; 8,697 high confidence (section 6.6 for the
   flags).
-- 6,938 events with a `start_gene`, 6,068 with an `end_gene`, 5,782
-  with a disrupted gene at either end, 1,172 in a LINX fusion (1,073 in
-  a fusion of two different genes), 9 in a fusion LINX reports.
-- Same-gene fusions (left out of `fusions_real` and the gene fusion
-  counts): 96 fusions on 101 events in 12 tumors.
-- `genes` 2,435 rows, `fusions_real` 1,066 rows.
+- 11,802 events with a `start_gene`, 10,233 with an `end_gene`, 10,581
+  with a disrupted gene at either end, 2,190 in a LINX fusion (2,085 in
+  a fusion of two different genes), 13 in a fusion LINX reports.
+- Same-gene fusions (left out of `fusion_events` and the gene fusion
+  counts): 102 fusions on 107 events in 12 tumors.
+- Protein-coding selection (2026-12-05): `genes` 3,252 rows (4,050
+  before; 598 of the 798 left out are lncRNA), the fusion sheet 2,034
+  names (2,046 before; 18 of the 29 enhancer fusions kept), `events_hc`
+  6,211 of the 8,697 high-confidence events.
+- `fusion_events` (2026-12-09, report job 18229522): 2,044 rows, 2,044
+  of the 2,056 fusions of two genes counted per tumor; by `join_type`
+  616 coding_in_frame, 757 coding_exon_skipping, 72
+  coding_out_of_frame, 449 promoter_swap, 132 after_5p_stop, 18
+  enhancer; 13 reported; 84 made by two SVs.
+- `recurrent_gene` (2026-12-10, report job 18420342): 468 of the 3,106
+  partner genes in 2 or more tumors; 78 in 2 or more tumors with a
+  coding_in_frame fusion (5 in 3: CDK14, GALNT17, SGCZ, ZDHHC11,
+  ZDHHC11B); 3 not protein-coding (IGHA1, IGHA2, TSNAX-DISC1).
 
 ## 12. Open points
 
-- The 212 PASS BND and SGL events that pass LINX's copy-number and
-  distance tests but are not LOW_VAF and not LINE (6.4) were not
-  traced.
+- The 212 PASS BND and SGL events of the first run that pass LINX's
+  copy-number and distance tests but are not LOW_VAF and not LINE (6.4)
+  were not traced; the test was not repeated on the current run.
 - The flag rule is the user's choice of 2026-11-23; changing it means
   editing `flag_*` in `svReport.R` and the `rule` sheet text together
   (the glossary points to the rule sheet).
@@ -889,8 +1144,8 @@ row on every sheet and filters on every sheet except `about` and `glossary`.
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `fusions` | an ORANGE fusion | 9 |
-| `somatic_breakends` | an ORANGE somatic breakend record (one per breakend and transcript) | 159 |
+| `fusions` | an ORANGE fusion | 13 |
+| `somatic_breakends` | an ORANGE somatic breakend record (one per breakend and transcript) | 281 |
 | `germline_breakends` | an ORANGE germline breakend record | 2 |
 | `samples` | a sample, with its record counts | 14 |
 | `about` | a record type or term, with its definition and counts | 6 |
@@ -956,21 +1211,24 @@ in 13.1.
 
 ### 13.6 Results of this run
 
-2026-11-25, SV table of `postOA.sh` job 13376226, SV report of
-2026-11-23:
+2026-12-05, SV table of `postOA.sh` job 17123359, SV report of the
+same day:
 
-- 9 fusions on 9 PASS events, each made by one SV; all reported type
-  PROMISCUOUS_5 or PROMISCUOUS_3 with likelihood LOW; 3 events high
-  confidence (flags on the other 6: LINX artifact 5, region 2).
-- 159 somatic breakend records on 152 PASS events (116 BND, 12 INV, 11
-  DEL, 11 DUP, 9 SGL records); 71 events high confidence. Every record
-  is disruptive, on a canonical transcript, driver type DISRUPTION.
-- 2 germline breakends, in 2 of the 9 groups with a normal (both DUP).
+- 13 fusions on 13 PASS events, each made by one SV; reported type
+  PROMISCUOUS_5 (7) or PROMISCUOUS_3 (6), all with likelihood LOW; 5
+  events high confidence (flags on the other 8: LINX artifact 5,
+  region 3).
+- 281 somatic breakend records on 271 PASS events (218 BND, 21 INV, 13
+  DUP, 12 DEL, 17 SGL records); 154 events high confidence. Every
+  record is disruptive and on a canonical transcript; driver type
+  DISRUPTION for 273, HOM_DEL_DISRUPTION for 8.
+- 2 germline breakends, in 2 of the 8 groups with a normal (both DUP).
 - No record is on an INFERRED or PON event.
 
-The cohort report (`res/prism/cohort/prism_report.xlsx`,
+On the first run of the cohort (2026-11-25; not redone on the current
+run) the cohort report (`res/prism/cohort/prism_report.xlsx`,
 `cohortReport.R`, which reads the LINX and PURPLE files, not ORANGE)
-was compared with the SV report the same day: every SV row of its
+was compared with the SV report: every SV row of its
 `disruptions`, `fusions`, `sv_same_breakpoint` and
 `genes_of_interest_events` sheets, and every DISRUPTION entry of
 `drivers`, is a PASS event of the SV report. Its `sv_total` (sheet

@@ -380,8 +380,8 @@ linx_localTICountStart,LINX svs.tsv column localTICountStart (as LINX wrote it),
 linx_localTICountEnd,LINX svs.tsv column localTICountEnd (as LINX wrote it),integer,,
 linx_cluster_synthetic,LINX clusters.tsv column synthetic,boolean,,
 linx_cluster_clusterDesc,LINX clusters.tsv column clusterDesc,string,,
-linx_fusion_n,"LINX fusion.tsv column n for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",integer,,
-linx_fusion_side,"LINX fusion.tsv column side for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<string>,|,linx_fusion_n
+linx_fusion_n,"number of LINX fusion.tsv rows this SV takes part in, on the 5' or 3' side (empty: none)",integer,,
+linx_fusion_side,"derived: side of this SV in each of those fusions, 5p (the SV of fivePrimeBreakendId) or 3p (the SV of threePrimeBreakendId), in the order of the linx_fusion_* lists, a list (in the TSV joined with |)",list<string>,|,linx_fusion_n
 linx_fusion_fivePrimeBreakendId,"LINX fusion.tsv column fivePrimeBreakendId for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<integer>,|,linx_fusion_n
 linx_fusion_threePrimeBreakendId,"LINX fusion.tsv column threePrimeBreakendId for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<integer>,|,linx_fusion_n
 linx_fusion_name,"LINX fusion.tsv column name for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<string>,|,linx_fusion_n
@@ -400,7 +400,7 @@ linx_fusion_skippedExonsUp,"LINX fusion.tsv column skippedExonsUp for the fusion
 linx_fusion_skippedExonsDown,"LINX fusion.tsv column skippedExonsDown for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<integer>,|,linx_fusion_n
 linx_fusion_fusedExonUp,"LINX fusion.tsv column fusedExonUp for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<integer>,|,linx_fusion_n
 linx_fusion_fusedExonDown,"LINX fusion.tsv column fusedExonDown for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<integer>,|,linx_fusion_n
-linx_link_n,"LINX links.tsv column n for the links of this SV, a list (in the TSV joined with |)",integer,,
+linx_link_n,"number of LINX links.tsv rows of this SV, as lowerSvId or upperSvId (empty: none)",integer,,
 linx_link_clusterId,"LINX links.tsv column clusterId for the links of this SV, a list (in the TSV joined with |)",list<integer>,|,linx_link_n
 linx_link_chainId,"LINX links.tsv column chainId for the links of this SV, a list (in the TSV joined with |)",list<integer>,|,linx_link_n
 linx_link_chainIndex,"LINX links.tsv column chainIndex for the links of this SV, a list (in the TSV joined with |)",list<string>,|,linx_link_n
@@ -418,7 +418,7 @@ linx_link_junctionCopyNumber,"LINX links.tsv column junctionCopyNumber for the l
 linx_link_junctionCopyNumberUncertainty,"LINX links.tsv column junctionCopyNumberUncertainty for the links of this SV, a list (in the TSV joined with |)",list<double>,|,linx_link_n
 linx_link_pseudogeneInfo,"LINX links.tsv column pseudogeneInfo for the links of this SV, a list (in the TSV joined with |)",list<string>,|,linx_link_n
 linx_link_ecDna,"LINX links.tsv column ecDna for the links of this SV, a list (in the TSV joined with |)",list<boolean>,|,linx_link_n
-linx_cluster_driver_n,"LINX drivers.tsv column n for the event's cluster, a list (in the TSV joined with |)",integer,,
+linx_cluster_driver_n,number of LINX drivers.tsv rows of the event's cluster (empty: none),integer,,
 xs_pair_somatic_groups_w50,"number of other groups with the same two-breakend event (both breakends within 50 bases, same orientations, linked by MATEID) in their somatic set. Sets: somatic: PURPLE purple.sv.vcf.gz records without FILTER INFERRED; germline: PURPLE purple.sv.germline.vcf.gz records (groups with a matched normal); unfiltered: ESVEE esvee.unfiltered.vcf.gz records, any FILTER",integer,,
 xs_pair_somatic_group_list_w50,"those groups, a list (in the TSV joined with |). Sets: somatic: PURPLE purple.sv.vcf.gz records without FILTER INFERRED; germline: PURPLE purple.sv.germline.vcf.gz records (groups with a matched normal); unfiltered: ESVEE esvee.unfiltered.vcf.gz records, any FILTER",list<string>,|,
 xs_pair_germline_groups_w50,"number of other groups with the same two-breakend event (both breakends within 50 bases, same orientations, linked by MATEID) in their germline set. Sets: somatic: PURPLE purple.sv.vcf.gz records without FILTER INFERRED; germline: PURPLE purple.sv.germline.vcf.gz records (groups with a matched normal); unfiltered: ESVEE esvee.unfiltered.vcf.gz records, any FILTER",integer,,

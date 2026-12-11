@@ -7,11 +7,11 @@ Runs [nf-core/oncoanalyser](https://nf-co.re/oncoanalyser/3.0.0) 3.0.0
 
 ## Version and status
 
-Version 1.0.0. Changes per release are in `CHANGELOG.md`. A run logs
+Version 1.1.0. Changes per release are in `CHANGELOG.md`. A run logs
 the Prism version (`git describe`) on its `PRISM=` line.
 
 Stable in this release: the run script and configs, the samplesheet
-builder, and the post-pipeline steps 3 to 10 below, each checked on one
+builder, and the post-pipeline steps 4 to 12 below, each checked on a
 full cohort run. Not yet:
 
 - The paths, partitions and QOS are for IRIS and user `soccin` (see
@@ -20,9 +20,10 @@ full cohort run. Not yet:
   are not yet events of their own (`docs/SV_CNV_ISSUES.md` 1.4,
   1.5). No report combines SV and copy number by gene; that is left
   to the cohort reports that will replace the current ones.
-- `deliverLocal.sh` is to be redesigned around `res/prism/`.
-- Open items are in `ISSUES.md`; code changes still to make in
-  `postOA.sh` are in `TODO_PostOA.md`.
+- `deliverLocal.sh` (step 3) is to be redesigned around `res/prism/`.
+- The resource settings in `conf/iris.config` are not yet checked
+  against the trace of the second full run (`ISSUES.md` 2).
+- Open items are in `ISSUES.md`.
 
 ## Install
 
@@ -291,7 +292,7 @@ All commands are run from the project folder.
    `docs/CNV_REPORT.md`.
 
 10. Build the Prism CNV report (as a SLURM job or on a compute node;
-    about a minute; needs only `res/prism/db/samples.tsv` from step
+    under a minute; needs only `res/prism/db/samples.tsv` from step
     6):
 
     ```
@@ -304,8 +305,9 @@ All commands are run from the project folder.
     gene table in every tumor, by PURPLE's own rules applied to all
     genes instead of only the driver gene panel, with no REPORTED
     selection. First come the tumors with AMP or DEL per gene
-    (`genes`) and the main event table (`events_hc`): AMP and DEL
-    of protein-coding genes that PURPLE's QC rule keeps. Then every
+    (`genes`) and the main event table (`events_hc`): AMP above the
+    threshold (no amplification candidates) and DEL, of
+    protein-coding genes, that PURPLE's QC rule keeps. Then every
     chromosome arm with ORANGE's gain/loss call (`arms`), and at the end
     every record (`all_events`, also the CSV), where PURPLE's QC rule
     that drops records without SV support is a column, not a filter.
@@ -345,7 +347,7 @@ All commands are run from the project folder.
     protein-coding gene, in every tumor, with no driver gene panel
     filter; PURPLE's driver flag (REPORTED, the variants ORANGE lists)
     is the column `driver`. Sheets: tumors per gene (`genes`), the
-    variants (`events_hc`), `samples`. Tumor-only tumors are kept and
+    variants (`events_hc`), `samples`, `about`, `glossary`. Tumor-only tumors are kept and
     annotated. It stops unless PURPLE's REPORTED flags and somatic
     driver catalog rows are what PURPLE's rules give. No germline
     variants and no values of the normal sample. It needs `Rscript`
@@ -414,7 +416,6 @@ Prism/
   00.SETUP.sh           one-time setup: installs Nextflow into bin/
   CHANGELOG.md          changes in each release
   ISSUES.md             open work on Prism
-  TODO_PostOA.md        code changes still to make in postOA.sh and its scripts
   bin/                  nextflow (installed by 00.SETUP.sh, not tracked)
   conf/
     ENV.sh                   Nextflow environment: version, home, work, caches
@@ -481,8 +482,6 @@ are not removed automatically.
 
 - `CHANGELOG.md`: what each release contains and its known limits
 - `ISSUES.md`: open work on Prism, with the status of each item
-- `TODO_PostOA.md`: code changes still to make in `postOA.sh` and its
-  scripts, with the rebuild and checks each needs
 - `docs/oncoanalyser_3.0.0_WGS_instructions.md`: how the pipeline is
   run in WGS mode and why the settings were chosen
 - `docs/NF_SCRIPTING_INFO.md`: rules for writing Nextflow run scripts
@@ -493,8 +492,9 @@ are not removed automatically.
   where it differs from the tool READMEs, and how to check it again
   (`docs/scripts/countVcfFilters.sh`, `docs/scripts/checkLinx.R`)
 - `docs/prism_methods.md`: what Prism does after the pipeline
-  (`postOA.sh` and its inputs so far): exact definitions of every
-  derived column of the cohort tables, the region tracks, the BAM
+  (`postOA.sh` and the SV, CNV and SNV report scripts): exact
+  definitions of every derived column of the cohort tables and
+  reports, the region tracks, the BAM
   recount, the population SV call sets, the checks, and how to recheck
   them (`docs/scripts/checkSvCohort.R`,
   `docs/scripts/spotCheckSvCohort.R`)

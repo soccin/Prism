@@ -4,7 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
-## Unreleased
+## v1.1.0 (2026-12-11)
+
+Adds the Prism CNV report and the two SNV reports, replaces the SV
+report's fusion sheet with one row per fusion per tumor, and removes
+the unified SV + CNV report. The pipeline, its configs and the pinned
+versions are unchanged from v1.0.0. Built and checked on the second
+cohort run (14 groups, 22 samples).
 
 ### Added
 
@@ -85,7 +91,6 @@ log.
   a fusion: predicted from the DNA, with no reading frame requirement
   by default. The glossary and `docs/SV_REPORT.md` section 5.6 point
   to it.
-
 - `scripts/svReport.R` (user decisions of 2026-12-05): the summary
   sheets keep protein-coding genes only, by the Ensembl biotype of the
   canonical transcript in the Ensembl data cache LINX used. `genes`
@@ -96,7 +101,6 @@ log.
   `prism_sv_events.csv` are unchanged. New optional argument `OA_DIR`
   (default `out`) to find LINX's Ensembl data and known fusion file
   from its task scripts.
-
 - Copy number records of genes in the pseudoautosomal regions PAR1 and
   PAR2 are left out of the reports (user decision of 2026-12-05):
   PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
@@ -128,6 +132,37 @@ log.
   2026-12-05 on the second pipeline run of the cohort (14 groups, 22
   samples). Measurements made by hand on the first run are kept and
   labeled as such; they were not redone.
+- `TODO_PostOA.md` removed: its three items were done on branch
+  `fix/postoa-01` (see Fixed).
+- `SNV_REPORT.md` 3.4.1 and `ACTUAL_METHODS.md`: which tool writes
+  `GND_FREQ`, `PON_COUNT`, `MAPPABILITY` and `KT`, checked in the
+  source and the run's VCFs. With a matched normal, SAGE's TINC step
+  writes the gnomAD and PON values and PAVE copies them; without one,
+  PAVE looks them up.
+- Release audit: each report's doc checked against its script. Check
+  lists completed in `SV_REPORT.md` 9, `CNV_REPORT.md` 5.5 and
+  `SNV_REPORT.md` 2.4 and 3.5; counts in `SNV_REPORT.md` 3.6 corrected;
+  `SV_CNV_ISSUES.md` marks what belongs to the removed unified report;
+  status text on the resource checks, the per-gene counts and the
+  LINX gene-list question brought up to date. Glossary texts of
+  `svReport.R` (`role`, `tumors_hc_fusion`, `join_type`,
+  `pass_events_flagged`) and `prismSnvReport.R`
+  (`purity_adjusted_vaf`) corrected; they show in the next run of each
+  report.
+
+### Known limits
+
+- Site-specific: paths, partitions and QOS are for IRIS and user
+  `soccin` (README, "Site settings").
+- The Prism CNV report counts copy number per gene; copy number
+  segments are not yet events of their own, so one large event puts
+  every gene it covers in sheet `genes` (`docs/SV_CNV_ISSUES.md` 1.4,
+  1.5).
+- No report combines SV, copy number and small variants per gene, and
+  `prism_report.xlsx` has no per-gene count (`ISSUES.md` 1).
+- `deliverLocal.sh` is to be redesigned around `res/prism/`.
+- The resource settings of `conf/iris.config` are not yet checked
+  against the trace of the second full run (`ISSUES.md` 2).
 
 ## v1.0.0 (2026-11-29)
 

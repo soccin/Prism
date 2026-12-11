@@ -671,9 +671,10 @@ From oncoanalyser 3.0.0; look up the new pipeline's values.
     1 on a Circos plot error (data, not memory). The retry-once rule
     reran it on 192 GB as intended.
   - The config in the run checkout was the same as on `master`.
-- **Not yet tested** (the resume ran no alignment or SAGE task):
-  SAGE somatic on 24 CPUs, `queueSize = 200`. Listed in `ISSUES.md`
-  for the next full run.
+- **Not yet checked** (the resume ran no alignment or SAGE task):
+  SAGE somatic on 24 CPUs, `queueSize = 200`. Both ran in the full
+  rerun of 2026-11-29 to 11-30; its trace is not yet checked
+  (`ISSUES.md` 2).
 - Record results here when these are run.
 
 ## 15. Working with this user

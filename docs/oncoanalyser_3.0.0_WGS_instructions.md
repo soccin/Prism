@@ -308,7 +308,8 @@ What it sets:
 - `executor { queueSize = 200; submitRateLimit = '10 sec' }`. At 50,
   alignment used about half of `cmobic_cpu`, which fits about 91
   12-CPU tasks; 200 fills it, and the rest wait in SLURM with QOS
-  `priority`. Not yet tested at 200 (see `ISSUES.md`).
+  `priority`. Run at 200 in the full rerun of 2026-11-29; its trace
+  is not yet checked (see `ISSUES.md` 2).
 - Singularity enabled, `autoMounts`, `cacheDir` on shared storage,
   `pullTimeout = '2h'`.
 - No writes to the node's `/tmp`. Each task (one SLURM job) gets its
@@ -370,8 +371,8 @@ Notes:
   except for Java tools whose heap fills to the request (SAGE) and for
   ESVEE, where it is above the request.
 - SAGE somatic used 97% of 12 CPUs for 1 to 5.3 h. The gain from
-  24 CPUs is expected but not yet measured: every SAGE somatic task
-  was cached in the 2026-11-18 resume. See `ISSUES.md`.
+  24 CPUs is expected but not yet measured; the trace of the full
+  rerun of 2026-11-29 has the data (`ISSUES.md` 2).
 - ESVEE asks for 32 CPUs / 96 GB in Hartwig's settings. That is less
   memory than the 144 GB on which the group above was still killed.
 - The docs' retry example uses `check_max(...)`, an old nf-core
@@ -883,8 +884,8 @@ somatic AMP, PARTIAL_AMP, DEL, HET_DEL and LOH events of every gene of
 PURPLE's gene table in every tumor, by PURPLE's own rules applied to
 all genes instead of only the driver gene panel, with no REPORTED
 selection. `genes` counts the tumors with AMP or DEL per gene, from
-`events_hc`, the AMP and DEL rows of protein-coding genes that
-PURPLE's QC rule keeps; `all_events` keeps every record, with that QC
+`events_hc`, the AMP rows above the threshold and the DEL rows, of
+protein-coding genes, that PURPLE's QC rule keeps; `all_events` keeps every record, with that QC
 rule as a column; `arms` has every chromosome arm with ORANGE's call.
 It stops unless its
 records for the panel genes are exactly PURPLE's catalog rows. Genes in

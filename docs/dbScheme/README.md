@@ -24,7 +24,7 @@ The per-sample outputs fall into seven groups:
 | D | QC distributions, for plots | `bam_metric.coverage.tsv` and other bam-tools tables, `redux.*.tsv`, `cobalt.gc.median.tsv`, `purple.purity.range.tsv` | Not described |
 | E | Intermediate files read by later pipeline steps | SAGE, PAVE and ESVEE VCFs, AMBER and COBALT per-site files | Not for aggregation |
 | F | Display files | ORANGE PDF, LINX HTML, QSEE PDF, PNGs | Not for aggregation |
-| G | Multi-sample outputs that exist now | MultiQC report, QSEE cohort run (`qcCohort.sh`), cohort report (`cohortReport.sh`), cohort tables and SV table (`postOA.sh`) | Outside this scheme |
+| G | Multi-sample outputs that exist now | MultiQC report, QSEE cohort run (`qcCohort.sh`), cohort report (`cohortReport.sh`), cohort tables and SV table (`postOA.sh`), SV, CNV and SNV reports (`scripts/svReport.R`, `orange*Report.R`, `prism*Report.R`) | Outside this scheme |
 
 The full file list with formats and row counts is in
 `readouts_catalog.md`, the per-sample readout catalog that started

@@ -39,11 +39,11 @@ sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record 
 Rscript --vanilla Prism/docs/scripts/checkLinx.R [OUT_DIR]  # recheck the LINX rows of docs/ACTUAL_METHODS.md
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]  # rebuild the sources from sv_cohort_filtered and compare; recompute gene roles and fusion genes; check the Parquet copy (postOA.sh step 4)
 Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 10 minutes)
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; summary sheets protein-coding genes only, biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; `genes`, `fusion_events` and `events_hc` protein-coding only (`recurrent_gene` any biotype), biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
-Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]  # ORANGE JSON somatic variant and MUTATION driver records of all samples, every field recomputed from the PURPLE somatic VCF and catalog, no germline, into res/prism/snv/orange_snv_report.xlsx; as a job
+Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]  # ORANGE JSON somatic variant and MUTATION driver records of all samples, every field recomputed from the PURPLE somatic VCF, driver catalog and purity.tsv and the SAGE plot names, no germline, into res/prism/snv/orange_snv_report.xlsx; as a job
 Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]  # Prism SNV report: PASS somatic variants with a protein-changing canonical effect in protein-coding genes, PURPLE's REPORTED flag as column driver, REPORTED flags and catalog MUTATION rows checked against PURPLE's rules, no germline or normal values; into res/prism/snv/prism_snv_report.xlsx and prism_snv_events.csv; as a job, both SNV reports under a minute
 Rscript Prism/docs/dbScheme/scripts/fetchOrangeDatamodel.R orange-v5.0.1 DATAMODEL_DIR  # ORANGE data model sources
 Rscript Prism/docs/dbScheme/scripts/buildScheme.R --datamodel DATAMODEL_DIR --out-dir out  # rebuild docs/dbScheme tables
@@ -142,8 +142,8 @@ breakend of the cohort into `res/prism/db/bam_evidence/`; it needs
 `samples.tsv` from step 1) and `scripts/popSvSites.sh` (bcftools query
 of the population SV VCFs into `TRACK_DIR/<source>/sites.tsv.gz`).
 
-`docs/prism_methods.md` is the methods record of every post-pipeline
-step: exact definitions taken from the code, for the client and for
+`docs/prism_methods.md` is the methods record of `postOA.sh` and the
+report scripts (`svReport.R` to `prismSnvReport.R`): exact definitions taken from the code, for the client and for
 papers. When a post-pipeline script changes behavior, update its
 section there, and rerun `docs/scripts/checkSvCohort.R` after a change
 to `svCohort.R`. `checkSvCohort.R` does not recompute the computed
@@ -243,8 +243,8 @@ panel, and with no REPORTED selection. In `all_events` PURPLE's QC
 rule that drops records without SV support (WARN_DELETED_GENES,
 WARN_HIGH_COPY_NUMBER_NOISE) is the column `purple_qc_rule`, not a
 filter. `events_hc`, the main table, keeps the AMP rows above the
-threshold (no `amp_candidate`) and the DEL rows of protein-coding
-genes that the QC rule keeps; protein-coding is the Ensembl biotype
+threshold (no `amp_candidate`) and the DEL rows, of protein-coding
+genes, that the QC rule keeps; protein-coding is the Ensembl biotype
 of the gene's canonical transcript in the Ensembl data cache PURPLE
 used (`-ensembl_data_dir`, `ensembl_trans_exon_data.csv`), readthrough
 genes Ensembl labels protein_coding included. Sheet `genes`, first:
@@ -283,13 +283,15 @@ variants). It recomputes the REPORTED flag of every PASS record and
 every catalog MUTATION row by PURPLE 4.4's rules (`SomaticStream`,
 `SomaticVariantDriverFinder`, `OncoDrivers`, `TsgDrivers`,
 `ReportablePredicate`) and stops on any difference. Tumor-only tumors
-are kept and annotated. Neither SNV report holds germline variants or
-values of the normal sample (user: germline reporting needs IRB
-approval). Both read every somatic VCF: run them as a job. Described
+are kept and annotated. Neither SNV report holds germline variants
+(user: germline reporting needs IRB approval); the Prism SNV report
+holds no values of the normal sample, the ORANGE SNV report keeps
+ORANGE's `genotypeStatus` (the normal's genotype) as written. Both read every somatic VCF: run them as a job. Described
 in `docs/SNV_REPORT.md`; update it with any change to either script.
 
 Any statement about what a Hartwig tool does goes into
-`docs/ACTUAL_METHODS.md` (or `SV_REPORT.md`, `CNV_REPORT.md`) only
+`docs/ACTUAL_METHODS.md` (or `SV_REPORT.md`, `CNV_REPORT.md`,
+`SNV_REPORT.md`, `LINX_FUSION_DEFS.md`) only
 after it is checked in the tool's source at the tag the run used
 (sparse clone of `hartwigmedical/hmftools` at e.g. `linx-v2.3.1`) and,
 where possible, against the run's files; cite the class and method.
@@ -389,8 +391,9 @@ Values that must stay in agreement across files:
   `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`,
   `PAR_REGIONS` in `scripts/cohortReport.R`)
   and the docs that state them (`docs/CNV_REPORT.md` 3.6,
-  `docs/SV_CNV_ISSUES.md` 1.2, `docs/prism_methods.md` sections 4
-  and 5).
+  `docs/SV_CNV_ISSUES.md` 1.2, `docs/prism_methods.md` section 4,
+  and the `par_genes` about texts in `scripts/orangeCnvReport.R`
+  and `scripts/prismCnvReport.R`).
 - In `conf/iris.config`, `clusterOptions` (QOS) depends on the `queue`
   rule: it drops `--qos=priority` when the queue includes `cpushort`.
   Change them together.

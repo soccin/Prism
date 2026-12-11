@@ -13,7 +13,7 @@ below, and a combined per-gene count.
 
 ### Where the per-gene counts are now
 
-Two per-gene counts exist, one per event class, each a number of
+Three per-gene counts exist, one per event class, each a number of
 distinct tumors:
 
 - SV: sheet `genes` of `res/prism/sv/prism_sv_report.xlsx`
@@ -24,6 +24,11 @@ distinct tumors:
   all genes, records PURPLE's QC rule drops left out; tumors with AMP,
   with DEL, in total, and how many have a matched normal;
   `docs/CNV_REPORT.md` section 5).
+- Small variants: sheet `genes` of
+  `res/prism/snv/prism_snv_report.xlsx` (PASS protein-changing
+  variants in protein-coding genes; `driver_count` = tumors with a
+  variant PURPLE flags REPORTED; per-class counts; `with_normal`;
+  `docs/SNV_REPORT.md`; user decisions of 2026-12-07).
 
 The table below is the state of the removed unified report's sheet
 `genes` (2026-11-29), kept as the record of what was decided:
@@ -52,7 +57,12 @@ copy number event. Still present when it was removed, each tracked in
 
 ### What is still open
 
-- **Small variants.** The old tables counted mutations, truncating
+- **Small variants.** Since 2026-12-07 the Prism SNV report has its
+  own per-gene count (see above), which settles which variants count
+  (PASS protein-changing, REPORTED as column `driver`) and keeps
+  tumor-only tumors with a `with_normal` count. Still open is their
+  use in a combined count. The text below is from before that report.
+  The old tables counted mutations, truncating
   variants, hotspots and biallelic calls; sheet `genes` does not. The
   data exist: `res/prism/cohort/data/somatic_variants.csv` (PASS
   coding variants, report of 2026-12-05 on the second run: 2,688 in
@@ -67,7 +77,8 @@ copy number event. Still present when it was removed, each tracked in
   - how tumors without a matched normal are counted: with the others,
     in split columns, or left out.
 - **Pipeline driver count** (`n_pipeline_driver` in the old tables,
-  from `drivers.csv`): in no per-gene count.
+  from `drivers.csv`): only for mutations (`driver_count` of the SNV
+  report's `genes`); not for copy number or SV.
 - **`prism_report.xlsx`** still has no per-gene count. Decide in the
   replacement of the cohort reports.
 - **A combined count** of SV, copy number and small variants per gene
@@ -137,9 +148,11 @@ that is fixed) would test
 SAGE CPUs, ESVEE and PURPLE memory and the LINX visualiser time, but
 not `queueSize` 200 or CPU contention, which need a cohort-size run.
 
-The 2026-11-18 `conf/iris.config` has so far run only in a resume,
-which ran ESVEE and the steps after it for a few groups. Results are
-in `docs/NF_SCRIPTING_INFO.md` sections 14 and 17. Not yet tested:
+The 2026-11-18 `conf/iris.config` ran in a resume of 2026-11-18,
+which ran ESVEE and the steps after it for a few groups (results in
+`docs/NF_SCRIPTING_INFO.md` sections 14 and 17), and in the full
+rerun of 2026-11-29, whose trace is not yet checked. Not yet
+checked:
 
 - **SAGE somatic on `24 * task.attempt` CPUs.** Every SAGE somatic
   task was cached in the resume. On 12 CPUs it used 97% of them and

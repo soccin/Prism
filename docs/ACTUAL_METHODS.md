@@ -86,6 +86,17 @@ PURPLE -> purple/<T>.purple.somatic.vcf.gz       matched: every PAVE record. tum
 | PAVE | 27% of its records labeled (over the 9 samples) | Adds FILTER `PON` (in the panel of normals: hotspot tier 6+ samples with 5+ reads, panel tier 3+ with 3+, other 3+ samples) and `PONGnomad` (gnomAD frequency above the threshold). Writes these records too. No artifact PON (passed only in targeted mode) | CONFIRMED | Counts; `pave_somatic.*.command.sh` (`-pon_file`, `-gnomad_freq_dir`, no `-write_pass_only`, no `-pon_artefact_file`); `.command.log` "loaded PON filter"; `ChromosomeTask.java` `applyFilters()` |
 | PURPLE | Same as PAVE; 5,016 to 20,642 PASS | Keeps every PAVE record with its FILTER value; adds no somatic filter. Adds VAF and copy number, biallelic status, clonality, driver annotation, the REPORTED flag | CONFIRMED | Counts (equal in 9 of 9, FILTER values identical); `purple.*.command.log` "loaded N somatic variants" |
 
+**CONFIRMED, PON and gnomAD values.** With a matched normal, the
+`PON_COUNT` and `GND_FREQ` values that PAVE's `PON` and `PONGnomad`
+labels use are SAGE's: SAGE's TINC step writes them
+(`TincVcfWriter.writeVcf`, `sage-v5.0.2`), and PAVE copies them
+instead of looking them up when the input header declares them
+(`ReferenceData`, `annotateFromContext`, `pave-v1.9`). Without a
+normal PAVE looks them up. Both use the same PON file and gnomAD
+folder. Checked on the second run: the SAGE VCFs of the 8 tumors
+with a matched normal declare both fields, those of the 6 tumor-only
+tumors do not (`SNV_REPORT.md` 3.4.1).
+
 **VARIANCE, PAVE.** The PAVE README lists `read_pass_only` ("Only process
 passing variants") as an option, which implies non-PASS records are kept
 by default. In PAVE 1.9 the default is the opposite: only PASS records
@@ -262,7 +273,10 @@ Details are in `dbScheme/group_a.md` and `dbScheme/orange.md`.
 - Check the `command.sh` of CHORD, LILAC, NEO, CUPPA and SIGS for
   options that change the README defaults.
 - LINX: why `vcfIdEnd` repeats `vcfIdStart` for SVs whose breakends
-  share a position. Whether fusion finding is limited to any gene list.
+  share a position. (Whether fusion finding is limited to a gene list
+  is answered in `LINX_FUSION_DEFS.md`, checked at linx-v2.3.1: no
+  known partner is required; the known fusion file affects only
+  `reported`.)
   212 PASS BND/SGL events pass the LOW_VAF copy-number and distance
   tests but are neither LOW_VAF nor LINE; not traced (the poly-A/T
   motif test on the inserted sequence was not re-run).

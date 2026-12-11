@@ -8,8 +8,11 @@ records of every sample and checks them against the PURPLE files
 which lists every protein-changing somatic variant and marks PURPLE's
 drivers with a column instead of keeping only them (section 3).
 
-Neither report holds germline variants or values of the normal sample
-(user decision of 2026-12-07: germline reporting needs IRB approval).
+Neither report holds germline variants (user decision of 2026-12-07:
+germline reporting needs IRB approval). The Prism SNV report holds no
+values of the normal sample; the ORANGE SNV report keeps ORANGE's
+`genotypeStatus` (the normal's genotype at the variant) as ORANGE
+wrote it (section 2.1).
 The germline VCF and ORANGE's `germlineVariants` and
 `germlineDrivers` are not read.
 
@@ -61,17 +64,18 @@ does not. It added no variant in this run.
 
 PURPLE's somatic driver catalog (`driver.catalog.somatic.tsv`) gets a
 MUTATION row per tumor, panel gene with candidates and `cnv.gene.tsv`
-transcript of the gene (all transcripts if the gene has one; else those
-a variant has a coding effect on) (`SomaticVariantDriverFinder`). The
-row is REPORTED if the gene has a coding impact and a reportable
-variant. Its likelihood method, in this order (`OncoDrivers`,
+transcript of the gene (the gene's only transcript if it has one in
+`cnv.gene.tsv`; else those a variant has a coding effect on)
+(`SomaticVariantDriverFinder`). The row is REPORTED if a variant of
+the gene is a hotspot or has a coding effect on that transcript, and
+a variant of the gene is reportable. Its likelihood method, in this order (`OncoDrivers`,
 `TsgDrivers`):
 
 | Method | When | Likelihood |
 |---|---|---|
 | SPLICE_REGION | no variant is a hotspot or has a coding effect on the transcript | 0 |
 | HOTSPOT | a variant is a hotspot | 1 |
-| BIALLELIC | TSG gene: a protein-changing variant other than a missense SNV or MNV is biallelic | 1 |
+| BIALLELIC | TSG gene: a variant that changes the protein on the canonical or another reportable transcript, other than a missense SNV or MNV, is biallelic | 1 |
 | INFRAME | ONCO gene: an inframe indel with repeat count (`REP_C`) 7 or less | 1 |
 | DNDS | otherwise | from Hartwig's dNdS model and the tumor's variant counts |
 
@@ -159,7 +163,16 @@ has fields other than ORANGE 5.0.1's. It also stops on a REPORTED
 record that is not PASS, has two ALT alleles or lacks a 10-field
 `IMPACT`; on records outside chr1 to chr22, chrX, chrY; and on a gene
 not in the panel. ORANGE's TMB, TML and MSI values are checked against
-`purity.tsv`. This run: all 107 variants and 101 drivers equal.
+`purity.tsv`. A record must have exactly ORANGE 5.0.1's fields, none
+missing and none extra. It also stops if an input file, the JSON or
+the panel is missing or ambiguous (task scripts, staging links,
+groups that differ, a gene listed twice), `purity.tsv` is not one row
+per tumor, the VCF lacks the tumor or normal column, a REPORTED
+record has INFO `NT`, appears twice, or has no tumor read counts
+(ORANGE would drop it; the report stops instead), a JSON `sampleId`
+differs, `somaticVariants` or `somaticDrivers` are empty in every
+tumor, or a column has no glossary entry or an entry matches no
+column. This run: all 107 variants and 101 drivers equal.
 
 ## 3. The Prism SNV report (`scripts/prismSnvReport.R`)
 
@@ -224,7 +237,7 @@ together on this run: 42 seconds, 1.3 GB (job script outside Prism,
 | `genes` | a gene with a row in `events_hc`, by `total_count`, high to low, then genome order | 2,322 |
 | `events_hc` | a protein-changing PASS variant of a protein-coding gene in a tumor | 2,721 |
 | `samples` | a tumor: purity, ploidy, TMB, TML, MSI (`purity.tsv`), counts | 14 |
-| `about` | a rule or term, with its definition and count | 9 |
+| `about` | a rule or term, with its definition and count | 10 |
 | `glossary` | a column, the sheets that have it, what it holds | |
 
 - `events_hc` has the variant (`chromosome`, `position`, `ref`, `alt`;
@@ -233,9 +246,11 @@ together on this run: 42 seconds, 1.3 GB (job script outside Prism,
   `hgvs_protein`, `transcript`, `splice_region`,
   `other_reportable_effects`), `hotspot`, `clinvar`, the tumor's read
   counts and VAF, PURPLE's values (purity-adjusted VAF, copy numbers,
-  biallelic, subclonal and somatic likelihood) and SAGE's (`gnomad_freq`,
-  `pon_count`, `mappability`, `tier`, `qual`, `local_phase_set`,
-  `repeat_count`, `kataegis`). It keeps a `chromosome` column, unlike
+  biallelic, subclonal and somatic likelihood, and `kataegis`), SAGE's
+  (`tier`, `qual`, `local_phase_set`, `repeat_count`), PAVE's
+  `mappability`, and `gnomad_freq` and `pon_count`, which SAGE writes
+  for tumors with a matched normal and PAVE for tumor-only tumors
+  (section 3.4.1). It keeps a `chromosome` column, unlike
   the CNV `events_hc`, because a variant is named by chromosome and
   position.
 - `genes`: `total_count` is the number of distinct tumors with a row
@@ -244,6 +259,32 @@ together on this run: 42 seconds, 1.3 GB (job script outside Prism,
   class (a tumor with two classes counts in both); `variant_count` the
   rows; `with_normal` is `n/m`. `gene_start` and `gene_end` are the
   Ensembl gene's. No tumor-count cutoff.
+
+#### 3.4.1 Which tool writes each annotation
+
+Checked in the source at `sage-v5.0.2`, `pave-v1.9` and `purple-v4.4`
+and in the run's VCFs (all 14 tumors):
+
+- `gnomad_freq` (INFO `GND_FREQ`) and `pon_count` (`PON_COUNT`):
+  SAGE runs with `-run_tinc`, `-pon_file` and `-gnomad_freq_dir`. In
+  a tumor with a matched normal its TINC step
+  (`TincVcfWriter.writeVcf`) writes both fields and their header
+  lines. PAVE (`ReferenceData`) loads its own PON and gnomAD files
+  only when the input header lacks these lines; otherwise it copies
+  SAGE's values (`GnomadAnnotation.annotateFromContext`,
+  `PonAnnotation.annotateFromContext`), and `VcfWriter.buildVariant`
+  does not overwrite them. In this run the SAGE VCFs of the 8 tumors
+  with a matched normal declare both fields, so their values are
+  SAGE's; those of the 6 tumor-only tumors do not, so PAVE looks them
+  up. SAGE and PAVE use the same files (`hmf_wgs_sage_pon_1000.38`,
+  the `gnomad` folder). PAVE applies its `PON` and `PONGnomad` filters
+  to the values either way (`ChromosomeTask.applyFilters`).
+- `mappability` (`MAPPABILITY`): PAVE (`MappabilityChrCache`), from
+  `mappability_150.38.bed.gz`; not in the SAGE VCFs.
+- `kataegis` (`KT`): PURPLE (`KataegisQueue`, `KataegisEnrichment`);
+  declared only in the PURPLE VCF.
+- `tier` (`TIER`), `local_phase_set` (`LPS`), `repeat_count`
+  (`REP_C`) and `qual` (the VCF QUAL column): SAGE; in the SAGE VCFs.
 
 ### 3.5 Checks
 
@@ -267,7 +308,18 @@ The run stops, naming the problem, if:
   the Ensembl data, a gene name has two positions, a variant is listed
   twice in a tumor, or a count of `genes` differs from a recount of
   `events_hc`;
-- a column has no glossary entry, or an entry matches no column.
+- an input is malformed: task scripts or staging links missing,
+  `purity.tsv` not one row per tumor, `isCanonical` or the `IMPACT`
+  splice region not true or false, a panel flag not TRUE or FALSE or
+  `likelihoodType` not ONCO or TSG, a panel gene, Ensembl gene ID,
+  transcript name or catalog MUTATION row listed twice, or no tumor
+  column in the VCF;
+- a phased record would join a second driver category, a row has no
+  variant class, `events_hc` has more rows than an Excel sheet holds,
+  a gene of `events_hc` has no position, or a band is not of the form
+  `1p36.33`;
+- a column has no glossary entry, an entry matches no column, or a
+  column is described twice.
 
 Tested on 2026-12-07 by running both scripts on 10 changed copies of
 the inputs of 3 tumors (links to the run's files with one file
@@ -305,12 +357,14 @@ matched normal):
   (protein_coding_LoF 10, lncRNA 9, pseudogenes 9, IG_V and TR_V gene
   segments 4, nonsense_mediated_decay 2).
 - `driver` TRUE: 107 rows, 1 to 30 per tumor, in 78 genes; likelihood
-  method DNDS 97, BIALLELIC 9, HOTSPOT 6 (of the 101 ORANGE drivers:
+  method DNDS 92, BIALLELIC 9, HOTSPOT 6 (of the 101 ORANGE drivers:
   HIGH 23, MEDIUM 27, LOW 51). 36 rows of panel genes are not drivers.
   Hotspots: 6 rows (1 near a hotspot).
 - `genes`: 2,322 genes; `total_count` 2 or more: 254; 3 or more: 34;
   highest 6 (TTN). Genes with a driver in more than one tumor: STAT3
-  (4 tumors), PRDM1 and TP53 (3), JAK1, BARD1, MBD4, PTPN13, FAT4 (2).
+  (4 tumors), PRDM1 and TP53 (3), and 16 genes with 2 (JAK1, BARD1,
+  MBD4, PTPN13, FAT4, FAT1, APC, HLA-A, NBN, KLF4, SMC3, KMT2D,
+  BRCA2, NPAP1, SUZ12, BCOR).
 
 ### 3.7 Reading it
 

@@ -13,6 +13,14 @@ address. The Prism CNV report (`scripts/prismCnvReport.R`,
 `CNV_REPORT.md` section 5, 2026-12-05) addresses some of them; the
 column "Status" and a closing line in each issue say which.
 
+In sections 1 and 2, "the report" and "the script", and the sheets
+and columns `records`, `genes`, `gene_by_tumor`, `cnv_types`,
+`tumors_hc_altered`, `bounds_cnv`, `copy_number`,
+`arm_mean_copy_number` and `cnv_transcripts`, are those of the
+removed unified report, written in the present tense as they were
+when it existed. Only the lines that name the Prism CNV report
+describe current code.
+
 Numbers are from the run of 2026-11-25, the first pipeline run of the
 cohort (14 tumors, 5 without a matched normal), except in the lines on
 the Prism CNV report. The cohort was later run again from FASTQ (14
@@ -22,7 +30,7 @@ method and still apply.
 
 Each issue says what was seen, why it matters, and what to do about it.
 
-| # | Issue | Affects | Status |
+| # | Issue | Affects (in the removed unified report) | Status |
 |---|---|---|---|
 | 1.1 | Copy number is reported only for panel genes, and only some kinds per gene | every copy number count | addressed by the Prism CNV report |
 | 1.2 | Pseudoautosomal genes in male tumors: copy number and amplification (CRLF2) | the second gene of sheet `genes` | decided: left out |
@@ -636,15 +644,15 @@ exceptions understood.
 
 ### 2.9 The report depends on two other reports being current
 
-The script reads `prism_sv_events.csv`, `prism_sv_report.xlsx` and
+The script read `prism_sv_events.csv`, `prism_sv_report.xlsx` and
 `orange_cnv_report.xlsx`. If one is rebuilt, this report must be
 rebuilt. The script detects an events CSV and SV workbook that disagree
 (its SV counts must equal sheet `genes`), but not a stale ORANGE CNV
 report.
 
-A fusion's two genes come from sheet `putative_fusions` by fusion name. The
-events CSV has only the names. If a name had two different gene pairs
-the script stops. (That sheet was replaced on 2026-12-09 by
+A fusion's two genes came from sheet `fusions_real` (later
+`putative_fusions`) by fusion name. The events CSV has only the
+names. If a name had two different gene pairs the script stopped. (That sheet was replaced on 2026-12-09 by
 `fusion_events`, which has the genes on every row, one row per fusion
 per tumor; a rebuilt combined report would read them there.)
 

@@ -221,8 +221,11 @@ sample; join to LINX files on `sample_id` and `svId` (in the SV table:
 All gene and fusion columns of the report come from LINX. On the events
 sheets they are unchanged apart from sorting and de-duplication; the
 `fusion_events` sheet and the gene fusion counts leave out same-gene
-fusions, and the `genes` sheet leaves out genes with fewer than 2
-tumors in every count (section 3). No other gene annotation is used
+fusions, and `fusion_events` also leaves out fusions with no
+protein-coding partner; the `genes` sheet keeps only protein-coding
+genes with 2 or more tumors in at least one count, and
+`recurrent_gene` only partner genes with 2 or more tumors in at
+least one count (section 3). No other gene annotation is used
 (decision of 2026-11-23: no annotator is written here). It is
 therefore essential to know exactly what LINX annotates. LINX was run
 with `-ensembl_data_dir`, `-known_fusion_file` and `-driver_gene_panel`
@@ -422,7 +425,8 @@ An event is **high confidence when none of the five flags is set**
 (user decision, 2026-11-23). A flag is evidence that the event may not
 be a real tumor event; it is not proof, and a real event can carry one.
 No event is removed: `events_all` holds every PASS event with its
-flags, and `events_hc` is the subset with `n_flags` = 0.
+flags, and `events_hc` is the subset with `n_flags` = 0 and a
+protein-coding gene in a gene column (section 3).
 
 | Flag | Set when | SV table columns | Computed by |
 |---|---|---|---|
@@ -766,6 +770,9 @@ that a biologist can see what is joined and check it:
 | `has_normal` | the group has a matched normal |
 | `event_key` | the SV event(s) behind the fusion, to look up in `events_all` |
 
+On the sheet the transcript and exon columns are in the order
+`transcript_5p`, `fused_exon_5p`, `transcript_3p`, `fused_exon_3p`.
+
 84 rows are fusions made by a chain of two SVs. Their `event_key` holds
 the two keys joined with `;`, and `sv_type`, `tumor_fragments` and
 `high_confidence` one value per SV joined with `:`, 5' SV first (user
@@ -852,15 +859,18 @@ the list columns (`sv_flatten()` joins every list with `|`).
   does not have exactly one 5' and one 3' entry on PASS events of one
   tumor (a fusion with an SV that is not PASS would stop it), or its
   two entries differ in a LINX value; if a fusion breakend ID is not in
-  the PASS events' breakend lists, or not unique in its tumor; if a
+  the PASS events' breakend lists, or a LINX breakend ID is not unique
+  among them in its tumor; if a
   fusion's coordinates are not `chrom:position:orientation`; if its two
   SVs differ in `has_normal`; if a fused exon is 0 outside enhancer and
   region fusions; if a tumor has two fusions of one name;
 - if a gene's `tumors_all` in `recurrent_gene` differs from its
   `tumors_all_fusion` in `genes`;
 - if a gene has two driver gene panel roles;
-- if LINX's task scripts or the Ensembl data and known fusion file they
-  name are missing or differ between groups; if the Ensembl data uses a
+- if LINX's task scripts are missing, do not give `-ensembl_data_dir`
+  or `-known_fusion_file`, or do not stage each by exactly one link;
+  if the Ensembl data and known fusion file they name are missing or
+  differ between groups; if the Ensembl data uses a
   gene name twice or has a gene without a canonical transcript biotype;
   if a gene name the report shows is not in the Ensembl data (a fusion
   partner may also be a region of the known fusion data);
@@ -1020,7 +1030,7 @@ workbook.)
     leave them out of the fusion sheet, named `fusions_real` (renamed
     `putative_fusions` on 2026-12-07), and of the gene fusion counts,
     and to keep them on the events sheets (section 3).
-15. **The fusion sheet's name and content were unclear.** The sheet
+14. **The fusion sheet's name and content were unclear.** The sheet
     reduced LINX's fusions to one row per name with tumor counts and
     did not show LINX's frame. A collaborator asked (2026-12-07)
     whether the rows are protein-coding chimeras or juxtapositions.
@@ -1030,7 +1040,7 @@ workbook.)
     `fusion_events`, one row per fusion per tumor with `phased`,
     `join_type`, the transcripts and exons joined, the break positions
     and the SV events (section 7).
-14. **The genes sheet was too long to read** (8,224 genes on the first
+15. **The genes sheet was too long to read** (8,224 genes on the first
     run of the cohort, most in one tumor). It now lists genes with 2 or
     more tumors in at least one count (4,050 in the current run), and
     since 2026-12-05 only protein-coding genes (3,252).

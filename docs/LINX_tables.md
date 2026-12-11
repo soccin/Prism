@@ -88,7 +88,8 @@ Start from one SV and see how many rows it produces.
 5. **`fusion`: transcripts joined.** If the two sides of a rearrangement
    join the start of one transcript to the end of another in a way that
    could make a fused transcript, LINX lists a fusion. Usually the two
-   are different genes; in this cohort 102 of the 2,158 fusions join two
+   are different genes; in the second run of the cohort 102 of the
+   2,158 fusions join two
    parts of one gene (an intragenic rearrangement, named `GENE_GENE`).
    A fusion is made from two breakend rows (5' and 3'), which may come
    from one SV or from two SVs of a chain. One row per fusion;

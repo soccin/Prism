@@ -30,8 +30,12 @@ of the fusion sheet and gene fusion counts; genes in fewer than 2
 tumors left out of the genes sheet); its events sheet keeps every PASS
 event with every value it shows. The Prism CNV report (section 5)
 likewise selects in its first two sheets only (user decisions of
-2026-12-05: AMP and DEL of protein-coding genes that PURPLE's QC rule
-keeps); its `all_events` sheet keeps every record.
+2026-12-05: AMP above the threshold and DEL, of protein-coding genes,
+that PURPLE's QC rule keeps); its `all_events` sheet keeps every record.
+The Prism SNV report (section 7) keeps only PASS somatic variants with
+a protein-changing canonical effect in protein-coding genes (user
+decisions of 2026-12-07) and has no sheet of all records; the PURPLE
+somatic VCF holds the rest.
 
 One exception removes records (user decision of 2026-12-05): the copy
 number records of genes in the pseudoautosomal regions PAR1 and PAR2
@@ -49,8 +53,11 @@ kept in every report. The Prism CNV report has no germline copy number
 |---|---|---|
 | nf-core/oncoanalyser | 3.0.0 (`v3.0.0-g7c74c87`), Nextflow 25.10.4 | `out/pipeline_info/nf_core_oncoanalyser_software_mqc_versions.yml` |
 | ESVEE | 2.0.1 | same file |
+| SAGE | 5.0.2 | same file |
+| PAVE | 1.9 | same file |
 | PURPLE | 4.4 | same file |
 | LINX | 2.3.1 | same file; also `samples.tsv` column `linx_version` |
+| ORANGE | 5.0.1 | same file |
 | R | 4.5.1 | `Rscript` on the `PATH` of the job |
 | Bioconductor | 3.22: GenomicRanges 1.62.1, IRanges 2.44.0, S4Vectors 0.48.1 | same |
 | CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R`, `prismSnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`, `orangeSnvReport.R`) | same |
@@ -66,7 +73,7 @@ To record them for a run, use the same environment as the job and run
 (a few seconds):
 
 ```
-Rscript --vanilla -e "cat(R.version.string, '\n'); for (p in c('BiocVersion', 'GenomicRanges', 'IRanges', 'S4Vectors', 'tidyverse', 'dplyr', 'readr', 'tidyr', 'stringr', 'purrr', 'fs', 'nanoparquet', 'openxlsx', 'readxl', 'jsonlite')) cat(p, as.character(packageVersion(p)), '\n')"
+Rscript --vanilla -e "cat(R.version.string, '\n'); for (p in c('BiocVersion', 'GenomicRanges', 'IRanges', 'S4Vectors', 'tidyverse', 'dplyr', 'readr', 'tidyr', 'stringr', 'purrr', 'fs', 'nanoparquet', 'openxlsx', 'jsonlite')) cat(p, as.character(packageVersion(p)), '\n')"
 python3 -c "import sys, pyarrow; print(sys.version.split()[0], 'pyarrow', pyarrow.__version__)"
 python3 -c "import pysam, pysam.version; print('pysam', pysam.__version__, 'htslib', pysam.version.__htslib_version__)"
 samtools --version
@@ -396,9 +403,8 @@ values copied from a tool keep the tool's spelling (LINX writes
   by element against the panel). The script stops if the panel is
   missing, lists a gene twice, or has a `likelihoodType` other than
   ONCO or TSG. The roles are Hartwig's pan-cancer calls, mostly from
-  solid tumors: JAK1 and ERBB4 are TSG there, while JAK1 is activated
-  in some T-cell lymphomas. The role says nothing about the effect of
-  this event.
+  solid tumors; a gene's role can differ in other tumor types. The role
+  says nothing about the effect of this event.
 - **Links.** A link is listed on its `lowerSvId` and, if different, on
   its `upperSvId`.
 - **Cluster drivers.** `drivers.tsv` rows are listed on every event of
@@ -1454,8 +1460,10 @@ confirmed.
 The SV report is the workbook people read about the somatic SVs:
 one row per PASS event with the genes and fusions LINX gives it, five
 evidence flags, and a high-confidence set (events with no flag), plus
-gene and fusion sheets that count tumors over high-confidence and over
-all PASS events. It reads only the SV table of section 1
+a `genes` sheet that counts tumors over high-confidence and over all
+PASS events, a `fusion_events` sheet with one row per LINX fusion per
+tumor, and a `recurrent_gene` sheet that counts tumors per fusion
+partner gene. It reads only the SV table of section 1
 (`res/prism/db/sv_cohort_filtered.parquet`), plus the Ensembl data
 cache and known fusion file LINX used (found from LINX's task scripts
 in `OA_DIR/logs/<group>/`) for gene biotypes and bands, and writes
@@ -1485,7 +1493,8 @@ and every LINX fusion of it):
   count.
 
 Three more, user decisions of 2026-12-05, also limited to the summary
-sheets: protein-coding genes only, a gene being protein-coding if the
+sheets (`recurrent_gene`, added 2026-12-10, lists fusion partner
+genes of any biotype): protein-coding genes only, a gene being protein-coding if the
 Ensembl biotype of its canonical transcript in LINX's Ensembl data
 cache is protein_coding. `genes` lists protein-coding genes only;
 the fusion sheet lists fusions with at least one protein-coding partner
@@ -1683,7 +1692,10 @@ Added columns: `gene_biotype` (the Ensembl biotype of the gene's
 canonical transcript, from the Ensembl data cache PURPLE used,
 `ensembl_trans_exon_data.csv`), `male_sex_chromosome` (chrX and chrY
 rows of a tumor AMBER calls male, where one germline copy makes every
-gene that is not DEL an LOH), `in_driver_panel`, `in_purple_catalog`.
+gene that is not DEL an LOH), `in_driver_panel`, `in_purple_catalog`,
+`in_orange_report`, `purple_qc_rule`, `amp_candidate`,
+`amp_threshold`, `min_copy_number_over_ploidy`, `sample_ploidy`,
+`has_normal`, `amber_gender`, `purple_gender`, `purple_qc_status`.
 
 Sheets (user decisions of 2026-12-05):
 
@@ -1757,8 +1769,9 @@ Definitions (ORANGE 5.0.1, `PurpleDataLoader`, `PurpleInterpreter`,
   a tumor read count above 0.
 - `somaticDrivers`: the somatic driver catalog rows that are not
   NOT_REPORTED; the report lists the MUTATION rows.
-- Every field of every record is recomputed from the VCF record and
-  the catalog (`SNV_REPORT.md` 2.1); the run stops on any difference
+- Every field of every record is recomputed from the VCF record, the
+  catalog, `purity.tsv` and the SAGE plot file names
+  (`SNV_REPORT.md` 2.1); the run stops on any difference
   or on a record that is not exactly one of these.
 - No germline records (user decision of 2026-12-07: germline reporting
   needs IRB approval); ORANGE's `germlineVariants` and

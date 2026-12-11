@@ -41,7 +41,7 @@ Primary files: genome-wide, nothing selected.
 | `amber/<T>.amber.baf.pcf` | 14 | 47 to 11,311 | segmented B-allele frequency |
 | `purple/<T>.purple.segment.tsv` | 14 | 4,053 to 9,057 | segments used in the purity fit, each with a germline status |
 | `purple/<T>.purple.cnv.somatic.tsv` | 14 | 145 to 7,578 | the somatic copy number call: segments that tile every chromosome with no gap or overlap; total, minor and major allele copy number, BAF, what starts and ends each segment (an SV type, centromere, telomere or NONE), method |
-| `purple/<T>.purple.cnv.gene.tsv` | 14 | 39,073 or 39,501 (428 chrY genes in the samples called male) | one row per gene: minimum and maximum copy number, minor allele copy number, the segments at the minimum |
+| `purple/<T>.purple.cnv.gene.tsv` | 14 | 39,073 or 39,501 (428 chrY genes in the samples called male) | one row per gene (canonical transcript), plus a row for each other transcript the driver gene panel names (CDKN2A): minimum and maximum copy number, minor allele copy number, the segments at the minimum |
 | `purple/<T>.purple.chromosome_arm.tsv` | 14 | 41 or 43 | mean, median, minimum and maximum copy number per arm |
 | `purple/<T>.purple.purity.tsv`, `.purple.qc` | 14 | 1 | purity, ploidy, sex, QC status |
 | `purple/<T>.purple.germline_amp_del.tsv` | 8 | 259 to 7,285 | germline amplifications and deletions, one row per gene and region, with a `filter` column (PASS or the reasons in 2.2) |
@@ -57,7 +57,7 @@ Selected records, made from the primary files:
 | ORANGE JSON `purple.somaticGainsDels`, `germlineGainsDels`, `armCopyNumberAbberations` | section 3 |
 | cohort report `gene_cn`, `arm_cn` (`cohortReport.R`) | Prism's own thresholds on `cnv.gene.tsv` and `chromosome_arm.tsv` |
 | Prism CNV report `all_events` (`prismCnvReport.R`) | PURPLE's rules of 2.1 on every gene of `cnv.gene.tsv`, not only panel genes, with the QC rule as a column (section 5) |
-| Prism CNV report `events_hc`, `genes` | of these, AMP above the threshold and DEL of protein-coding genes that the QC rule keeps (5.4) |
+| Prism CNV report `events_hc`, `genes` | of these, AMP above the threshold and DEL, of protein-coding genes, that the QC rule keeps (5.4) |
 
 ## 2. How PURPLE calls copy number drivers
 
@@ -537,13 +537,20 @@ The run stops, naming the problem, if:
 
 - a PURPLE file, the panel file or the Ensembl data folder is
   missing, or the groups used different ones;
-- `purity.tsv` or `purple.qc` is not one row per tumor, or gives a sex
-  other than MALE, FEMALE or MALE_KLINEFELTER;
+- PURPLE's task scripts are missing, or do not name the panel or the
+  Ensembl data folder by a single staging link;
+- `purity.tsv` or `purple.qc` is not one row per tumor, gives a sex
+  other than MALE, FEMALE or MALE_KLINEFELTER, or `purity.tsv` has no
+  ploidy;
 - `cnv.gene.tsv` repeats a gene and transcript in a tumor, has a
   chromosome other than chr1 to chr22, chrX and chrY, a number column
-  that does not parse, or a segment support PURPLE does not define;
-- the panel's `amplificationRatio` or `hetDeletionThreshold` differs
-  between genes, or a `report*` flag is not TRUE or FALSE;
+  that does not parse, a segment support PURPLE does not define, or an
+  `isCanonical` value that is not true or false;
+- the panel lists a gene twice, its `amplificationRatio` or
+  `hetDeletionThreshold` differs between genes, or a `report*` flag is
+  not TRUE or FALSE;
+- the somatic driver catalog repeats a gene, transcript and type in a
+  tumor;
 - **for the panel genes, the records the rules keep (`purple_qc_rule`
   not `not met`) are not exactly the AMP, PARTIAL_AMP, DEL, HET_DEL and
   LOH rows of PURPLE's somatic driver catalog** (tumor, gene,
@@ -557,11 +564,16 @@ The run stops, naming the problem, if:
 - the Ensembl data gives a transcript two biotypes, or lacks the
   canonical transcript of a `cnv.gene.tsv` gene, or a gene has no
   canonical row or two;
-- a gene with a row has no canonical transcript position, a gene has
-  both AMP and DEL in one tumor in `events_hc`, or a count of
-  `genes` differs from a recount of `events_hc`;
+- a gene with a row has no canonical transcript position, a gene's
+  canonical position differs between tumors, a cytoband is not of the
+  form `p36.33`, a gene has both AMP and DEL in one tumor in
+  `events_hc`, or a count of `genes` differs from a recount of
+  `events_hc`;
+- `chromosome_arm.tsv` has an unknown chromosome or no mean copy
+  number;
 - `all_events` has more rows than an Excel sheet holds;
-- a column has no glossary entry, or an entry matches no column.
+- a column has no glossary entry, an entry matches no column, or a
+  column is described twice.
 
 Tested on 2026-12-05 by running the script on 10 changed copies of its
 inputs (links to the run's files with one file changed): a catalog row

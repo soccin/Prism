@@ -41,7 +41,8 @@ DEFAULT_GOI_MIN_LIKELIHOOD <- 0.8
 # (docs/SV_CNV_ISSUES.md 1.2). The copy number rows of a gene with any base
 # of any transcript in these regions are left out of gene_cn,
 # genes_of_interest_events and drivers, in every sample. Its other events
-# are kept. The same regions are in scripts/orangeCnvReport.R.
+# are kept. The same regions are in scripts/orangeCnvReport.R and
+# scripts/prismCnvReport.R.
 PAR_REGIONS <- tribble(
   ~chromosome, ~par_start, ~par_end,
   "chrX", 10001, 2781479,

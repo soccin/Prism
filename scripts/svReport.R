@@ -370,8 +370,9 @@ if (anyDuplicated(fusion_bnd |> select(sample_id, id))) stop("LINX breakend ID n
 bnd_of <- \(s) fusion_bnd |> rename_with(\(x) str_c(x, "_", s), c(transcript, coding))
 
 # join_type: what the joined transcript would encode, from LINX's coding
-# context of each breakend and LINX's phased value (rules and evidence:
-# Prism/docs/LINX_FUSION_DEFS.md). Listed in this order.
+# context of each breakend and LINX's phased value (rules: Prism/docs/
+# SV_REPORT.md section 5.6; LINX's fusion rules: Prism/docs/
+# LINX_FUSION_DEFS.md). Listed in this order.
 join_levels <- c("coding_in_frame", "coding_exon_skipping", "coding_out_of_frame", "promoter_swap",
                  "after_5p_stop", "enhancer", "other")
 pair_value <- \(one_sv, v5, v3, sep) if_else(one_sv, as.character(v5), str_c(v5, sep, v3))
@@ -599,10 +600,10 @@ glossary_text <- c(
   high_confidence = "TRUE if no flag is set (n_flags = 0). Sheet events_hc holds those with a protein-coding gene in a gene column (sheet rule, protein_coding). fusion_events: the value of the fusion's SV event; for a fusion made by two SVs, one value per SV joined with : (5' SV first).",
   # genes
   gene = "Gene name (Ensembl, as LINX writes it).",
-  role = "Driver gene panel role (ONCO or TSG); empty if the gene is not on the panel.",
+  role = "Driver gene panel role (ONCO or TSG); empty if the gene is not on the panel, or has no LINX breakend.tsv row (a gene only in start_gene/end_gene; Prism/docs/SV_REPORT.md 5.5).",
   tumors_hc_disrupted = "Tumors with a high-confidence event whose breakend disrupts the gene's canonical transcript (start/end_disrupted_gene).",
   tumors_all_disrupted = "As tumors_hc_disrupted, over all PASS events.",
-  tumors_hc_fusion = "Tumors with a high-confidence event in a LINX fusion with the gene as 5' or 3' partner (fusion_gene_5p/3p: the gene at the fusion's breakend).",
+  tumors_hc_fusion = "Tumors with a high-confidence event in a LINX fusion with the gene as 5' or 3' partner (fusion_gene_5p/3p: the gene at the fusion's breakend). Fusions of two different genes only (rule sheet, same_gene_fusions).",
   tumors_all_fusion = "As tumors_hc_fusion, over all PASS events.",
   tumors_hc_at_breakend = "Tumors with a high-confidence event that has the gene in start_gene or end_gene.",
   tumors_all_at_breakend = "As tumors_hc_at_breakend, over all PASS events.",
@@ -635,7 +636,7 @@ glossary_text <- c(
     "enhancer: an immunoglobulin (IGH, IGK, IGL), T-cell receptor (TRA, TRB, TRD) or BCL11B enhancer region ",
     "placed next to the 3' gene (name @IGH_<gene> etc.); no fused transcript. ",
     "other: any other combination (LINX allows some only for known fusion pairs). ",
-    "All predicted from the DNA; rules in Prism/docs/LINX_FUSION_DEFS.md."
+    "All predicted from the DNA; rules in Prism/docs/SV_REPORT.md section 5.6; LINX's fusion rules in Prism/docs/LINX_FUSION_DEFS.md."
   ),
   phased = "LINX fusion.tsv phased: INFRAME, SKIPPED_EXONS (in frame only if exons are skipped) or OUT_OF_FRAME. LINX also writes INFRAME when neither side joins coding sequence (promoter_swap, enhancer): read it with join_type.",
   transcript_5p = "Ensembl transcript of gene_5p that LINX chose for the fusion (breakend.tsv transcriptId of the 5' breakend); not always the canonical one. For an enhancer fusion LINX writes the enhancer region (@IGH etc.).",
@@ -647,7 +648,7 @@ glossary_text <- c(
   # rule
   item = "Flag, count or term described on that row.",
   definition = "Definition of the item.",
-  pass_events_flagged = "Number of PASS events with the flag set (high_confidence row: events with no flag; pass_events row: all PASS events; same_gene_fusions row: PASS events with such a fusion; protein_coding row: events in events_hc; fusion_events and recurrent_gene rows: empty).",
+  pass_events_flagged = "Number of PASS events with the flag set (high_confidence row: events with no flag; pass_events row: all PASS events; same_gene_fusions row: PASS events with such a fusion; protein_coding row: events in events_hc; genes, fusion_events and recurrent_gene rows: empty).",
   flagged_by_this_flag_only = "Number of PASS events with this flag and no other.",
   # glossary
   columnName = "Column name.",

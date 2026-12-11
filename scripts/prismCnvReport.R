@@ -17,8 +17,8 @@
 #
 # Sheets (user decisions 2026-12-05): genes counts the tumors with AMP or DEL
 # of each gene in events_hc; events_hc holds the AMP rows above
-# the threshold and the DEL rows of protein-coding genes (Ensembl biotype of
-# the canonical transcript) that PURPLE's QC rule keeps; all_events holds
+# the threshold and the DEL rows, of protein-coding genes (Ensembl biotype
+# of the canonical transcript), that PURPLE's QC rule keeps; all_events holds
 # every record of every gene and type.
 #
 # PURPLE's rules (source at tag purple-v4.4: AmplificationDrivers,

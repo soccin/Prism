@@ -314,7 +314,8 @@ if (length(not_in_panel) > 0) fail("ORANGE gain/deletion genes not in the driver
 # (Prism/docs/SV_CNV_ISSUES.md 1.2). Every gain/deletion record of a gene
 # with any base of any cnv.gene.tsv transcript in PAR1 or PAR2 (GRCh38) is
 # left out, in every sample, after the checks above. Arm records are kept.
-# The same regions are in scripts/cohortReport.R.
+# The same regions are in scripts/cohortReport.R and
+# scripts/prismCnvReport.R.
 par_regions <- tribble(
   ~chromosome, ~par_start, ~par_end,
   "chrX", 10001, 2781479,

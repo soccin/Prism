@@ -578,7 +578,7 @@ glossary_text <- c(
   tumor_depth = "Tumor read depth at the variant: the larger of FORMAT DP and the sum of FORMAT AD (as ORANGE computes it).",
   tumor_alt_reads = "Tumor reads with the alternate allele (FORMAT AD).",
   tumor_vaf = "Tumor variant allele frequency as SAGE wrote it (FORMAT AF).",
-  purity_adjusted_vaf = "PURPLE's estimate of the fraction of the tumor's copies at this position that carry the variant: tumor_vaf corrected for the normal cells in the sample (purity) and for copy_number (INFO PURPLE_AF, as written, not capped). Expected between 0 and 1. Above 1: the reads show more of the variant than tumor cells alone can explain, common at low purity; values in the tens to thousands come from copy_number near or below 0 (sheet about, purity_adjusted_vaf).",
+  purity_adjusted_vaf = "PURPLE's estimate of the fraction of the tumor's copies at this position that carry the variant: the tumor's observed allele frequency (tumor_alt_reads / tumor_depth) corrected for the normal cells in the sample (purity) and for copy_number (INFO PURPLE_AF, as written, not capped). Expected between 0 and 1. Above 1: the reads show more of the variant than tumor cells alone can explain, common at low purity; values in the tens to thousands come from copy_number near or below 0 (sheet about, purity_adjusted_vaf).",
   copy_number = "PURPLE's tumor copy number at the variant (INFO PURPLE_CN, as written; can be slightly below 0, a fitted value around 0).",
   variant_copy_number = "Copies of the variant allele in the tumor: purity_adjusted_vaf x copy_number, set to 0 where that is below 0 (INFO PURPLE_VCN).",
   minor_allele_copy_number = "Minor allele copy number at the variant (INFO PURPLE_MACN).",

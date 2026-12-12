@@ -2,7 +2,9 @@
 # gene table (cnv.gene.tsv), in every tumor, by PURPLE 4.4's copy number
 # driver rules applied to all genes, not only to the genes of the driver gene
 # panel, and with no REPORTED selection. Genes in PAR1 and PAR2 are left out
-# (user decision 2026-12-05). Description: Prism/docs/CNV_REPORT.md.
+# (user decision 2026-12-05), and so are the chrX and chrY genes and arms of
+# tumors without a matched normal (user decision 2026-12-11). Description:
+# Prism/docs/CNV_REPORT.md.
 #
 #   Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 #
@@ -318,6 +320,24 @@ par_off_xy <- genes |> filter(gene %in% par_genes, !chromosome %in% c("chrX", "c
 if (nrow(par_off_xy) > 0) fail("cnv.gene.tsv: a PAR gene name is also used outside chrX and chrY: ", par_off_xy$gene[1])
 par_dropped <- events |> filter(gene %in% par_genes)
 events <- events |> filter(!gene %in% par_genes)
+
+# ---- chrX and chrY of tumors without a normal left out (user decision 2026-12-11)
+
+# A tumor without a matched normal has both sex calls (purple.qc AmberGender,
+# purity.tsv gender) from the tumor alone, and the calls on chrX and chrY
+# depend on the sex: PURPLE's chrX amplification threshold, the LOH and DEL
+# rows of a male's single chrX and chrY copy (male_sex_chromosome), ORANGE's
+# expected ploidy of the arms. The user: "I do not want to convolve
+# indeterminate sex assignment with real events." Every record on chrX or
+# chrY of such a tumor is left out, after the check against the catalog and
+# after the PAR step (a PAR gene record is counted under par_genes only); so
+# are its chrX and chrY rows of sheet arms. Tumors with a normal keep them.
+# The SV and SNV reports keep chrX and chrY of every tumor. The same rule is
+# in scripts/orangeCnvReport.R.
+if (anyNA(events$has_normal)) fail("all_events: has_normal is NA (a tumor not in samples.tsv?)")
+xy_dropped <- events |> filter(!has_normal, chromosome %in% c("chrX", "chrY"))
+events <- events |> filter(has_normal | !chromosome %in% c("chrX", "chrY"))
+n_xy_tumors <- sum(!sample_info$has_normal)
 if (nrow(events) > XLSX_MAX_ROWS) fail("all_events has more rows than an Excel sheet holds: ", nrow(events))
 
 # ---- sheet all_events -------------------------------------------------------
@@ -430,6 +450,11 @@ arms <- arms |>
             median_copy_number = medianCopyNumber, arm_min_copy_number = minCopyNumber,
             arm_max_copy_number = maxCopyNumber, sample_ploidy = ploidy, purple_gender, expected_ploidy,
             relative_copy_number, orange_call, orange_interpretation)
+# The chrX and chrY rows of tumors without a normal are left out (sheet
+# about, xy_without_normal), before the samples sheet counts the calls.
+if (anyNA(arms$has_normal)) fail("arms: has_normal is NA (a tumor not in samples.tsv?)")
+n_xy_arms <- sum(!arms$has_normal & arms$chromosome %in% c("chrX", "chrY"))
+arms <- arms |> filter(has_normal | !chromosome %in% c("chrX", "chrY"))
 
 # ---- sheet samples -------------------------------------------------------------
 
@@ -462,16 +487,17 @@ about <- tribble(
   "source", "PURPLE 4.4 files of every tumor: cnv.gene.tsv (one row per gene and transcript, genome-wide), chromosome_arm.tsv, purity.tsv, purple.qc; the somatic driver catalog for the check only. Gene biotypes from the Ensembl data cache PURPLE used (ensembl_trans_exon_data.csv). Germline copy number is not in this report (user decision of 2026-12-05). Source code read at tags purple-v4.4 and orange-v5.0.1.", NA,
   "rule", as.character(str_glue("PURPLE 4.4's copy number driver rules (AmplificationDrivers, DeletionDrivers), applied to every row of cnv.gene.tsv. PURPLE applies them only to the {nrow(panel)} genes of the driver gene panel; here they are applied to all genes. AMP: minimum copy number above ploidy x {amp_ratio} (the panel's amplificationRatio, the same for every panel gene), halved on chrX if purple.qc AmberGender is MALE (amp_threshold). PARTIAL_AMP: only the maximum above it. A gene that passes only 0.85 x the threshold gets the same type (amp_candidate TRUE; PURPLE gives it driver likelihood 0). DEL: minimum copy number below 0.5. HET_DEL (chr1-22): not DEL and minimum copy number / ploidy below {het_del_threshold} (the panel's hetDeletionThreshold). LOH: not DEL or HET_DEL and minimum minor allele copy number below 0.5. A gene can have two rows in a tumor: an amplification type and a deletion type (for example PARTIAL_AMP and DEL, or AMP and LOH). Not applied: PURPLE's selection of panel genes and its REPORTED status. PURPLE's QC rule is a column in all_events (purple_qc_rule) and a filter only for events_hc and genes.")), NA,
   "purple_qc_rule", "PURPLE drops some records by the tumor's QC status (purple.qc QCStatus). all_events keeps them and marks them 'not met'; events_hc and genes leave them out (user decision of 2026-12-05). With WARN_HIGH_COPY_NUMBER_NOISE an AMP or PARTIAL_AMP needs an SV at one end of the gene's minimum region. With WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE a DEL, HET_DEL or LOH needs SVs at both ends of the minimum region, or a region under 10 Mb with an SV at one end and a centromere or telomere at the other. SV: segment support BND, INV, DEL, SGL, INS, INF, DUP or MULTIPLE (SegmentSupport.isSV). Values: 'not applied' (the tumor has no such QC status), 'met', 'not met' (PURPLE would not make this record).", sum(all_events$purple_qc_rule == "not met"),
-  "check", as.character(str_glue("For the genes of the driver gene panel, the records the rules keep (purple_qc_rule not 'not met') must be exactly the AMP, PARTIAL_AMP, DEL, HET_DEL and LOH rows of PURPLE's somatic driver catalog (sample, gene, transcript, type), with the same driver likelihood (0 for an amp_candidate, HET_DEL and LOH), reportedStatus (REPORTED if the panel reports that type for the gene) and copy numbers; the run stops otherwise. Checked before the PAR genes are left out: {n_checked} catalog rows.")), n_checked,
+  "check", as.character(str_glue("For the genes of the driver gene panel, the records the rules keep (purple_qc_rule not 'not met') must be exactly the AMP, PARTIAL_AMP, DEL, HET_DEL and LOH rows of PURPLE's somatic driver catalog (sample, gene, transcript, type), with the same driver likelihood (0 for an amp_candidate, HET_DEL and LOH), reportedStatus (REPORTED if the panel reports that type for the gene) and copy numbers; the run stops otherwise. Checked before the PAR genes (par_genes) and the chrX and chrY records of tumors without a normal (xy_without_normal) are left out: {n_checked} catalog rows.")), n_checked,
   "gene_biotype", as.character(str_glue("The Ensembl biotype of the gene's canonical transcript (the transcript of its canonical cnv.gene.tsv row) in the Ensembl data cache PURPLE used (ensembl_trans_exon_data.csv, BioType); column gene_biotype of all_events. protein_coding: {n_coding} of the {nrow(gene_biotype)} genes of cnv.gene.tsv. Not protein_coding, so only in all_events: lncRNA (including the LINC genes), miRNA, snRNA, pseudogenes, immunoglobulin and T-cell receptor gene segments (IG_*_gene, TR_*_gene) and others. Ensembl labels some readthrough genes (one transcript through two neighboring genes, named GENE1-GENE2) and a few genes with LINC names protein_coding; they are kept (user decision of 2026-12-05).")), n_coding,
   "events_hc", as.character(str_glue("The main event table (user decisions of 2026-12-05): the rows of all_events of protein-coding genes (gene_biotype protein_coding) with event AMP above amp_threshold (amp_candidate FALSE) or DEL, and purple_qc_rule not 'not met'. Same columns as all_events, without gene_biotype, amp_candidate and chromosome (band carries the chromosome: 1p36.33). Only in all_events: PARTIAL_AMP, amplification candidates, HET_DEL, LOH, genes that are not protein-coding, and the records PURPLE's QC rule drops. AMP {sum(events_hc$event == 'AMP')}, DEL {sum(events_hc$event == 'DEL')}.")), nrow(events_hc),
   "genes", "One row per gene with at least one row in events_hc (no tumor-count cutoff), sorted by total_count, high to low, then in genome order (position of the canonical transcript). total_count: distinct tumors with an AMP or DEL row of the gene in events_hc; amp_count: of these, the tumors with AMP; del_count: the tumors with DEL. A gene with two transcripts counts once per tumor. No tumor has both AMP and DEL of one gene (checked), so total_count = amp_count + del_count. with_normal: n/m, where n of the m tumors of total_count have a matched normal. Counts of other types, of other genes or with the records PURPLE's QC rule drops: filter all_events.", nrow(gene_sheet),
-  "all_events", as.character(str_glue("Every record: one row per tumor, gene, transcript and event type, for every gene of cnv.gene.tsv the rule gives a type, the records PURPLE's QC rule drops included. cnv.gene.tsv has one row per gene (canonical transcript) and a second row for a transcript the driver gene panel names (CDKN2A in this panel), so such a gene can have two rows per type. AMP {n_type('AMP')}, PARTIAL_AMP {n_type('PARTIAL_AMP')}, DEL {n_type('DEL')}, HET_DEL {n_type('HET_DEL')}, LOH {n_type('LOH')}. Also in prism_cnv_gene_events.csv.")), nrow(all_events),
+  "all_events", as.character(str_glue("Every record, except those of PAR genes (par_genes) and those on chrX and chrY of tumors without a normal (xy_without_normal): one row per tumor, gene, transcript and event type, for every gene of cnv.gene.tsv the rule gives a type, the records PURPLE's QC rule drops included. cnv.gene.tsv has one row per gene (canonical transcript) and a second row for a transcript the driver gene panel names (CDKN2A in this panel), so such a gene can have two rows per type. AMP {n_type('AMP')}, PARTIAL_AMP {n_type('PARTIAL_AMP')}, DEL {n_type('DEL')}, HET_DEL {n_type('HET_DEL')}, LOH {n_type('LOH')}. Also in prism_cnv_gene_events.csv.")), nrow(all_events),
   "in_purple_catalog", "TRUE if PURPLE's somatic driver catalog has the row: a panel gene whose record PURPLE's QC rule keeps. in_orange_report: of these, the rows with reportedStatus REPORTED, which ORANGE lists (res/prism/cnv/orange_cnv_report.xlsx, sheet somatic_gains_dels).", sum(all_events$in_purple_catalog),
-  "male_sex_chromosome", "In a tumor AMBER calls male, chrX outside the PAR and chrY have one germline copy. PURPLE's rules do not allow for this except in the AMP threshold: the minor allele copy number there is 0 (PURPLE uses no allele frequencies there), so every such gene that is not DEL gets LOH, and the loss of one copy gives DEL. Column male_sex_chromosome marks these rows.", sum(all_events$male_sex_chromosome),
-  "par_genes", as.character(str_glue("Left out of this report (user decision of 2026-12-05): the records of every gene in a pseudoautosomal region, in every sample, because their copy number cannot be called reliably at this time. PURPLE 4.4 gives all of chrX one germline copy in a male sample, PAR1 and PAR2 included, although these regions have two copies (one on chrX, one on chrY). A gene is left out when any base of any of its cnv.gene.tsv transcripts is in PAR1 (chrX and chrY 10,001-2,781,479) or PAR2 (chrX 155,701,383-156,030,895, chrY 56,887,903-57,217,415), GRCh38: {length(par_genes)} genes. The check against the catalog runs before this step. Left out: {nrow(par_dropped)} rows of all_events. Arm rows are kept; the chrX p arm includes PAR1.")), nrow(par_dropped),
-  "arms", "Every row of chromosome_arm.tsv of every tumor (mean, median, minimum and maximum copy number of the arm), with the call ORANGE makes from it (orange_call): GAIN if the mean is above 1.25 x the expected ploidy, LOSS if below 0.75 x; expected ploidy is the sample ploidy, halved for chrX and chrY if purity.tsv gender is MALE; no call for chrY if FEMALE (ORANGE 5.0.1, PurpleInterpreter). ORANGE reports the median as the arm's copy number, although it selects by the mean.", nrow(arms),
-  "sex", as.character(str_glue("Two sex calls: purple.qc AmberGender (amber_gender), used by PURPLE's chrX amplification threshold and by male_sex_chromosome; purity.tsv gender (purple_gender), COBALT's call for a tumor with a normal and AMBER's without, used by ORANGE's arm calls. They differ in {sum(samples_out$purple_gender != samples_out$amber_gender)} tumor(s) of this run.")), NA,
+  "male_sex_chromosome", "In a tumor AMBER calls male, chrX outside the PAR and chrY have one germline copy. PURPLE's rules do not allow for this except in the AMP threshold: the minor allele copy number there is 0 (PURPLE uses no allele frequencies there), so every such gene that is not DEL gets LOH, and the loss of one copy gives DEL. Column male_sex_chromosome marks these rows. They are all from tumors with a matched normal: the chrX and chrY records of the other tumors are left out (xy_without_normal).", sum(all_events$male_sex_chromosome),
+  "par_genes", as.character(str_glue("Left out of this report (user decision of 2026-12-05): the records of every gene in a pseudoautosomal region, in every sample, because their copy number cannot be called reliably at this time. PURPLE 4.4 gives all of chrX one germline copy in a male sample, PAR1 and PAR2 included, although these regions have two copies (one on chrX, one on chrY). A gene is left out when any base of any of its cnv.gene.tsv transcripts is in PAR1 (chrX and chrY 10,001-2,781,479) or PAR2 (chrX 155,701,383-156,030,895, chrY 56,887,903-57,217,415), GRCh38: {length(par_genes)} genes. The check against the catalog runs before this step. Left out: {nrow(par_dropped)} rows of all_events. Arm rows are kept (except chrX and chrY of tumors without a normal, xy_without_normal); the chrX p arm includes PAR1.")), nrow(par_dropped),
+  "xy_without_normal", as.character(str_glue("Left out of this report (user decision of 2026-12-11): every record on chrX or chrY of a tumor without a matched normal (has_normal FALSE), the gene records of all_events and the rows of arms. In such a tumor both sex calls come from the tumor alone (sex), and the calls on chrX and chrY depend on the sex: PURPLE's chrX amplification threshold (rule), the LOH and DEL rows of a male's single chrX and chrY copy (male_sex_chromosome), ORANGE's expected ploidy of the arms (arms). The user: 'I do not want to convolve indeterminate sex assignment with real events.' Applies to {n_xy_tumors} of the {nrow(sample_info)} tumors. Tumors with a normal keep their chrX and chrY records, except those of the PAR genes. The check against the catalog runs before this step, and the PAR step before it, so a PAR gene record of these tumors is counted under par_genes only. Left out: {nrow(xy_dropped)} rows of all_events and {n_xy_arms} rows of arms. The SV and SNV reports keep chrX and chrY of every tumor.")), nrow(xy_dropped),
+  "arms", "Every row of chromosome_arm.tsv of every tumor (mean, median, minimum and maximum copy number of the arm), with the call ORANGE makes from it (orange_call): GAIN if the mean is above 1.25 x the expected ploidy, LOSS if below 0.75 x; expected ploidy is the sample ploidy, halved for chrX and chrY if purity.tsv gender is MALE; no call for chrY if FEMALE (ORANGE 5.0.1, PurpleInterpreter). ORANGE reports the median as the arm's copy number, although it selects by the mean. Left out: the chrX and chrY rows of tumors without a normal (xy_without_normal).", nrow(arms),
+  "sex", as.character(str_glue("Two sex calls: purple.qc AmberGender (amber_gender), used by PURPLE's chrX amplification threshold and by male_sex_chromosome; purity.tsv gender (purple_gender), COBALT's call for a tumor with a normal and AMBER's without, used by ORANGE's arm calls. They differ in {sum(samples_out$purple_gender != samples_out$amber_gender)} tumor(s) of this run. For a tumor without a normal both come from the tumor alone; that is why its chrX and chrY records are left out (xy_without_normal).")), NA,
   "not included", "Germline copy number (germline_amp_del.tsv; user decision of 2026-12-05). Copy number segments as events of their own (cnv.somatic.tsv): a gene row gives the segment at the gene's minimum (min_region_*), not the extent of the event (Prism/docs/SV_CNV_ISSUES.md 1.4, 1.5).", NA
 )
 
@@ -505,7 +531,7 @@ glossary_text <- c(
   # keys
   group_id = "oncoanalyser group (one tumor, with its normal if any).",
   sample_id = "Tumor sample ID.",
-  has_normal = "TRUE if the group has a matched normal.",
+  has_normal = "TRUE if the group has a matched normal. A tumor without one has no chrX or chrY rows (sheet about, xy_without_normal).",
   # events_hc, all_events
   event = "Copy number type by PURPLE's rules (sheet about, rule): AMP, PARTIAL_AMP, DEL, HET_DEL or LOH; AMP or DEL in events_hc.",
   transcript = "Ensembl transcript (cnv.gene.tsv transcriptId).",
@@ -516,7 +542,7 @@ glossary_text <- c(
   in_orange_report = "TRUE if the catalog row is REPORTED, so ORANGE lists it (orange_cnv_report.xlsx).",
   purple_qc_rule = "Whether the record meets the SV support PURPLE requires for tumors with some QC statuses: not applied, met, not met (sheet about).",
   amp_candidate = "AMP and PARTIAL_AMP: TRUE if the gene passes only 0.85 x amp_threshold (PURPLE gives it driver likelihood 0). Empty for DEL, HET_DEL and LOH.",
-  male_sex_chromosome = "TRUE for a gene on chrX or chrY in a tumor AMBER calls male: one germline copy (sheet about).",
+  male_sex_chromosome = "TRUE for a gene on chrX or chrY in a tumor AMBER calls male: one germline copy (sheet about). Only tumors with a matched normal have chrX and chrY rows (sheet about, xy_without_normal).",
   min_copy_number = "Lowest copy number over the gene (cnv.gene.tsv minCopyNumber, as PURPLE wrote it; can be negative).",
   max_copy_number = "Highest copy number over the gene (cnv.gene.tsv maxCopyNumber).",
   min_minor_allele_copy_number = "Lowest minor allele copy number over the gene (cnv.gene.tsv minMinorAlleleCopyNumber).",
@@ -528,7 +554,7 @@ glossary_text <- c(
   min_regions = "Separate runs of segments at the gene's minimum copy number (cnv.gene.tsv minRegions).",
   min_region_start = "Start of the first segment at the gene's minimum copy number (cnv.gene.tsv minRegionStart).",
   min_region_end = "End of the last segment at the minimum (cnv.gene.tsv minRegionEnd).",
-  min_region_start_support = "What starts the first segment at the minimum: an SV type, CENTROMERE, TELOMERE, MULTIPLE or NONE (cnv.gene.tsv minRegionStartSupport).",
+  min_region_start_support = "What starts the first segment at the minimum: an SV type (BND, INV, DEL, SGL, INS, INF, DUP, MULTIPLE), CENTROMERE, TELOMERE, EXCL, UNKNOWN or NONE (cnv.gene.tsv minRegionStartSupport).",
   min_region_end_support = "What ends the last segment at the minimum (cnv.gene.tsv minRegionEndSupport).",
   min_region_method = "How PURPLE set the copy number of the last segment at the minimum (cnv.gene.tsv minRegionMethod).",
   depth_window_count = "Read depth windows (1 kb) in the segments at the minimum (cnv.gene.tsv depthWindowCount).",

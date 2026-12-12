@@ -12,8 +12,9 @@ their own is not built yet (`SV_CNV_ISSUES.md` 1.4, 1.5).
 Every statement about a Hartwig tool below was checked in its source
 code at the tag the run used (PURPLE `purple-v4.4`, ORANGE
 `orange-v5.0.1`, hmftools repository) and against this run's files.
-Numbers are from the second pipeline run of the cohort (report of
-2026-12-05; 14 samples, 8 with a matched normal), except where a
+Numbers are from the second pipeline run of the cohort (reports of
+2026-12-05, run again on 2026-12-12 with the rule of 3.7; 14 samples,
+8 with a matched normal), except where a
 passage says it is from the first run (2026-11-25; 9 with a matched
 normal); those were measured by hand and not redone.
 
@@ -137,7 +138,8 @@ request, 2026-11-25). It does for copy number what the ORANGE SV report
 does for SVs (`SV_REPORT.md` section 13). Records are linked to
 PURPLE's rows; its somatic records are the rows of the Prism CNV report
 with `in_orange_report` TRUE (section 5). Records of genes in PAR1 and
-PAR2 are left out (3.6).
+PAR2 are left out (3.6), and so are the chrX and chrY records of tumors
+without a matched normal (3.7).
 
 ### 3.1 What ORANGE lists
 
@@ -200,12 +202,12 @@ sheets.
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `somatic_gains_dels` | an ORANGE somatic gain or deletion (gene, transcript, type) | 85 |
+| `somatic_gains_dels` | an ORANGE somatic gain or deletion (gene, transcript, type) | 77 |
 | `germline_gains_dels` | an ORANGE germline gain or deletion (gene) | 36 |
 | `driver_gene_panel` | a gene of the driver gene panel the run used (`DriverGenePanel.38.tsv`, as written, plus column `par_gene`, 3.6) | 514 |
-| `arm_gains_losses` | an arm ORANGE calls GAIN or LOSS | 140 |
+| `arm_gains_losses` | an arm ORANGE calls GAIN or LOSS | 133 |
 | `samples` | a sample: purity, ploidy, both sex calls, PURPLE QC status, record counts | 14 |
-| `about` | a record type or rule, with its definition and count | 13 |
+| `about` | a record type or rule, with its definition and count | 14 |
 | `glossary` | a column name, the sheets that have it, and what it holds | 104 |
 
 The panel sheet shows which genes PURPLE considers for its copy number
@@ -261,6 +263,9 @@ The run stops, naming the problem, if:
   gain/deletion sheets is not in it;
 - no gene of `cnv.gene.tsv` is in PAR1 or PAR2, or a PAR gene name is
   also used outside chrX and chrY (3.6);
+- a germline record belongs to a sample without a normal, or a somatic
+  record has a chromosome other than chr1 to chr22, chrX and chrY
+  (3.7);
 - a column has no glossary entry, or an entry matches no column.
 
 These checks test, on every run, the reading of the ORANGE code in 3.1.
@@ -273,28 +278,30 @@ unchanged copy.
 
 ### 3.5 Results of this run
 
-2026-12-05, second pipeline run of the cohort (14 samples, 8 with a
-matched normal):
+Second pipeline run of the cohort (14 samples, 8 with a matched
+normal); report of 2026-12-12 (Prism 77ded0e), with the rule of 3.7:
 
 - Left out as PAR genes (3.6): 6 somatic records, the CRLF2 records of
   6 samples (AMP in 5 samples PURPLE calls male, PARTIAL_AMP in 1
   sample it calls female); no germline record.
-- 85 somatic records kept, in 9 of the 14 samples: AMP 23, PARTIAL_AMP
-  12, DEL 40, LOH 10, HET_DEL 0. 9 are on chrX; 2 are on a
+- Left out as chrX and chrY of tumors without a normal (3.7): 8 somatic
+  records and 7 arm records, in 5 of the 6 such tumors.
+- 77 somatic records kept, in 9 of the 14 samples: AMP 23, PARTIAL_AMP
+  12, DEL 32, LOH 10, HET_DEL 0. 1 is on chrX; 2 are on a
   non-canonical transcript. 15 AMP or PARTIAL_AMP records and the 10
-  LOH records have driver likelihood 0 (interpretation LOW). 29 of the
-  40 DEL records have the whole gene below 0.5 copies but `geneRange`
-  PARTIAL (4.3). 18 records have a negative minimum copy number in
-  `cnv.gene.tsv`, shown as 0 by ORANGE. No kept AMP record has an LOH
-  row in the catalog; the CRLF2 AMP records, which do (4.1), are left
-  out.
+  LOH records have driver likelihood 0 (interpretation LOW). 28 of the
+  32 DEL records have the whole gene below 0.5 copies but `geneRange`
+  PARTIAL (4.3). 15 records have a negative minimum copy number in
+  `cnv.gene.tsv`, shown as 0 by ORANGE. One kept record, a PARTIAL_AMP
+  (likelihood 0), has an LOH row in the catalog; the CRLF2 AMP and
+  PARTIAL_AMP records, which all have one (4.1), are left out.
 - 36 germline records in 5 of the 8 samples with a normal, 23 genes.
   All 36 are germline amplifications (germline and tumor status
   AMPLIFICATION, germline copy number 2.60 to 3.08) typed
   GERMLINE_DELETION (4.2). Tumor copy number of the gene: -0.89 to
   5.35.
-- 140 arm records in all 14 samples: 78 GAIN (49 HIGH), 62 LOSS (25
-  HIGH); 23 on chrX or chrY. For 15 of them the reported median would
+- 133 arm records in all 14 samples: 76 GAIN (47 HIGH), 57 LOSS (22
+  HIGH); 16 on chrX or chrY. For 13 of them the reported median would
   not pass the threshold the mean passed (4.4).
 - Not listed by ORANGE: 851 NOT_REPORTED copy number rows of the
   somatic catalog, and 21,748 `germline_amp_del.tsv` rows that are not
@@ -331,6 +338,48 @@ The cohort report and the Prism CNV report apply the same rule with
 the same regions (`cohortReport.R`, `PAR_REGIONS`; `prismCnvReport.R`,
 `par_regions`; section 5.3). The ORANGE PDF reports of the pipeline
 still show the records.
+
+### 3.7 chrX and chrY of tumors without a normal left out
+
+User decision of 2026-12-11: for a tumor without a matched normal
+(`has_normal` FALSE in `samples.tsv`), both CNV reports leave out every
+copy number record on chrX or chrY. The user's reason: "I do not want
+to convolve indeterminate sex assignment with real events." Both sex
+calls of such a tumor come from the tumor alone (4.5), and the calls on
+chrX and chrY depend on the sex: PURPLE's halved chrX amplification
+threshold (2.1), the LOH and DEL calls on the single chrX and chrY copy
+of a male (5.2, `male_sex_chromosome`) and ORANGE's expected ploidy of
+the arms (3.1). A tumor with a matched normal keeps its chrX and chrY
+records, except those of the PAR genes (3.6). The manifest's sex is
+not used. The SV and SNV reports keep chrX and chrY of every tumor.
+
+- ORANGE CNV report: after the checks of 3.4 and the PAR step, the
+  somatic gain/deletion records and the arm records on chrX or chrY of
+  these tumors are left out. There are no germline records to leave
+  out: they exist only for groups with a normal (checked).
+- Prism CNV report: after the catalog check of 5.5 and the PAR step,
+  the `all_events` records (and so `events_hc` and `genes`) and the
+  `arms` rows on chrX or chrY of these tumors are left out.
+- The PAR step runs first, so a PAR gene record of such a tumor is
+  counted under `par_genes` only.
+- Sheet `about` of each report has a row `xy_without_normal` with the
+  rule and the number of records left out; the rows of the sheets
+  concerned say so. The records themselves are not listed. They stay
+  in PURPLE's files and in the ORANGE JSON.
+- The `samples` sheets count the records that remain.
+
+This run: 6 of the 14 tumors have no normal, 3 of them cell lines.
+Left out: ORANGE 8 somatic and 7 arm records; Prism 9,134 rows of
+`all_events` (LOH 8,901, DEL 165, AMP 51, PARTIAL_AMP 17), 36 of
+`events_hc` and 18 of `arms`. The rerun of 2026-12-12 was compared
+with the output before the rule: every remaining row of the record
+and arm sheets equals a row of the earlier output, cell for cell;
+every row that is gone is a chrX or chrY row of one of the six tumors;
+in `genes` 33 genes are gone and 2 others, on chrX or chrY, have lower
+counts; in the `samples` sheets only rows of the six tumors changed.
+The 77 ORANGE somatic records are still exactly the Prism rows with
+`in_orange_report` TRUE, and the 133 ORANGE arm records exactly the
+Prism arms with an `orange_call`.
 
 ## 4. Traps in the PURPLE and ORANGE output
 
@@ -370,7 +419,9 @@ PURPLE's chrX amplification threshold uses AMBER's sex (`purple.qc`
 `AmberGender`); ORANGE's arm calls use `purity.tsv` `gender`, which is
 COBALT's sex for a group with a normal and AMBER's for a tumor-only
 group (`PurpleApplication`). Both are on the `samples` sheet. Neither
-comes from the manifest.
+comes from the manifest. For a tumor without a matched normal both
+come from the tumor alone; both reports leave out its chrX and chrY
+records (3.7).
 
 ### 4.6 Pseudoautosomal genes in male tumors
 
@@ -398,7 +449,8 @@ records unchanged; they are now left out (3.6).
 User decisions of 2026-12-05: a copy number report without the driver
 selection of PURPLE and ORANGE, with genes in PAR1 and PAR2 left out
 (3.6) and no germline copy number (germline reporting can need IRB
-approval). It reads PURPLE's primary files, not the ORANGE JSON. The
+approval). Since 2026-12-11 the chrX and chrY records of tumors without
+a matched normal are left out too (3.7). It reads PURPLE's primary files, not the ORANGE JSON. The
 ORANGE CNV report (section 3) stays as the record of what the
 pipeline's own reports show. Later the same day the user set its
 layout: the tumor counts per gene first, then a main event table of
@@ -415,6 +467,8 @@ end (5.4).
 | REPORTED (panel `report*` columns) | REPORTED rows only | every row; `in_orange_report` marks ORANGE's |
 | Germline | REPORTED rows | none |
 | Arms | GAIN and LOSS only | every arm, ORANGE's call as a column |
+| PAR genes (3.6) | left out | left out |
+| chrX and chrY of tumors without a normal (3.7) | left out | left out |
 
 ### 5.2 The rule
 
@@ -468,7 +522,9 @@ gene the result is PURPLE's own.
   AMBER calls male. There the germline has one copy: PURPLE uses no
   allele frequencies, so the minor allele copy number is 0 and every
   gene that is not DEL gets LOH, and the loss of one copy is a DEL.
-  The rows are kept as PURPLE's rules give them and marked.
+  The rows are kept as PURPLE's rules give them and marked. They are
+  all from tumors with a matched normal: the chrX and chrY rows of the
+  others are left out (3.7).
 - **`in_purple_catalog`**: a panel gene's record that PURPLE's QC rule
   keeps, which the somatic driver catalog has; **`in_orange_report`**:
   of these, the REPORTED rows, which ORANGE lists.
@@ -491,18 +547,20 @@ scripts as in 3.2. It writes `CNV_DIR/prism_cnv_report.xlsx` and
 the R packages `tidyverse`, `fs` and `openxlsx`. On this run: 21
 seconds, 1.3 GB. After the check of 5.5 it leaves out the rows of the
 40 genes with any base of any `cnv.gene.tsv` transcript in PAR1 or
-PAR2, by the rule and regions of 3.6 (`par_regions`).
+PAR2, by the rule and regions of 3.6 (`par_regions`), and then the
+chrX and chrY rows, genes and arms, of the tumors without a matched
+normal (3.7).
 
 ### 5.4 The workbook
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
-| `genes` | a gene with at least one row in `events_hc`, by `total_count`, high to low | 2,378 |
-| `events_hc` | an AMP or DEL row of a protein-coding gene that the QC rule keeps | 2,652 |
-| `arms` | a chromosome arm of a tumor (`chromosome_arm.tsv`) | 590 |
+| `genes` | a gene with at least one row in `events_hc`, by `total_count`, high to low | 2,345 |
+| `events_hc` | an AMP or DEL row of a protein-coding gene that the QC rule keeps | 2,616 |
+| `arms` | a chromosome arm of a tumor (`chromosome_arm.tsv`), except chrX and chrY of tumors without a normal (3.7) | 572 |
 | `samples` | a tumor: purity, ploidy, both sex calls, QC status, row counts | 14 |
-| `all_events` | a tumor, gene, transcript and event type: every record | 106,563 |
-| `about` | a rule or term, with its definition and count | 14 |
+| `all_events` | a tumor, gene, transcript and event type: every record, except those of PAR genes (3.6) and chrX and chrY of tumors without a normal (3.7) | 97,429 |
+| `about` | a rule or term, with its definition and count | 15 |
 | `glossary` | a column, the sheets that have it, what it holds | |
 
 User decisions of 2026-12-05 for the first two sheets:
@@ -571,6 +629,8 @@ The run stops, naming the problem, if:
   `events_hc`;
 - `chromosome_arm.tsv` has an unknown chromosome or no mean copy
   number;
+- a tumor's `has_normal` is missing when the chrX and chrY rows of
+  tumors without a normal are left out (3.7);
 - `all_events` has more rows than an Excel sheet holds;
 - a column has no glossary entry, an entry matches no column, or a
   column is described twice.
@@ -601,36 +661,44 @@ own canonical flag and gene names (33,540 genes); `events_hc`
 equal, row for row and value for value, to a rebuild from
 `all_events` that tests the copy numbers instead of `amp_candidate`
 (2,652 rows); and every count of `genes` equal to a recount by gene.
+These numbers are from before the rule of 3.7; the rerun of 2026-12-12
+was compared with that output (3.7): 77 rows with `in_orange_report`
+TRUE, equal to ORANGE's 77 somatic records, and 133 arms with
+`orange_call`, equal to ORANGE's 133 arm records.
 
 ### 5.6 Results of this run
 
-2026-12-05, second pipeline run of the cohort (14 tumors, 8 with a
-matched normal, 8 called male by AMBER):
+Second pipeline run of the cohort (14 tumors, 8 with a matched normal,
+8 called male by AMBER, 5 of them with a normal); report of 2026-12-12
+(Prism 77ded0e), with the rule of 3.7:
 
-- `events_hc`: 2,652 rows (AMP 1,047, DEL 1,605), 0 to 797 per
-  tumor; `purple_qc_rule` `met` 2,133, `not applied` 519; 44
-  `male_sex_chromosome` rows. 2,375 of the rows are from the 6 tumors
-  without a matched normal, 1,921 of them from the 3 cell lines.
-- `genes`: 2,378 genes. `total_count` 2 or more: 263 genes; 3 or more:
-  8; the highest is 4. `amp_count` 1 or more: 913 genes (2 or more:
-  131; highest 3); `del_count` 1 or more: 1,499 (2 or more: 99; highest
+- `events_hc`: 2,616 rows (AMP 1,046, DEL 1,570), 0 to 793 per
+  tumor; `purple_qc_rule` `met` 2,097, `not applied` 519; 12
+  `male_sex_chromosome` rows. 2,339 of the rows are from the 6 tumors
+  without a matched normal, 1,886 of them from the 3 cell lines.
+- `genes`: 2,345 genes. `total_count` 2 or more: 261 genes; 3 or more:
+  7; the highest is 4. `amp_count` 1 or more: 913 genes (2 or more:
+  130; highest 3); `del_count` 1 or more: 1,466 (2 or more: 98; highest
   4). 34 genes have an AMP in one tumor and a DEL in another.
-- 106,563 rows in `all_events`, 2,465 to 14,734 per tumor: AMP 6,172
-  (2,970 of them `amp_candidate`), PARTIAL_AMP 835 (523), DEL 6,365,
-  HET_DEL 32,613, LOH 60,578. 658 rows of PAR genes were left out.
-- `purple_qc_rule`: `not met` 41,260, in the 7 tumors with
+- 97,429 rows in `all_events`, 2,465 to 12,496 per tumor: AMP 6,121
+  (2,924 of them `amp_candidate`), PARTIAL_AMP 818 (507), DEL 6,200,
+  HET_DEL 32,613, LOH 51,677. Left out: 658 rows of PAR genes (3.6),
+  then 9,134 chrX and chrY rows of the tumors without a normal (3.7).
+- `purple_qc_rule`: `not met` 37,384, in the 7 tumors with
   WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE (4 of them with
-  the latter); `met` 34,218; `not applied` 31,085.
-- `male_sex_chromosome`: 18,186 rows (LOH 17,702, AMP 266, DEL 202,
-  PARTIAL_AMP 16).
-- Panel genes: 1,436 rows; 905 in PURPLE's catalog (942 before the PAR
-  genes were left out); 85 in the ORANGE report.
+  the latter); `met` 30,761; `not applied` 29,284.
+- `male_sex_chromosome`: 11,453 rows (LOH 11,148, AMP 250, DEL 42,
+  PARTIAL_AMP 13), all from the 5 male tumors with a normal.
+- Panel genes: 1,310 rows; 828 in PURPLE's catalog (942 before the PAR
+  genes and the chrX and chrY rows of tumors without a normal were
+  left out); 77 in the ORANGE report.
 - Without the `male_sex_chromosome` rows and the `not met` rows:
-  54,492 rows (AMP 4,016, PARTIAL_AMP 457, DEL 3,602, HET_DEL 16,877,
-  LOH 29,540).
+  52,266 rows (AMP 3,982, PARTIAL_AMP 443, DEL 3,597, HET_DEL 16,877,
+  LOH 27,367).
 - Genes in `all_events`: 33,540; 19,281 of the 39,500 genes of
   `cnv.gene.tsv` are protein_coding.
-- `arms`: 590 arms, 140 with an ORANGE call.
+- `arms`: 572 arms, 133 with an ORANGE call; 18 chrX and chrY arms of
+  the tumors without a normal left out.
 
 ### 5.7 Reading it
 
@@ -640,12 +708,13 @@ matched normal, 8 called male by AMBER):
   1.4, 1.5). In `all_events` HET_DEL and LOH are most of the rows; one
   lost arm gives a row for every gene on it.
 - PURPLE does not make the `not met` records itself, by its QC rule;
-  they are 39% of the rows of `all_events` and all in 7 tumors.
+  they are 38% of the rows of `all_events` and all in 7 tumors.
 - In male tumors, chrX and chrY LOH is expected for every gene; filter
   `all_events` on `male_sex_chromosome`.
 - 6 of the 14 tumors have no matched normal, 3 of them cell lines;
   their copy number fit has no normal to lean on (`SV_CNV_ISSUES.md`
-  1.7). They give 90% of the rows of `events_hc`; `with_normal`
-  shows how many of a gene's tumors have a normal.
+  1.7). They give 89% of the rows of `events_hc`; `with_normal`
+  shows how many of a gene's tumors have a normal. Their chrX and chrY
+  rows are left out (3.7).
 - `min_copy_number` is as PURPLE wrote it and can be negative.
 - What the report still leaves open: `SV_CNV_ISSUES.md` section 1.

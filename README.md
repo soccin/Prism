@@ -286,10 +286,21 @@ All commands are run from the project folder.
    every sample, with the ORANGE fields unchanged and the PURPLE values
    each was built from, and the driver gene panel the run used. It stops if any record or value differs from
    what ORANGE's rules give from the PURPLE files. After that check it
-   leaves out the gain and deletion records of genes in PAR1 and PAR2
-   (CRLF2 and PPP2R3B on the panel), for the reason given in step 5. It needs `Rscript`
-   with `tidyverse`, `fs`, `jsonlite` and `openxlsx`. Details:
-   `docs/CNV_REPORT.md`.
+   leaves out:
+   - the gain and deletion records of genes in PAR1 and PAR2 (CRLF2
+     and PPP2R3B on the panel), in every sample, because PURPLE cannot
+     call their copy number reliably (`docs/SV_CNV_ISSUES.md` 1.2);
+   - the gain, deletion and arm records on chrX and chrY of every
+     tumor without a matched normal (user decision of 2026-12-11):
+     both sex calls of such a tumor come from the tumor alone, and the
+     chrX and chrY calls depend on the sex, so they would mix an
+     uncertain sex call with real events. Tumors with a normal keep
+     them, except the PAR genes. SV and SNV reports keep chrX and chrY
+     of every tumor.
+
+   Sheet `about` gives each rule and the number of records left out.
+   It needs `Rscript` with `tidyverse`, `fs`, `jsonlite` and
+   `openxlsx`. Details: `docs/CNV_REPORT.md`.
 
 10. Build the Prism CNV report (as a SLURM job or on a compute node;
     under a minute; needs only `res/prism/db/samples.tsv` from step
@@ -312,8 +323,9 @@ All commands are run from the project folder.
     every record (`all_events`, also the CSV), where PURPLE's QC rule
     that drops records without SV support is a column, not a filter.
     It stops unless its records for the panel genes are exactly
-    PURPLE's catalog rows. Genes in PAR1 and PAR2 are left out, for the
-    reason given in step 5. No germline copy number. It needs `Rscript`
+    PURPLE's catalog rows. It leaves out the same records as step 9:
+    genes in PAR1 and PAR2, and chrX and chrY (genes and arms) of
+    tumors without a matched normal. No germline copy number. It needs `Rscript`
     with `tidyverse`, `fs` and `openxlsx`. Details:
     `docs/CNV_REPORT.md`; open points: `docs/SV_CNV_ISSUES.md`
     section 1.

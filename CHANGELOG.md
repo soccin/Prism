@@ -49,7 +49,8 @@ cohort run (14 groups, 22 samples).
   `samples`, `all_events` (every record of every gene and type, with
   the QC rule as a column), `about`, `glossary`. It stops unless
   its records for the panel genes are exactly the copy number rows of
-  PURPLE's somatic driver catalog. Genes in PAR1 and PAR2 are left out;
+  PURPLE's somatic driver catalog. Genes in PAR1 and PAR2, and chrX
+  and chrY of tumors without a normal, are left out;
   no germline copy number. Described in `docs/CNV_REPORT.md` section 5.
 
 ### Removed
@@ -112,6 +113,17 @@ cohort run (14 groups, 22 samples).
   the copy number rows of `drivers`. SV events and mutations of these
   genes are kept. Each workbook gives the rule and the number of rows
   left out.
+- Both CNV reports leave out the chrX and chrY copy number records,
+  genes and arms, of tumors without a matched normal (user decision of
+  2026-12-11). Both sex calls of such a tumor come from the tumor
+  alone, and the chrX and chrY calls depend on the sex, so they would
+  mix an uncertain sex call with real events. Tumors with a normal
+  keep these records, except the PAR genes. The SV and SNV reports
+  keep chrX and chrY of every tumor. On the second cohort run this
+  leaves out 9,134 rows of `all_events` (36 of `events_hc`) and 18
+  arms of the Prism CNV report, and 8 somatic and 7 arm records of the
+  ORANGE CNV report. Sheet `about`, row `xy_without_normal`;
+  `docs/CNV_REPORT.md` 3.7.
 
 ### Fixed
 

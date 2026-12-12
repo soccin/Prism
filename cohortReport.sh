@@ -13,7 +13,7 @@
 # viruses, DPYD status, quality checks), the virus, QC warning,
 # mutational signature and HLA tables, and counts over the cohort.
 # Mutations, copy number events and structural variants are not in it:
-# they are in the SV, CNV and SNV reports (README steps 7 to 12).
+# they are in the SV, CNV and SNV reports (README, Post-processing).
 # It counts and lists; it applies no significance test and leaves no
 # sample out. Run it from the project directory, as a job or on a
 # compute node:

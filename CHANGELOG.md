@@ -217,8 +217,8 @@ cohort run (14 groups, 22 samples).
 
 ### Known limits
 
-- Site-specific: paths, partitions and QOS are for IRIS and user
-  `soccin` (README, "Site settings").
+- Cluster-specific: paths, partitions and QOS are for IRIS and user
+  `soccin` (README, "Cluster setup").
 - The Prism CNV report counts copy number per gene; copy number
   segments are not yet events of their own, so one large event puts
   every gene it covers in sheet `genes` (`docs/SV_CNV_ISSUES.md` 1.4,
@@ -292,8 +292,8 @@ report (`docs/SV_REPORT.md`, `docs/CNV_REPORT.md`,
 
 ### Known limits
 
-- Site-specific: paths, partitions and QOS are for IRIS and user
-  `soccin` (README, "Site settings").
+- Cluster-specific: paths, partitions and QOS are for IRIS and user
+  `soccin` (README, "Cluster setup").
 - The copy number side of the reports uses ORANGE's records (driver
   panel genes only) until a Prism CNV report exists
   (`docs/SV_CNV_ISSUES.md`).

@@ -12,7 +12,7 @@ start_orient,"start breakend: derived from ALT: 1 if ALT starts with the referen
 end_chrom,end breakend: VCF CHROM,string,,
 end_pos,end breakend: VCF POS,integer,,
 end_orient,"end breakend: derived from ALT: 1 if ALT starts with the reference base, else -1 (as ESVEE and LINX)",integer,,
-length,"derived: end position - start position, both breakends on one chromosome",integer,,
+length,"derived: absolute difference of end and start position, both breakends on one chromosome",integer,,
 start_info_CIPOS_lower,"start breakend: PURPLE SV VCF INFO CIPOS: Confidence interval around position [first value, the lower offset]",integer,,
 start_info_CIPOS_upper,"start breakend: PURPLE SV VCF INFO CIPOS: Confidence interval around position [second value, the upper offset]",integer,,
 end_info_CIPOS_lower,"end breakend: PURPLE SV VCF INFO CIPOS: Confidence interval around position [first value, the lower offset]",integer,,
@@ -37,8 +37,8 @@ end_linx_bnd_exonUp,"end breakend: LINX breakend.tsv column exonUp, one value pe
 end_linx_bnd_exonDown,"end breakend: LINX breakend.tsv column exonDown, one value per transcript, a list (in the TSV joined with |)",list<integer>,|,end_linx_bnd_n
 end_linx_bnd_undisruptedCopyNumber,"end breakend: LINX breakend.tsv column undisruptedCopyNumber, one value per transcript, a list (in the TSV joined with |)",list<double>,|,end_linx_bnd_n
 end_linx_bnd_reportedStatus,"end breakend: LINX breakend.tsv column reportedStatus, one value per transcript, a list (in the TSV joined with |)",list<string>,|,end_linx_bnd_n
-fusion_gene_5p,"gene of each fusion's 5' breakend: LINX breakend.tsv gene of fivePrimeBreakendId, one value per fusion in the order of the linx_fusion_* lists, a list (in the TSV joined with |). linx_fusion_name is <5' gene>_<3' gene>, except where LINX names an enhancer partner on the 5' side by its region (@IGH, @IGK, @BCL11B): then fusion_gene_5p is the gene at the breakend (checked)",list<string>,|,linx_fusion_n
-fusion_gene_3p,"gene of each fusion's 3' breakend: LINX breakend.tsv gene of threePrimeBreakendId, one value per fusion in the order of the linx_fusion_* lists, a list (in the TSV joined with |). linx_fusion_name is <5' gene>_<3' gene>, except where LINX names an enhancer partner on the 5' side by its region (@IGH, @IGK, @BCL11B): then fusion_gene_5p is the gene at the breakend (checked)",list<string>,|,linx_fusion_n
+fusion_gene_5p,"gene of each fusion's 5' breakend: LINX breakend.tsv gene of fivePrimeBreakendId, one value per fusion in the order of the linx_fusion_* lists, a list (in the TSV joined with |). linx_fusion_name is <5' gene>_<3' gene>, except where LINX names an enhancer partner on the 5' side by its region (an @ name such as @IGH, @IGK, @TRB or @BCL11B): then fusion_gene_5p is the gene at the breakend (checked)",list<string>,|,linx_fusion_n
+fusion_gene_3p,"gene of each fusion's 3' breakend: LINX breakend.tsv gene of threePrimeBreakendId, one value per fusion in the order of the linx_fusion_* lists, a list (in the TSV joined with |). linx_fusion_name is <5' gene>_<3' gene>, except where LINX names an enhancer partner on the 5' side by its region (an @ name such as @IGH, @IGK, @TRB or @BCL11B): then fusion_gene_5p is the gene at the breakend (checked)",list<string>,|,linx_fusion_n
 linx_fusion_phased,"LINX fusion.tsv column phased for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<string>,|,linx_fusion_n
 linx_fusion_reported,"LINX fusion.tsv column reported for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<boolean>,|,linx_fusion_n
 linx_fusion_reportedType,"LINX fusion.tsv column reportedType for the fusions this SV takes part in (side: 5p or 3p), a list (in the TSV joined with |)",list<string>,|,linx_fusion_n

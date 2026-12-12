@@ -46,7 +46,7 @@
 #                        pyarrow or polars (Python)
 #   sv_cohort_filtered.tsv.gz
 #                        the same table as text; lists joined with | (VCF
-#                        lists with ,)
+#                        lists with ",", LINX svs.tsv lists with ";")
 #   sv_cohort_filtered.columns.tsv
 #                        its column dictionary: description, type, list
 #                        separator and count column, and the number of

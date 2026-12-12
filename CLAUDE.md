@@ -30,7 +30,7 @@ sbatch ./Prism/runOncoanalyser.sh INPUT.csv [WORK_DIR]  # as a SLURM job
 ./Prism/runOncoanalyser.sh INPUT.csv [WORK_DIR]         # in the current shell
 ./Prism/deliverLocal.sh [OUT_DIR] [RESULTS_DIR]         # hard link reports into results/{PDF,HTML,PNG}
 sbatch ./Prism/qcCohort.sh [OUT_DIR]                    # QSEE over all groups into res/prism/qc/hmf/
-sbatch ./Prism/cohortReport.sh [-m MANIFEST] [-g GENES] [OUT_DIR]  # cohort report into res/prism/cohort/
+sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]  # cohort report into res/prism/cohort/: per-sample results, viruses, QC, signatures, HLA; no mutations, copy number or SVs
 ./Prism/scripts/fetchTracks.sh [TRACK_DIR]              # once per site: region tracks for postOA.sh (login node, downloads only)
 sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]        # once per site, after fetchTracks.sh: reduce the population SV VCFs to sites.tsv.gz
 sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]     # per run, before postOA.sh: read counts at every SV breakend in every BAM (./Prism/bamEvidence.sh prints N)
@@ -225,9 +225,10 @@ keep-every-record rule): after its checks, `orangeCnvReport.R` leaves
 out the somatic and germline gain/deletion records of every gene with
 any base of any `cnv.gene.tsv` transcript in PAR1 or PAR2 (GRCh38), in
 every sample, and marks those genes `par_gene` on sheet
-`driver_gene_panel`; `prismCnvReport.R` leaves out their records;
-`cohortReport.R` leaves out their `gene_cn` rows and copy number
-rows of `drivers`. SV events and mutations of these genes are kept.
+`driver_gene_panel`; `prismCnvReport.R` leaves out their records.
+SV events and mutations of these genes are kept. The cohort report
+has no copy number rows since 2026-12-12 (it had `gene_cn` and
+`drivers`, from which it left out these genes the same way).
 Reason: PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
 included (`docs/SV_CNV_ISSUES.md` 1.2). The reports give the rule and
 counts, not the dropped records.
@@ -402,8 +403,7 @@ Values that must stay in agreement across files:
   (`hmftools-qsee:1.0--hdfd78af_0`, from `modules/local/qsee/main.nf`)
   and the QSEE 1.0 input file list. Check both on a pipeline upgrade.
 - The PAR1 and PAR2 coordinates (`par_regions` in
-  `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`,
-  `PAR_REGIONS` in `scripts/cohortReport.R`)
+  `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`)
   and the docs that state them (`docs/CNV_REPORT.md` 3.6,
   `docs/SV_CNV_ISSUES.md` 1.2, `docs/prism_methods.md` section 4,
   and the `par_genes` about texts in `scripts/orangeCnvReport.R`

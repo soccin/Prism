@@ -2,14 +2,18 @@
 
 Open work on Prism. Add new items at the end.
 
-## 1. Revisit the gene summary table in prism_report
+## 1. Revisit the per-gene count over the cohort
 
 **Status:** open again since 2026-12-05. The unified SV + CNV report
 (`scripts/svCnvReport.R`, 2026-11-25), which had addressed most of it,
 was removed on 2026-12-05 (user decision); combining SV, copy number
 and small variants per gene is left to the cohort reports that will
 replace the current ones. Open: everything under "What is still open"
-below, and a combined per-gene count.
+below, and a combined per-gene count. Since 2026-12-12 the cohort
+report (`prism_report.xlsx`) has no event tables at all (user decision
+of 2026-12-11), so the per-gene counts belong to the SV, CNV and SNV
+reports, or to a report that combines them. The sections from
+"Background" on are history.
 
 ### Where the per-gene counts are now
 
@@ -64,7 +68,8 @@ copy number event. Still present when it was removed, each tracked in
   use in a combined count. The text below is from before that report.
   The old tables counted mutations, truncating
   variants, hotspots and biallelic calls; sheet `genes` does not. The
-  data exist: `res/prism/cohort/data/somatic_variants.csv` (PASS
+  data were in the cohort report's `data/somatic_variants.csv`
+  (removed 2026-12-12; the SNV report holds these variants now) (PASS
   coding variants, report of 2026-12-05 on the second run: 2,688 in
   2,299 genes, 103 REPORTED). 2,210 of the 2,688 are in the 6 tumors
   without a matched normal (934 in one cell line), so the rule for those tumors decides
@@ -77,10 +82,11 @@ copy number event. Still present when it was removed, each tracked in
   - how tumors without a matched normal are counted: with the others,
     in split columns, or left out.
 - **Pipeline driver count** (`n_pipeline_driver` in the old tables,
-  from `drivers.csv`): only for mutations (`driver_count` of the SNV
-  report's `genes`); not for copy number or SV.
-- **`prism_report.xlsx`** still has no per-gene count. Decide in the
-  replacement of the cohort reports.
+  from the cohort report's `drivers.csv`, removed 2026-12-12): only for
+  mutations (`driver_count` of the SNV report's `genes`); not for copy
+  number or SV.
+- **`prism_report.xlsx`** has no per-gene count and, since 2026-12-12,
+  no event tables; a per-gene count is not planned there.
 - **A combined count** of SV, copy number and small variants per gene
   and tumor: none since 2026-12-05 (see Status).
 
@@ -129,7 +135,8 @@ To decide before bringing a table back:
 
 The table of the genes of interest with one row per gene and sample
 (`genes_of_interest`) was removed at the same time;
-`genes_of_interest_events` lists the events of those genes.
+`genes_of_interest_events`, which then listed the events of those
+genes, was removed with the other event sheets on 2026-12-12.
 
 ## 2. Check resource settings on the next full run
 

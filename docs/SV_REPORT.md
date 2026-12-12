@@ -1243,4 +1243,7 @@ was compared with the SV report: every SV row of its
 `genes_of_interest_events` sheets, and every DISRUPTION entry of
 `drivers`, is a PASS event of the SV report. Its `sv_total` (sheet
 `samples`) counts every SV LINX analyzed, 20,457 in all, which includes
-the 8,241 INFERRED events that the SV report leaves out.
+the 8,241 INFERRED events that the SV report leaves out. Those
+sheets, `sv_total` and `prism_sv_same_breakpoint.xlsx` were removed
+from the cohort report on 2026-12-12 (user decision of 2026-12-11);
+this comparison is kept as history.

@@ -103,10 +103,11 @@ in all (PURPLE's gene table). Where:
   PURPLE's catalog; rule and count on sheet `about` (`par_genes`). Arm
   rows are kept. (The unified report, removed since, left their copy
   number counts empty.)
-- `cohortReport.R`: rows of these genes in `gene_cn` (and so in
-  `genes_of_interest_events`), and their AMP, PARTIAL_AMP, DEL, HET_DEL,
-  LOH and germline copy number rows in `drivers`; counts on sheet
-  `manifest`. Mutations and disruptions are kept.
+- `cohortReport.R` (until 2026-12-12): rows of these genes in
+  `gene_cn` (and so in `genes_of_interest_events`), and their AMP,
+  PARTIAL_AMP, DEL, HET_DEL, LOH and germline copy number rows in
+  `drivers`. Those sheets were removed on 2026-12-12 (user decision of
+  2026-12-11); the cohort report has no copy number rows now.
 
 This is a filter, an exception to the rule of keeping every record. The
 dropped records are not listed in the reports. The ORANGE PDF reports

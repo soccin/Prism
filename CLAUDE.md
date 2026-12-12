@@ -31,8 +31,8 @@ sbatch ./Prism/runOncoanalyser.sh INPUT.csv [WORK_DIR]  # as a SLURM job
 ./Prism/deliverLocal.sh [OUT_DIR] [RESULTS_DIR]         # hard link reports into results/{PDF,HTML,PNG}
 sbatch ./Prism/qcCohort.sh [OUT_DIR]                    # QSEE over all groups into res/prism/qc/hmf/
 sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]  # cohort report into res/prism/cohort/: per-sample results, viruses, QC, signatures, HLA; no mutations, copy number or SVs
-./Prism/scripts/fetchTracks.sh [TRACK_DIR]              # once per site: region tracks for postOA.sh (login node, downloads only)
-sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]        # once per site, after fetchTracks.sh: reduce the population SV VCFs to sites.tsv.gz
+./Prism/scripts/fetchTracks.sh [TRACK_DIR]              # once per cluster: region tracks for postOA.sh (login node, downloads only)
+sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]        # once per cluster, after fetchTracks.sh: reduce the population SV VCFs to sites.tsv.gz
 sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]     # per run, before postOA.sh: read counts at every SV breakend in every BAM (./Prism/bamEvidence.sh, run directly, prints the sbatch command with N)
 sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]       # cohort tables into res/prism/db/: stacked LINX tables, SV event table (Parquet, TSV), checked
 sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record counts by FILTER along each calling chain (docs/ACTUAL_METHODS.md)
@@ -430,8 +430,18 @@ Values that must stay in agreement across files:
 - In `conf/iris.config`, `clusterOptions` (QOS) depends on the `queue`
   rule: it drops `--qos=priority` when the queue includes `cpushort`.
   Change them together.
-- When a script, config or path changes, update `README.md` and
-  `docs/oncoanalyser_3.0.0_WGS_instructions.md` to match.
+- `README.md` is the install and how-to only (user decisions of
+  2026-12-12): a short overview, then install, run and
+  post-processing with one command and at most a line or two per
+  step, then requirements, one-time cluster setup and pointers to
+  `docs/`. Every line fits an 80-column window, code blocks included,
+  so no tables. What a step reads, writes, checks or leaves out goes
+  in `docs/oncoanalyser_3.0.0_WGS_instructions.md` section 7 and
+  `docs/prism_methods.md`, never in the README; the list of output
+  files is `docs/OUTPUT.md`. When a script, config or path changes,
+  update those, and the README only if a command, path or requirement
+  in it changed. A citation of a README section in another file is no
+  reason to keep the section: change the README and fix the citation.
 
 `scripts/makeOncoanalyserInput.R` builds the samplesheet from
 `mapping.csv` (sample to IGO FASTQ folder) and `manifest.csv` (sample
@@ -445,7 +455,7 @@ read group IDs from sample, library, lane and flowcell.
 ## Rules specific to this repo
 
 - Releases: a `rel/vX.Y.Z` branch from master, an entry in
-  `CHANGELOG.md`, the version in README "Version and status", then a
+  `CHANGELOG.md`, the version in README "Version", then a
   `vX.Y.Z` tag on master. Prism is public: no sample names, sample IDs
   or patient data in any tracked file.
 - No write to a node's `/tmp`, by any script, job or config. The head

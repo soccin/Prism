@@ -8,72 +8,56 @@
 
 # Prism: cohort report from a finished oncoanalyser run. Reads the
 # per-sample result tables of every group and writes one workbook with
-# the events per sample and their counts over the cohort: somatic
-# variants, gene copy number, gene disruptions with breakpoints and
-# support, fusions, viruses, whole genome duplication, DPYD status.
+# the genome-wide results of each sample (purity, ploidy, whole genome
+# duplication, microsatellite status, mutational burden, HR status,
+# viruses, DPYD status, quality checks), the virus, QC warning,
+# mutational signature and HLA tables, and counts over the cohort.
+# Mutations, copy number events and structural variants are not in it:
+# they are in the SV, CNV and SNV reports (README steps 7 to 12).
 # It counts and lists; it applies no significance test and leaves no
 # sample out. Run it from the project directory, as a job or on a
 # compute node:
-#   sbatch ./Prism/cohortReport.sh [-m MANIFEST] [-g GENES] [OUT_DIR]
-#   ./Prism/cohortReport.sh [-m MANIFEST] [-g GENES] [OUT_DIR]
+#   sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]
+#   ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]
 # OUT_DIR defaults to out. ROOT is the folder that holds OUT_DIR; the
 # report goes to ROOT/res/prism/cohort:
-#   prism_report.xlsx   one sheet per table, the genes of interest
-#                       first; sheet "manifest" says what each sheet
-#                       holds, sheet "glossary" explains every column
-#   prism_sv_same_breakpoint.xlsx
-#                       breakpoints found at the same base pair in more
-#                       than one sample, for review
-#   genes_of_interest_default.txt
-#                       the default genes of interest (only without -g)
+#   prism_report.xlsx   one sheet per table; sheet "manifest" says what
+#                       each sheet holds, sheet "glossary" explains
+#                       every column
 #   data/<table>.csv    the same tables as CSV
 # Logs go to OUT_DIR/logs/other, with the pipeline's own:
 #   cohortReport.<jobid>.out   this job's SLURM log, moved there at the
 #                              end of the job (sbatch only)
 # MANIFEST is a CSV with the columns sample_id (tumor sample) and
 # sample_class (for example Tumor, CellLine); other columns are copied
-# to the samples sheet. Without it every sample has class Tumor. Events
-# on chrX and chrY are reported only for samples with a value in a
-# manifest column named sex and a matched normal. Events in a gene of
-# GENES are reported for every sample.
-# GENES is a text file with one gene symbol per line (# starts a
-# comment): the genes of interest. They get the first sheet,
-# genes_of_interest_events: every event in them, one row per event.
-# Without -g the genes of interest are the genes with a pipeline driver
-# call of likelihood 0.8 or higher in at least one sample; that list is
-# written to genes_of_interest_default.txt, to be edited and given back
-# with -g.
-# A rerun replaces the two workbooks, the CSV files and, without -g, the
-# default gene list.
+# to the samples sheet. Without it every sample has class Tumor.
+# A rerun replaces the workbook and the CSV files it writes; it deletes
+# no other file.
 
 set -eu
 set -o pipefail
 
 usage() {
     cat <<EOF
-Usage: sbatch ./Prism/cohortReport.sh [-m MANIFEST] [-g GENES] [OUT_DIR]
-       ./Prism/cohortReport.sh [-m MANIFEST] [-g GENES] [OUT_DIR]
+Usage: sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]
+       ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]
 
 Write the cohort report of an oncoanalyser output folder to
-ROOT/res/prism/cohort (prism_report.xlsx, prism_sv_same_breakpoint.xlsx
-and data/*.csv), where ROOT is the folder that holds OUT_DIR. Start it
-from the project directory; run it directly only on a compute node.
+ROOT/res/prism/cohort (prism_report.xlsx and data/*.csv), where ROOT is
+the folder that holds OUT_DIR. Start it from the project directory; run
+it directly only on a compute node.
 
-  -m MANIFEST  CSV with sample_id and sample_class; optional column sex
-  -g GENES     text file, one gene of interest per line (default: the
-               genes with a pipeline driver call of likelihood 0.8 or
-               higher; written to genes_of_interest_default.txt)
+  -m MANIFEST  CSV with sample_id and sample_class; other columns are
+               copied to the samples sheet
   OUT_DIR      oncoanalyser output folder (default: out)
   -h           show this help
 EOF
 }
 
 MANIFEST=""
-GENES=""
-while getopts ":m:g:h" opt; do
+while getopts ":m:h" opt; do
     case $opt in
         m) MANIFEST=$OPTARG ;;
-        g) GENES=$OPTARG ;;
         h) usage; exit 0 ;;
         *) usage >&2; exit 1 ;;
     esac
@@ -103,13 +87,6 @@ if [ -n "$MANIFEST" ]; then
         exit 1
     fi
     R_ARGS+=(--manifest "$(readlink -f "$MANIFEST")")
-fi
-if [ -n "$GENES" ]; then
-    if [ ! -f "$GENES" ]; then
-        echo "GENES not found: $GENES" >&2
-        exit 1
-    fi
-    R_ARGS+=(--genes "$(readlink -f "$GENES")")
 fi
 
 # Find the Prism folder (PDIR), as in runOncoanalyser.sh: sbatch runs a
@@ -146,25 +123,6 @@ if ! command -v Rscript >/dev/null; then
     exit 1
 fi
 
-shopt -s nullglob
-
-# The driver gene panel of the HMF resource folder the run used, from
-# the newest params file the pipeline wrote. Prism runs GRCh38_hmf only,
-# hence the .38 panel. Without it the report has no panel columns.
-PARAMS_FILES=("$OUT_DIR"/pipeline_info/params_*.json)
-if [ ${#PARAMS_FILES[@]} -gt 0 ]; then
-    PARAMS=${PARAMS_FILES[${#PARAMS_FILES[@]}-1]}
-    HMF_DATA=$(sed -n 's/^ *"ref_data_hmf_data_path": *"\([^"]*\)".*$/\1/p' "$PARAMS")
-    PANEL=${HMF_DATA%/}/common/DriverGenePanel.38.tsv
-    if [ -f "$PANEL" ]; then
-        R_ARGS+=(--panel "$PANEL")
-    else
-        echo "Driver gene panel not found: $PANEL (from $PARAMS)" >&2
-    fi
-else
-    echo "No params_*.json in $OUT_DIR/pipeline_info: no driver gene panel" >&2
-fi
-
 # Never write to the node's /tmp. A new folder per run (mktemp), as in
 # runOncoanalyser.sh. No automatic cleanup.
 mkdir -p /localscratch/soccin/oncoanalyser
@@ -180,7 +138,6 @@ echo "OUT_DIR=$OUT_DIR"
 echo "RES_DIR=$RES_DIR"
 echo "LOG_DIR=$LOG_DIR"
 echo "MANIFEST=${MANIFEST:-none}"
-echo "GENES=${GENES:-none (default list)}"
 echo "TMPDIR=$TMPDIR"
 
 Rscript --vanilla "$PDIR/scripts/cohortReport.R" \

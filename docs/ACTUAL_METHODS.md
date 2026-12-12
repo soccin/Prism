@@ -20,9 +20,11 @@ Each statement is marked:
 | VARIANCE | The tool does something other than its README says. The README is wrong or incomplete for this run |
 | OPEN | Not known yet |
 
-Counts below are ranges over the run they were checked on (14 groups:
-9 with a matched normal, 5 tumor-only), with no sample names. They show
-the size of each effect; they will differ in another cohort.
+Counts below are ranges over the run they were checked on, the first
+pipeline run of the cohort (14 groups: 9 with a matched normal, 5
+tumor-only), with no sample names. They were not redone on the second
+run (2026-11-30; 8 with a matched normal, 6 tumor-only). They show the
+size of each effect; they will differ in another run or cohort.
 
 ## How to re-confirm anything here
 
@@ -75,7 +77,7 @@ PAVE   -> pave/somatic/<T>.pave.somatic.vcf.gz   SAGE PASS records only; adds PO
 PURPLE -> purple/<T>.purple.somatic.vcf.gz       matched: every PAVE record. tumor-only: PASS records only
 ```
 
-### Matched samples (9)
+### Matched samples (9 in the first run)
 
 | Step | Records | What happens | Status | Evidence |
 |---|---|---|---|---|
@@ -84,6 +86,17 @@ PURPLE -> purple/<T>.purple.somatic.vcf.gz       matched: every PAVE record. tum
 | PAVE | 27% of its records labeled (over the 9 samples) | Adds FILTER `PON` (in the panel of normals: hotspot tier 6+ samples with 5+ reads, panel tier 3+ with 3+, other 3+ samples) and `PONGnomad` (gnomAD frequency above the threshold). Writes these records too. No artifact PON (passed only in targeted mode) | CONFIRMED | Counts; `pave_somatic.*.command.sh` (`-pon_file`, `-gnomad_freq_dir`, no `-write_pass_only`, no `-pon_artefact_file`); `.command.log` "loaded PON filter"; `ChromosomeTask.java` `applyFilters()` |
 | PURPLE | Same as PAVE; 5,016 to 20,642 PASS | Keeps every PAVE record with its FILTER value; adds no somatic filter. Adds VAF and copy number, biallelic status, clonality, driver annotation, the REPORTED flag | CONFIRMED | Counts (equal in 9 of 9, FILTER values identical); `purple.*.command.log` "loaded N somatic variants" |
 
+**CONFIRMED, PON and gnomAD values.** With a matched normal, the
+`PON_COUNT` and `GND_FREQ` values that PAVE's `PON` and `PONGnomad`
+labels use are SAGE's: SAGE's TINC step writes them
+(`TincVcfWriter.writeVcf`, `sage-v5.0.2`), and PAVE copies them
+instead of looking them up when the input header declares them
+(`ReferenceData`, `annotateFromContext`, `pave-v1.9`). Without a
+normal PAVE looks them up. Both use the same PON file and gnomAD
+folder. Checked on the second run: the SAGE VCFs of the 8 tumors
+with a matched normal declare both fields, those of the 6 tumor-only
+tumors do not (`SNV_REPORT.md` 3.4.1).
+
 **VARIANCE, PAVE.** The PAVE README lists `read_pass_only` ("Only process
 passing variants") as an option, which implies non-PASS records are kept
 by default. In PAVE 1.9 the default is the opposite: only PASS records
@@ -91,7 +104,7 @@ are processed and written. `read_pass_only` is not an option in the
 code; the options are `filter_type` (ALL, PASS, PANEL) and a
 process-non-PASS setting.
 
-### Tumor-only samples (5)
+### Tumor-only samples (5 in the first run)
 
 Without a normal, SAGE's germline filters do not run. Germline variants
 are removed only by PAVE's PON and gnomAD labels.
@@ -107,8 +120,10 @@ are removed only by PAVE's PON and gnomAD labels.
 in `purple.somatic.vcf.gz`. SAGE's non-PASS candidates exist only in
 `sage.somatic.vcf.gz`. In tumor-only samples a germline variant stays in
 the PASS set unless it is in the panel of normals or above the gnomAD
-frequency threshold. The tumor-only PASS counts (27,666 to 162,851) are
-higher than the matched ones (5,016 to 20,642); residual germline
+frequency threshold. In the first run the tumor-only PASS counts
+(27,666 to 162,851) are higher than the matched ones (5,016 to
+20,642); in the second run they are 27,666 to 162,851 and 6,776 to
+20,642 (sheet `samples` of the Prism SNV report). Residual germline
 variants are the likely cause (inference, not checked).
 
 ## 2. Germline SNVs and indels (matched samples only)
@@ -138,7 +153,7 @@ PURPLE -> purple/<T>.purple.sv.vcf.gz         see below
 
 Counts are VCF records (breakends; a two-sided SV has two records).
 
-### Matched samples (9)
+### Matched samples (9 in the first run)
 
 | Step | Records | What happens | Status | Evidence |
 |---|---|---|---|---|
@@ -167,7 +182,7 @@ structural variant VCF". It does not say that PURPLE also adds germline
 SVs to it, and removes them from the germline file, when it detects
 tumor-in-normal contamination.
 
-### Tumor-only samples (5)
+### Tumor-only samples (5 in the first run)
 
 | Step | Records | What happens | Status | Evidence |
 |---|---|---|---|---|
@@ -202,12 +217,12 @@ Rscript --vanilla Prism/docs/scripts/checkLinx.R out
 
 | What | Status | Evidence |
 |---|---|---|
-| Arguments. Somatic: `-sv_vcf purple/<T>.purple.sv.vcf.gz -purple_dir purple -ref_genome_version 38 -ensembl_data_dir -known_fusion_file -driver_gene_panel -write_vis_data -write_neo_epitopes`. Germline: `-sv_vcf <T>.purple.sv.germline.vcf.gz -germline -driver_gene_panel`. No filter options | CONFIRMED | `linx_somatic.*.command.sh` (14 groups), `linx_germline.*.command.sh` (9 matched) |
+| Arguments. Somatic: `-sv_vcf purple/<T>.purple.sv.vcf.gz -purple_dir purple -ref_genome_version 38 -ensembl_data_dir -known_fusion_file -driver_gene_panel -write_vis_data -write_neo_epitopes`. Germline: `-sv_vcf <T>.purple.sv.germline.vcf.gz -germline -driver_gene_panel`. No filter options | CONFIRMED | `linx_somatic.*.command.sh` (14 groups), `linx_germline.*.command.sh` (9 matched, first run) |
 | Somatic input: LINX loads every record of `purple.sv.vcf.gz` (log "loaded N SV data records"), then analyzes only the SVs with FILTER PASS, INFERRED or empty (log "procesed M SVs") | CONFIRMED | `SvFileLoader.loadSomaticVariantsFromVcf` (`AlwaysPassFilter`) and `createSvData` at `linx-v2.3.1`; log lines |
 | `linx.svs.tsv` holds exactly the PASS and INFERRED SVs: 52 to 6,389 per sample. The PON records (91 to 556 per matched sample; none are left in tumor-only PURPLE files) are not in it | CONFIRMED | 14 of 14: rows = "procesed" count; 2 x two-breakend SVs + single-breakend SVs = PASS + INFERRED records |
-| Inferred breakends have type `INF` in `linx.svs.tsv` | CONFIRMED | 9 of 9 matched: INF rows = FILTER INFERRED records |
+| Inferred breakends have type `INF` in `linx.svs.tsv` | CONFIRMED | 9 of 9 matched (first run): INF rows = FILTER INFERRED records |
 | For an SV whose two breakends have the same position, `vcfIdEnd` often repeats `vcfIdStart`, so the mate's VCF ID is not in the table: 10 to 17 SVs in each tumor-only sample (65 in total). The 2 such SVs in matched samples have both IDs. Join LINX to the VCF on `vcfIdStart` | CONFIRMED | Counts |
-| Germline input: LINX keeps the records with FILTER PASS or PON (or empty). `linx.germline.svs.tsv` holds every SV of `purple.sv.germline.vcf.gz` (all PASS here): 19,412 to 34,172 per sample | CONFIRMED | `GermlineFilter` at `linx-v2.3.1`; 9 of 9: log "loaded" = "procesed" = rows |
+| Germline input: LINX keeps the records with FILTER PASS or PON (or empty). `linx.germline.svs.tsv` holds every SV of `purple.sv.germline.vcf.gz` (all PASS here): 19,412 to 34,172 per sample | CONFIRMED | `GermlineFilter` at `linx-v2.3.1`; 9 of 9 (first run): log "loaded" = "procesed" = rows |
 | SVs in clusters of category ARTIFACT stay in `linx.svs.tsv`: 9 to 2,302 per sample | CONFIRMED | `linx.clusters.tsv` `category` |
 | ARTIFACT rules. Category ARTIFACT = resolved type LOW_VAF, DUP_BE, PAIR_INF or SGL_MAPPED_INF, assigned to single SVs before clustering; each such SV gets a cluster of its own and is kept out of further clustering and chaining. LOW_VAF for a BND or SGL: junction copy number maximum (`jcnMax`, = `svs.tsv` `junctionCopyNumberMax`) below 0.75 (INS never), no poly-A/T LINE motif at a breakend, inserted-sequence repeat class not `LINE/L1`, and every breakend at least 5,000 bases from the neighboring breakends on both sides. LOW_VAF for an INV: its two breakends neighbors on the chromosome (no breakend between) and at most 100 bases apart, and `jcnMax` below 0.75 or VAF (copy number change / copy number) at the start breakend below 0.05. DUP_BE: an SGL at most 1 base from the next breakend with the same orientation, or a two-breakend SV with an inserted sequence of at least 30 bases whose breakends each lie at most 1 base from a breakend of another SV, those two SVs being linked by assembly at their other breakends (a duplicate of an assembled templated insertion). PAIR_INF: neighboring INF breakends with opposite orientations and matching junction copy number. SGL_MAPPED_INF: an SGL with an inserted-sequence alignment within 1,000 bases of an INF breakend (same orientation) is merged with it; both get the type (`ClusteringPrep.linkSglMappedInferreds`). `jcnMax` combines the copy number change at the breakends with a read-count estimate from the tumor fragment count (VCF `VF`) (`CnJcnCalcs.calcAdjustedJcnValues`), so LOW_VAF uses both copy number and read support. This run, PASS events: LOW_VAF 4,221, DUP_BE 12; every ARTIFACT cluster has one SV; all 4,197 LOW_VAF BND/SGL have `junctionCopyNumberMax` below 0.75 (max 0.7498) and no breakend within 5,000 bases (min gap 5,065); all 24 LOW_VAF INV are at most 94 bases | CONFIRMED; README differs (5) | `ClusterClassification.getClusterCategory`, `isFilteredResolvedType`; `SvFiltering.filterBreakends`, `isIsolatedLowVafBnd`, `isLowVafInversion`, `checkCandidateSpanningVariant`; `SimpleClustering.hasLowJcn` (`LOW_JCN_THRESHOLD` 0.75); `ClusterAnalyser` at `linx-v2.3.1`; counts |
 | Gene search for a breakend: every gene of Hartwig's `ensembl_gene_data.csv` (39,500 genes, all biotypes) whose span contains the breakend or whose 5' end is up to 100,000 bases after it (strand-aware: forward strand GeneStart - 100,000 to GeneEnd, reverse strand GeneStart to GeneEnd + 100,000). No window on the 3' side, except configured downstream windows (region type DOWNSTREAM; 43 cohort rows). A breakend within 250,000 bases before a 3' gene of a known IG-enhancer pair gets a 250,000-base window for every gene near it (`getPreGeneDistance`). No distance to the gene's 5' end is written (`breakend.tsv` `nextSpliceDistance` is the distance to the next splice site); there is no nearest-gene annotation | CONFIRMED; README agrees on 100 kb | `EnsemblDataCache.findGeneRegions` (hmf-common), `BreakendGenePrep.setSvGeneData`, `findGeneAnnotationsBySv`; `FusionCommon.DEFAULT_PRE_GENE_PROMOTOR_DISTANCE` 100000 (`fusion_gene_distance`, not set in the command); `FusionConstants.MAX_UPSTREAM_DISTANCE_ENHANCER_KNOWN` at `linx-v2.3.1` |
@@ -260,7 +275,10 @@ Details are in `dbScheme/group_a.md` and `dbScheme/orange.md`.
 - Check the `command.sh` of CHORD, LILAC, NEO, CUPPA and SIGS for
   options that change the README defaults.
 - LINX: why `vcfIdEnd` repeats `vcfIdStart` for SVs whose breakends
-  share a position. Whether fusion finding is limited to any gene list.
+  share a position. (Whether fusion finding is limited to a gene list
+  is answered in `LINX_FUSION_DEFS.md`, checked at linx-v2.3.1: no
+  known partner is required; the known fusion file affects only
+  `reported`.)
   212 PASS BND/SGL events pass the LOW_VAF copy-number and distance
   tests but are neither LOW_VAF nor LINE; not traced (the poly-A/T
   motif test on the inserted sequence was not re-run).

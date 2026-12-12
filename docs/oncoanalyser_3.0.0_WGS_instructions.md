@@ -308,7 +308,8 @@ What it sets:
 - `executor { queueSize = 200; submitRateLimit = '10 sec' }`. At 50,
   alignment used about half of `cmobic_cpu`, which fits about 91
   12-CPU tasks; 200 fills it, and the rest wait in SLURM with QOS
-  `priority`. Not yet tested at 200 (see `ISSUES.md`).
+  `priority`. Run at 200 in the full rerun of 2026-11-29; its trace
+  is not yet checked (see `ISSUES.md` 2).
 - Singularity enabled, `autoMounts`, `cacheDir` on shared storage,
   `pullTimeout = '2h'`.
 - No writes to the node's `/tmp`. Each task (one SLURM job) gets its
@@ -370,8 +371,8 @@ Notes:
   except for Java tools whose heap fills to the request (SAGE) and for
   ESVEE, where it is above the request.
 - SAGE somatic used 97% of 12 CPUs for 1 to 5.3 h. The gain from
-  24 CPUs is expected but not yet measured: every SAGE somatic task
-  was cached in the 2026-11-18 resume. See `ISSUES.md`.
+  24 CPUs is expected but not yet measured; the trace of the full
+  rerun of 2026-11-29 has the data (`ISSUES.md` 2).
 - ESVEE asks for 32 CPUs / 96 GB in Hartwig's settings. That is less
   memory than the 144 GB on which the group above was still killed.
 - The docs' retry example uses `check_max(...)`, an old nf-core
@@ -525,39 +526,46 @@ file with exactly that name is moved).
 `<set>` is `tumor_normal` or `tumor_only`. QSEE pairs tumors and
 normals by position in the sample list and stops unless every tumor
 has a normal or none does, so the two kinds of group run separately.
-A set with only one sample gets QSEE's single-sample file names. The
-job asks for 4 CPUs, 16 GB and 1 hour (`cpushort,cmobic_short`); one
-group took about 20 seconds in the pipeline.
+A set with only one sample gets QSEE's single-sample file names. A
+group folder with `bamtools/` but not exactly one PURPLE purity file
+is skipped with a message. The script stops if a group has more than
+one normal in `bamtools/`, if no group is found, or if the QSEE image,
+the `params_*.json` or a reference file (driver gene panel, QSEE
+cohort percentiles) is missing. The job asks for 4 CPUs, 16 GB and 1
+hour (`cpushort,cmobic_short`); one group took about 20 seconds in the
+pipeline.
 
 To write the cohort report:
 
 ```bash
-sbatch ./Prism/cohortReport.sh [-m MANIFEST] [-g GENES] [OUT_DIR]
+sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]
 ```
 
 `cohortReport.sh` runs `scripts/cohortReport.R` (`Rscript --vanilla`;
-packages `tidyverse`, `fs`, `openxlsx`), which reads the PURPLE, LINX,
-Virus Interpreter, CHORD, SIGS, LILAC, PEACH and QSEE tables of every
-group and writes `res/prism/cohort/prism_report.xlsx` and one CSV per
-table in `data/`. The report counts and lists events; it applies no
-significance test and leaves no sample out. The first sheet is for
-the genes of interest: `genes_of_interest_events` lists every event in
-them, one row per event. The sheets a reader can use directly come
-next (`samples`, `cohort_summary`, then the event lists), then the
-supporting tables and `summary_full`. There is no per-gene count
-table over the cohort; see `ISSUES.md`.
-The last two sheets are `manifest`, which says what each sheet holds,
-and `glossary`, which explains every column once, with the sheets
-that have it. The texts of both are in `scripts/cohortReport.R`
-(`manifest_text`, `glossary_text`); a column without a glossary entry
-gives a warning in the log. Both are built on every run from the
-sheets that are written, and they cover the sheets of their own
-workbook only: `prism_sv_same_breakpoint.xlsx` has its own `glossary`
-sheet. When a sheet or column is added or changed, update its text
-there. Column widths are set from the content (`auto_widths`: the
-95th percentile of the cell lengths, at most 50 characters); the
-sheets and columns that hold long text have fixed widths
-(`TEXT_WIDTHS`, `COL_WIDTHS`). The main rules:
+packages `tidyverse`, `fs`, `openxlsx`), which reads the PURPLE purity
+and QC files and the Virus Interpreter, CHORD, SIGS, LILAC, PEACH and
+QSEE tables of every group and writes
+`res/prism/cohort/prism_report.xlsx` and one CSV per table in `data/`.
+It applies no significance test and leaves no sample out. The sheets
+are, in order: `samples`, `cohort_summary`, `viruses`, `qc`,
+`signatures`, `hla`, `summary_full`, `manifest` and `glossary`.
+Mutations, copy number events and structural variants are not in the
+report (user decision 2026-12-11; until then it had sheets for them,
+built by its own simplified rules): the SV, CNV and SNV reports below
+hold them. The per-sample values that summarize such calls (ploidy,
+whole genome duplication, LOH fraction, TMB, TML, MSI, PURPLE's SV
+count `sv_tmb`, and LILAC's copy number and somatic variant counts
+per HLA allele) are kept as the tools wrote them (user decision
+2026-12-12).
+`manifest` says what each sheet holds and `glossary` explains every
+column once, with the sheets that have it. The texts of both are in
+`scripts/cohortReport.R` (`manifest_text`, `glossary_text`); a column
+without a glossary entry gives a warning in the log. Both are built on
+every run from the sheets that are written. When a sheet or column is
+added or changed, update its text there. Column widths are set from
+the content (`auto_widths`: the 95th percentile of the cell lengths,
+at most 50 characters); `manifest` and `glossary` have fixed widths
+(`TEXT_WIDTHS`). The main rules:
 
 - `cohort_summary` gives each count as `n of N (pct%)`, for all
   samples and per class. `summary_full` has the same counts as
@@ -565,62 +573,21 @@ sheets and columns that hold long text have fixed widths
   median, minimum and maximum of the numeric measures.
 - `MANIFEST` (CSV: `sample_id`, `sample_class`, any other columns)
   sets the class of each tumor sample; without it every sample is
-  `Tumor`. `cohort_summary` gives its counts for all samples and per
-  class.
-- `GENES` (one symbol per line, `#` starts a comment) sets the genes
-  of interest. They get the first sheet.
-- Without `-g` the genes of interest are the genes with a pipeline
-  driver call (LINX driver catalog) of likelihood 0.8 or higher in at
-  least one sample, those called in the most samples first
-  (`DEFAULT_GOI_MIN_LIKELIHOOD` in the R script). The list is written
-  to `res/prism/cohort/genes_of_interest_default.txt`; edit a copy and
-  give it back with `-g`. A rerun without `-g` replaces the file.
-- `genes_of_interest_events` writes every kind of event into the same
-  columns: `event_type`, `event` (what it is), `location`, `support`
-  (the evidence, as text), `caution` (weak support, shared
-  breakpoint), `hmf_driver` and `driver_likelihood`. `hmf_driver` is
-  the pipeline's "reported" flag under a plainer name, in every
-  sheet that has it: TRUE if the event is on the pipeline's list of
-  candidate driver events, which follows the Hartwig driver gene
-  panel (per gene, the kinds of event that count). FALSE does not
-  mean the event was not detected, and TRUE does not mean it is well
-  supported or a likely driver. For copy number events the report
-  sets it from the driver list (`drivers` sheet). The kinds
-  are mutation, amp, partial_amp, deep_del, loh, disruption and
-  fusion. A partial amplification (maximum copy number of the gene
-  above 3 x ploidy, minimum not) is listed in this sheet only;
-  `gene_cn` has no row for it. A fusion gives one row for each of
-  its genes that is a gene of interest.
-- Somatic variants are the PASS records of `purple.somatic.vcf.gz`
-  with a missense, inframe, nonsense, frameshift or splice effect on
-  the canonical transcript (PAVE `IMPACT` field).
-- Copy number events use PURPLE's driver rules for every gene:
-  amplification above 3 x sample ploidy, deep deletion below 0.5
-  copies, LOH below 0.5 minor allele copies.
-- Disruptions are LINX's disruptive breakends on canonical
-  transcripts, with breakpoint, SV type, junction copy number and
-  read support (from `purple.sv.vcf.gz`). `weak_support` marks SVs in
-  a LINX cluster of category `ARTIFACT`.
-- `same_bp_flag` marks a breakpoint (chromosome, position,
-  orientation) found in more than one sample. They are listed in a
-  workbook of their own, `prism_sv_same_breakpoint.xlsx`, not in the
-  report.
-- Events on chrX and chrY are removed for every sample that does not
-  have both a value in a manifest column named `sex` and a matched
-  normal. The sex PURPLE infers is not reported. The rule keeps the
-  many X/Y events of such samples out of the tables. An event in a
-  gene of the list given with `-g` is kept for every sample, in every
-  sheet (`gene_cols` of `redact_xy` in the R script). Without `-g` there is
-  no exception: the default list is made after the rule is applied.
+  `Tumor`. Its other columns are copied to `samples` as written.
+- The run stops if no group has a PURPLE purity file, if the manifest
+  has no `sample_id` or `sample_class` column, if a sample of the run
+  is missing from the manifest or listed twice, or if a `sample_class`
+  is empty. Manifest rows of samples that are not in the run are
+  dropped without a message.
+- `matched_normal` is PURPLE's `runMode` (`TUMOR_GERMLINE`).
+- `qc` lists the QSEE measures with status WARN or FAIL.
 - DPYD status is from PEACH, which needs the normal; samples without
   one show `not assessed`.
-- The driver gene panel (for `panel_role` and the LOH rows of `gene_cn`) is read
-  from `ref_data_hmf_data_path` in the newest
-  `OUT_DIR/pipeline_info/params_*.json`.
 
 The log `cohortReport.<jobid>.out` is moved to `OUT_DIR/logs/other/`
-at the end of the job. A rerun replaces the workbooks and the CSVs. The
-job asks for 2 CPUs, 16 GB and 1 hour; 14 groups took under a minute.
+at the end of the job. A rerun replaces the workbook and the CSVs it
+writes and deletes no other file. The job asks for 2 CPUs, 16 GB and
+1 hour; 14 groups took 3 seconds (job 18936157, 2026-12-12).
 
 To build the cohort tables (once per site, download the region tracks
 and population SV call sets on the login node and reduce the call sets
@@ -800,19 +767,31 @@ Then build the SV report, the workbook people read (about a minute;
 rerun after every `postOA.sh` build):
 
 ```bash
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
-It reads only `res/prism/db/sv_cohort_filtered.parquet` and writes
-`res/prism/sv/prism_sv_report.xlsx` (sheets `fusions_real`, `genes`,
-`events_hc`, `events_all`, `rule`, `glossary`) and
+It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
+data and known fusion file LINX used (from LINX's task scripts under
+`OA_DIR`, default `out`), and writes
+`res/prism/sv/prism_sv_report.xlsx` (sheets `recurrent_gene`,
+`fusion_events`, `genes`, `events_hc`, `events_all`, `rule`,
+`glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
 fusions come from LINX; five flags mark evidence that an event may not
 be a real tumor event (split reads in the group's own normal, the same
 event in another group's calls or BAMs, a population SV site matching
 both breakpoints, a LINX ARTIFACT cluster, a low-mappability or
 blacklisted region), and events with no flag are the high-confidence
-set. LINX's gene columns are not the nearest gene: LINX attaches genes
+set. `recurrent_gene` counts, for each fusion partner gene (any
+biotype), the tumors with an in-frame coding fusion of it and with any
+fusion of it, each gene once per tumor. The other summary sheets keep
+protein-coding genes only (by the Ensembl
+biotype of the canonical transcript): `genes` lists protein-coding
+genes, `fusion_events` fusions with at least one protein-coding partner,
+one row per fusion per tumor (with the band of each partner, LINX's
+frame, what the join would encode, the transcripts and exons joined,
+the break positions and the SV events), `events_hc` high-confidence
+events with a protein-coding gene. LINX's gene columns are not the nearest gene: LINX attaches genes
 containing a breakend or starting up to 100 kb after it, and none on
 the 3' side. `docs/SV_REPORT.md` describes the report, the flags and
 the LINX rules in full.
@@ -843,24 +822,58 @@ It writes `res/prism/cnv/orange_cnv_report.xlsx` (sheets
 germline gain or deletion and every arm gain or loss ORANGE lists, with
 the ORANGE fields unchanged and the PURPLE values each was built from,
 and the driver gene panel the run used. It stops if any
-ORANGE value differs from what ORANGE's rules give from the PURPLE
-files. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
-driver rules.
+ORANGE value except the expression fields and `plotFilename` differs
+from what ORANGE's rules give from the PURPLE files. After that check
+it leaves out the gain/deletion records of genes in PAR1 and PAR2
+(user decision of 2026-12-05; CRLF2 and PPP2R3B on the panel), whose
+copy number PURPLE 4.4 cannot call reliably, and then the gain/deletion and arm records on chrX and chrY
+of every tumor without a matched normal (user decision of 2026-12-11):
+the sex of such a tumor is called from the tumor alone, and the chrX
+and chrY calls depend on it. `docs/CNV_REPORT.md` describes it, with
+PURPLE's copy number driver rules (the chrX and chrY rule: 3.7).
 
-Then build the unified SV + CNV report from the SV report and the
-ORANGE CNV report (seconds):
+Then build the Prism CNV report (as a job or on a compute node; under
+a minute; needs only `res/prism/db/samples.tsv`):
 
 ```bash
-Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
-It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` (sheets `genes`,
-`gene_by_tumor`, `records`, `about`, `glossary`) and a CSV of each of
-the first three: tumor counts per gene (every gene with a record, no
-tumor-count cutoff), one row per gene and tumor, and every SV event,
-copy number segment and arm record by position.
-`docs/SV_CNV_REPORT.md` describes it; `docs/SV_CNV_ISSUES.md` lists its
-limits.
+It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
+`events_hc`, `arms`, `samples`, `all_events`, `about`,
+`glossary`) and `prism_cnv_gene_events.csv` (`all_events`): the
+somatic AMP, PARTIAL_AMP, DEL, HET_DEL and LOH events of every gene of
+PURPLE's gene table in every tumor, by PURPLE's own rules applied to
+all genes instead of only the driver gene panel, with no REPORTED
+selection. `genes` counts the tumors with AMP or DEL per gene, from
+`events_hc`, the AMP rows above the threshold and the DEL rows, of
+protein-coding genes, that PURPLE's QC rule keeps; `all_events` keeps every record, with that QC
+rule as a column; `arms` has every chromosome arm with ORANGE's call.
+It stops unless its
+records for the panel genes are exactly PURPLE's catalog rows. Genes in
+PAR1 and PAR2 are left out, and so are chrX and chrY (genes and arms)
+of tumors without a matched normal; there is no germline copy number.
+`docs/CNV_REPORT.md` section 5 describes it; `docs/SV_CNV_ISSUES.md`
+section 1 lists what it leaves open.
+
+Then the two small variant reports (as a job; they read every somatic
+VCF; under a minute together):
+
+```bash
+Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+```
+
+The first writes `res/prism/snv/orange_snv_report.xlsx`: every ORANGE
+somatic variant and MUTATION driver, fields unchanged, each recomputed
+from the PURPLE files. The second writes
+`res/prism/snv/prism_snv_report.xlsx` (sheets `genes`, `events_hc`,
+`samples`, `about`, `glossary`) and `prism_snv_events.csv`: every PASS
+somatic variant with a protein-changing canonical effect in a
+protein-coding gene, with PURPLE's REPORTED flag as the column
+`driver` instead of a filter. It stops unless PURPLE's REPORTED flags
+and catalog MUTATION rows are what PURPLE's rules give. No germline
+variants in either. `docs/SNV_REPORT.md` describes both.
 
 ## 8. Optional controls
 

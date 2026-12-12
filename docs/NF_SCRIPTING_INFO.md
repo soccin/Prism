@@ -563,6 +563,9 @@ Values that appear in more than one file and must agree:
   `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
   `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and twice in
   `conf/iris.config` (`beforeScript` and `runOptions`).
+  `scripts/popSvSites.sh`, a once-per-site job that does not depend on
+  the pipeline, uses its own root,
+  `/localscratch/soccin/popSvSites/$SLURM_JOB_ID`.
 - The pipeline version: `-revision` in the run script and the reference
   data path in the genome config.
 
@@ -577,7 +580,8 @@ Copy Prism's files into the new repo, then change:
 - **Temp root** `/localscratch/soccin/oncoanalyser`: in the run script,
   `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
   `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and `beforeScript`
-  and `runOptions` in `conf/iris.config`.
+  and `runOptions` in `conf/iris.config`. `scripts/popSvSites.sh` has
+  its own root (`/localscratch/soccin/popSvSites/$SLURM_JOB_ID`).
 - **`conf/ENV.sh`:** `NXF_HOME` and `NXF_WORK` go under
   `/scratch/core001/bic/socci/<Pipeline>/`. Set `NXF_VER` from the new
   pipeline's `manifest.nextflowVersion` (section 12). Keep the three
@@ -671,9 +675,10 @@ From oncoanalyser 3.0.0; look up the new pipeline's values.
     1 on a Circos plot error (data, not memory). The retry-once rule
     reran it on 192 GB as intended.
   - The config in the run checkout was the same as on `master`.
-- **Not yet tested** (the resume ran no alignment or SAGE task):
-  SAGE somatic on 24 CPUs, `queueSize = 200`. Listed in `ISSUES.md`
-  for the next full run.
+- **Not yet checked** (the resume ran no alignment or SAGE task):
+  SAGE somatic on 24 CPUs, `queueSize = 200`. Both ran in the full
+  rerun of 2026-11-29 to 11-30; its trace is not yet checked
+  (`ISSUES.md` 2).
 - Record results here when these are run.
 
 ## 15. Working with this user

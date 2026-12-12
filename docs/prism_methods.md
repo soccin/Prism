@@ -16,7 +16,8 @@ the input of every step here is the finished `out/` folder.
 Post-pipeline steps do not infer biology. They preserve what the tools
 wrote:
 
-- no record is removed;
+- no record is removed from the cohort tables and the SV table
+  (`postOA.sh`);
 - every value a tool wrote can be recovered from the output exactly
   (the SV table reshapes some fields for analysis, section 1.2; the
   check in section 1.4 rebuilds every source value from it);
@@ -24,11 +25,58 @@ wrote:
 - a confidence tier, if one is ever added, is a column, never a filter;
 - an error stops the run; nothing fails silently.
 
-The SV report (section 2) has a confidence column and two user-decided
-exceptions in its summary sheets only (same-gene LINX fusions left out
-of the fusion sheet and gene fusion counts; genes in fewer than 2
-tumors left out of the genes sheet); its events sheet keeps every PASS
-event with every value it shows.
+Reports select only by documented, dated user decisions, and each
+report states what it selects. The SV report (section 2) has a
+confidence column and two user-decided exceptions in its summary
+sheets only (same-gene LINX fusions left out of the fusion sheet and
+gene fusion counts; genes in fewer than 2 tumors left out of the genes
+sheet); its events sheet keeps every PASS event with every value it
+shows. The Prism CNV report (section 5) likewise selects in its first
+two sheets only (user decisions of 2026-12-05: AMP above the threshold
+and DEL, of protein-coding genes, that PURPLE's QC rule keeps); its
+`all_events` sheet keeps every record, except the copy number records
+left out below. The Prism SNV report (section 7) keeps only PASS somatic variants with
+a protein-changing canonical effect in protein-coding genes (user
+decisions of 2026-12-07) and has no sheet of all records; the PURPLE
+somatic VCF holds the rest.
+
+**Exception: records known to be unreliable.** Sometimes a tool's
+output is wrong for a whole class of records, and the error cannot be
+undone after the pipeline. Kept in a report, such records read as
+calls, and a reader cannot tell them from real events. PURPLE's PAR
+copy number is the example: only after a long check was it found to
+be likely false in many tumors. A report may then leave out the class,
+under all of these conditions:
+
+- the cause is checked in the tool's source at the tag the run used
+  and in the run's files, or, for an input the run cannot verify,
+  shown from the run's files;
+- the user has made a dated decision;
+- the class is defined by a fixed rule (a region, a sample property),
+  not record by record;
+- the rule is applied after every check against the tool's files;
+- each report states the rule and the number of records left out;
+- the records stay in the tool's files, and in the SV table where it
+  holds them;
+- the case is checked again after a tool upgrade.
+
+Two cases, both copy number only:
+
+1. PAR1 and PAR2 (user decision of 2026-12-05). PURPLE 4.4 gives all
+   of chrX one germline copy in a male, the PAR included, where there
+   are two (`SV_CNV_ISSUES.md` 1.2). The ORANGE CNV report (section 4)
+   and the Prism CNV report (section 5) leave out the copy number
+   records of genes in PAR1 and PAR2, in every tumor. A tool error.
+2. chrX and chrY of tumors without a matched normal (user decision of
+   2026-12-11). Both sex calls of such a tumor come from the tumor
+   alone, and the chrX and chrY calls depend on the sex, so a wrong
+   sex call cannot be told apart from a real event. Both CNV reports
+   leave out these records (sections 4 and 5). An input the run cannot
+   verify, not a tool error.
+
+SV events and small variants are kept in every report (no PAR or
+chrX/chrY rule). The Prism CNV report has no germline copy number
+(user decision of 2026-12-05).
 
 ## Software
 
@@ -36,11 +84,14 @@ event with every value it shows.
 |---|---|---|
 | nf-core/oncoanalyser | 3.0.0 (`v3.0.0-g7c74c87`), Nextflow 25.10.4 | `out/pipeline_info/nf_core_oncoanalyser_software_mqc_versions.yml` |
 | ESVEE | 2.0.1 | same file |
+| SAGE | 5.0.2 | same file |
+| PAVE | 1.9 | same file |
 | PURPLE | 4.4 | same file |
 | LINX | 2.3.1 | same file; also `samples.tsv` column `linx_version` |
+| ORANGE | 5.0.1 | same file |
 | R | 4.5.1 | `Rscript` on the `PATH` of the job |
 | Bioconductor | 3.22: GenomicRanges 1.62.1, IRanges 2.44.0, S4Vectors 0.48.1 | same |
-| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `svCnvReport.R`), readxl 1.5.0.1 (`svCnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`) | same |
+| CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R`, `prismSnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`, `orangeSnvReport.R`) | same |
 | Python | 3.10.14, pyarrow 25.0.1 | `python3` on the `PATH` of the job |
 | pysam | 0.24.0 (its own htslib 1.23.1) | `python3` on the `PATH` of the `bamEvidence.sh` job |
 | bcftools | 1.20 | `/admin/software/bcftools/bcftools-1.20/bin/bcftools` (`BCFTOOLS` in `popSvSites.sh` and `spotCheckSvCohort.R`); first line of the `popSvSites.sh` log |
@@ -53,7 +104,7 @@ To record them for a run, use the same environment as the job and run
 (a few seconds):
 
 ```
-Rscript --vanilla -e "cat(R.version.string, '\n'); for (p in c('BiocVersion', 'GenomicRanges', 'IRanges', 'S4Vectors', 'tidyverse', 'dplyr', 'readr', 'tidyr', 'stringr', 'purrr', 'fs', 'nanoparquet', 'openxlsx', 'readxl', 'jsonlite')) cat(p, as.character(packageVersion(p)), '\n')"
+Rscript --vanilla -e "cat(R.version.string, '\n'); for (p in c('BiocVersion', 'GenomicRanges', 'IRanges', 'S4Vectors', 'tidyverse', 'dplyr', 'readr', 'tidyr', 'stringr', 'purrr', 'fs', 'nanoparquet', 'openxlsx', 'jsonlite')) cat(p, as.character(packageVersion(p)), '\n')"
 python3 -c "import sys, pyarrow; print(sys.version.split()[0], 'pyarrow', pyarrow.__version__)"
 python3 -c "import pysam, pysam.version; print('pysam', pysam.__version__, 'htslib', pysam.version.__htslib_version__)"
 samtools --version
@@ -127,8 +178,10 @@ exist, if the Prism folder cannot be found, if `Rscript` is not on the
 | `linx_version` | the `version=` line of `linx/somatic_annotations/linx.version` |
 
 The script warns (it does not stop) when `run_mode` and `normal_id`
-disagree. Step 2 treats a group as matched when `normal_id` is not
-empty.
+disagree. The steps define a matched group differently: step 1 by
+`run_mode` `TUMOR_GERMLINE` (which groups get germline tables), step 2
+by a `normal_id` that is not empty. In the second run of the cohort
+they agree for all 14 groups (8 matched, 6 tumor-only).
 
 **Tables.** For each LINX table, the per-sample files of all groups are
 stacked into `data/linx_<mode>_<table>.tsv.gz`:
@@ -136,7 +189,8 @@ stacked into `data/linx_<mode>_<table>.tsv.gz`:
 - somatic, every group: `svs`, `clusters`, `links`, `breakend`,
   `fusion`, `drivers`, `driver_catalog`, from
   `linx/somatic_annotations/<sample_id>.linx.<table>.tsv`;
-- germline, matched groups: `svs`, `breakend`, `disruption`,
+- germline, matched groups (`run_mode` `TUMOR_GERMLINE`): `svs`,
+  `breakend`, `disruption`,
   `clusters`, `links`, `driver_catalog`, from
   `linx/germline_annotations/<sample_id>.linx.germline.<table>.tsv`.
 
@@ -194,9 +248,6 @@ that file is in the table, whatever its FILTER value.
 
 Every file is read as text (`col_character`, no quote handling, no
 value turned into NA), so values reach the table exactly as written.
-Exception: the BED region tracks and the RepeatMasker file are read as
-text with readr's default quote and NA handling, so a label written
-`NA` or in double quotes would not be kept as written.
 The one exception is the VCF missing value `.`: in QUAL, FILTER, INFO
 and FORMAT it is stored as an empty cell. The BAM read counts and the
 population sites are Prism's own intermediate files: their numbers are
@@ -210,14 +261,16 @@ read as numbers, `NA` (BAM counts) and `.` (sites) as missing.
    LINX; the ESVEE check below confirms it for every record.
 2. Two records form one event when each one's INFO `MATEID` is the
    other's ID. A `MATEID` that is not reciprocal stops the script. A
-   record whose `MATEID` names an ID that is not in the file is treated
-   as a one-breakend event.
+   record whose `MATEID` names an ID that is not in the file gets no
+   mate here, but its `MATEID` then fails rule 1 of Unpacking (it
+   differs from the empty `end_id`), so the script stops.
 3. The start of a two-breakend event is the record that comes first in
    the VCF; the other is the end.
 4. A record without a mate (a single breakend, or a breakend PURPLE
    inferred from copy number, FILTER `INFERRED`) is a one-breakend
    event: it is the start, and every `end_*` column is empty, except
-   `end_linx_bnd_*` where LINX wrote end rows for it (see Joins).
+   `end_linx_bnd_*` and `end_gene_role` where LINX wrote end rows for
+   it (see Joins).
 5. The script stops unless 2 x (two-breakend events) + (one-breakend
    events) = the number of records, so every record is in exactly one
    row.
@@ -239,7 +292,8 @@ Column order:
    stored once, without a `start_`/`end_` prefix (see Unpacking, rule
    5);
 4. every `start_*` column, then every `end_*` column (the same set of
-   columns for each breakend);
+   columns for each breakend, except `end_info_PURPLE_AF`, whose start
+   counterpart is in the lead block);
 5. the per-event LINX columns (`linx_*`);
 6. the `xs_pair_*` columns, then the per-event population SV columns.
 
@@ -374,9 +428,11 @@ values copied from a tool keep the tool's spelling (LINX writes
   checks every fusion: the name must be `<5' gene>_<3' gene>`, or, for
   an enhancer partner on the 5' side, `@<region>_<3' gene>`; anything
   else stops it. LINX names enhancer partners by region (`@IGH`,
-  `@IGK`, `@BCL11B`) while the breakend's gene is another: in this
-  cohort 12 of 1,171 fusions, all `ENHANCER_PROMISCUOUS`, e.g.
-  `@IGH_PSD3` with 5' breakend gene IGHA1, `@BCL11B_LRP12` with RPL3P4.
+  `@IGK`, `@TRB`, `@BCL11B`; any `@` name is accepted) while the
+  breakend's gene is another: in this
+  cohort 29 of 2,158 fusions, all `ENHANCER_PROMISCUOUS`, e.g.
+  `@BCL11B_LRP12` with 5' breakend gene RPL3P4, `@BCL11B_FOXD2` with
+  LINC02914.
 - **Gene roles.** Each `breakend.tsv` row's `gene` is looked up in the
   driver gene panel (`DriverGenePanel.38.tsv`; 514 genes: 207 ONCO, 307
   TSG). The roles are collapsed from the same rows in the same order as
@@ -385,9 +441,8 @@ values copied from a tool keep the tool's spelling (LINX writes
   by element against the panel). The script stops if the panel is
   missing, lists a gene twice, or has a `likelihoodType` other than
   ONCO or TSG. The roles are Hartwig's pan-cancer calls, mostly from
-  solid tumors: JAK1 and ERBB4 are TSG there, while JAK1 is activated
-  in some T-cell lymphomas. The role says nothing about the effect of
-  this event.
+  solid tumors; a gene's role can differ in other tumor types. The role
+  says nothing about the effect of this event.
 - **Links.** A link is listed on its `lowerSvId` and, if different, on
   its `upperSvId`.
 - **Cluster drivers.** `drivers.tsv` rows are listed on every event of
@@ -526,16 +581,18 @@ labels are taken in file order, separately in each column, so element k
 of `region_rmsk_name` need not belong to element k of
 `region_rmsk_class`.
 
-The population site ID lists are not checked for `|` (the check above
-is in the LINX list code only). None of the four site tables contains
-a `|` (checked on 2026-11-23).
+The population site ID lists and the RepeatMasker labels are not
+checked for `|` (the check above is in the LINX list code only). None
+of the four site tables contains a `|` (checked on 2026-11-23); the
+RepeatMasker file was not checked.
 
 **Empty cells.** In the TSV an empty cell is a missing value; in the
 Parquet copy it is null. A cell is empty when: the column is an
-`end_*` column of a one-breakend event (except LINX end rows, see
-Joins); the record has no such INFO or FORMAT key, or the VCF has `.`;
-the group is tumor-only (`normal_*`, `own_germline_*`, `bam_normal_*`);
-the record is `INFERRED` (`esvee_bnd_*`); the event is not in LINX
+`end_*` column of a one-breakend event (except `end_linx_bnd_*` and
+`end_gene_role` where LINX wrote end rows, see Joins); the record has
+no such INFO or FORMAT key, or the VCF has `.`; the group is
+tumor-only (`normal_*`, `own_germline_*`, `bam_normal_*`); the record
+is `INFERRED` (`esvee_bnd_*`); the event is not in LINX
 (`linx_*`); there is no source row for a list; there is no interval or
 group to list; a BAM measure is not defined for the breakend (no mate,
 no reads; see BAM evidence); or a population rule does not apply to the
@@ -734,9 +791,9 @@ do not mark or remove anything.
 **Recount, `bamEvidence.sh` and `scripts/bamEvidence.py`.** One SLURM
 array task per BAM: every `OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam`
 (the REDUX output, duplicates marked), in sorted path order; in this
-project 23 BAMs (14 tumors, 9 normals). Each task counts its BAM at
+project 22 BAMs (14 tumors, 8 normals). Each task counts its BAM at
 every breakend of the cohort: every record of every group's
-`purple.sv.vcf.gz`, all FILTER values (32,965 records), not only the
+`purple.sv.vcf.gz`, all FILTER values (45,959 records), not only the
 records of its own group. Output:
 `res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`, one row per
 record: `group_id`, `id` (VCF ID) and the nine measures below, `NA`
@@ -774,8 +831,9 @@ pairs 1000 bases.
 This is a recount from the alignments, not a copy of ESVEE's counts.
 ESVEE assembles the reads, so it also counts reads that extend into an
 inserted sequence or a repeat without a clip at POS; `clip_n` and
-`split_n` can be lower than the VCF's `SF`. Measured on the NKTCL run
-(2026-11-25): `bam_tumor_split_n` is 0 at both breakends for 4,940 of
+`split_n` can be lower than the VCF's `SF`. Measured on the first run
+of this cohort (2026-11-25; not redone on the current run):
+`bam_tumor_split_n` is 0 at both breakends for 4,940 of
 the 10,145 two-breakend PASS events, all of which have `SF` of 1 or
 more (750 have more than 50). A `split_n` of 0 in another BAM is
 therefore not evidence that the event is absent there
@@ -786,7 +844,10 @@ A task stops if the read groups of its BAM do not all name the sample
 does not have exactly one ALT, if an ID occurs twice in a VCF, if ALT neither starts nor ends
 with REF, if a `MATEID` names no record, if a breakend's chromosome is
 not in the BAM, or if the array has a different number of tasks than
-there are BAMs.
+there are BAMs. `bamEvidence.sh` also stops if `res/prism/db/samples.tsv`
+is missing or empty, if there is no BAM under `OUT_DIR/*/alignments`,
+if it cannot find the Prism folder, or if `python3` cannot import
+`pysam`.
 
 **In the table.** For each breakend (`start_` or `end_` in front):
 
@@ -797,7 +858,7 @@ there are BAMs.
 | `bam_other_normals_<summary>`, `bam_other_tumors_<summary>` | over the normal BAMs, or the tumor BAMs, of all other groups, at this record: `n` the number of BAMs; `clip_samples`, `split_samples`, `disc_samples` the number of them with `clip_n`, `split_n`, `disc_n` above 0; `split_reads`, `disc_reads` the sums of `split_n` and `disc_n` |
 
 In this cohort `bam_other_tumors_n` is 13 on every breakend, and
-`bam_other_normals_n` is 8 for a matched group and 9 (every normal) for
+`bam_other_normals_n` is 7 for a matched group and 8 (every normal) for
 a tumor-only group. The `split_*` summaries are empty where the
 breakend has no mate, the `disc_*` summaries where `disc_n` is not
 measured (the geometry is the same in every BAM).
@@ -810,11 +871,12 @@ PURPLE records one to one. The joins to the events are one to one, and
 `bam_tumor_depth` must be non-empty on every breakend.
 
 htslib warns "The index file is older than the data file" for several
-BAMs and one PURPLE SV VCF. In `out/` these index files have earlier
-modification times than their data files (for example a 174 GB BAM:
-index and the other files of its folder 13:40:06, BAM 13:56:25, all on
-2026-11-18). The warning compares file times only; the indexes were
-not rebuilt or compared with their files.
+BAMs (and, in the first run of the cohort, one PURPLE SV VCF). In
+`out/` these index files have earlier modification times than their
+data files (first run, for example a 174 GB BAM: index and the other
+files of its folder 13:40:06, BAM 13:56:25, all on 2026-11-18; the
+current run gives the same warning). The warning compares file times
+only; the indexes were not rebuilt or compared with their files.
 
 #### Population SV call sets
 
@@ -1015,12 +1077,18 @@ The table (TSV and Parquet) and the dictionary replace their rows in
     `bam_tumor_depth` is empty on a breakend (see BAM evidence);
 21. a population site table is missing, has other columns, or has an
     AF that is neither one number nor `.` (see Population SV call
-    sets).
+    sets);
+22. an input file is missing (the reader's error names it):
+    `samples.tsv` or a stacked LINX table of step 1; a group's PURPLE
+    somatic or germline SV VCF, ESVEE `breakend.tsv` or ESVEE
+    unfiltered VCF; `tracks.tsv` or a track file of `TRACK_DIR`; or a
+    Hartwig region file of `HMF_DIR`.
 
 Not checked by the script: that `drivers.tsv` cluster IDs are in `clusters.tsv`
 (`docs/scripts/checkLinx.R` checks it); that `MATEID` is reciprocal
 in the cross-sample sets; that `sample_id` is unique over groups (which
-`event_key` assumes); that a population site ID contains no `|`.
+`event_key` assumes); that a population site ID or a RepeatMasker
+label contains no `|`.
 
 The computed columns (region tracks, cross-sample counts, BAM evidence,
 population matches) are not recomputed by step 4, which rebuilds the
@@ -1111,8 +1179,10 @@ then use the dictionary's `type` and `list_sep` to convert.
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]
 ```
 
-`HMF_DIR` (for the driver gene panel) defaults to the Hartwig resource
-folder of the run, as in `postOA.sh`; `postOA.sh` passes it.
+`OUT_DIR` defaults to `out` and `DB_DIR` to `res/prism/db` next to
+`OUT_DIR`. `HMF_DIR` (for the driver gene panel) defaults to the
+Hartwig resource folder of the run, as in `postOA.sh`; `postOA.sh`
+passes it.
 
 `postOA.sh` runs it as its last step and fails if any check fails (exit
 status 1). It can also be run on its own after a change to `svCohort.R`
@@ -1132,23 +1202,36 @@ Per group, each check must be TRUE:
 | `info_equal` | the rebuilt INFO key=value pairs equal the VCF INFO of each record (flags as `true`) |
 | `format_equal` | the rebuilt FORMAT values of the tumor and the normal equal the VCF |
 | `esvee_equal` | every column of every ESVEE `breakend.tsv` row of a record equals the rebuilt value (StrandBias: FORMAT SB of each sample, within 0.005); `INFERRED` records have no ESVEE row |
-| `linx_ok` | events in LINX = LINX `svs.tsv` rows, and every event with `linx_start_is_vcf_start` FALSE has both breakends at one position |
+| `linx_ok` | the number of events in LINX equals the number of the group's LINX `svs.tsv` rows (a count; the values are compared by `linx_tables_equal`), and every event with `linx_start_is_vcf_start` FALSE has both breakends at one position |
 | `linx_bnd_coords_ok` | every LINX breakend row, placed by `isStart`, has the coordinates of the end it is placed on (end rows of one-breakend events are counted, not compared: LINX writes them at a location that is not a VCF record) |
 
 Over the whole table:
 
 | Check | What it compares |
 |---|---|
-| `linx_tables_equal` | every LINX value in the table, as text, against the stacked LINX tables (`data/linx_somatic_*.tsv.gz`), each source row exactly once and nothing extra: the `linx_*` columns against `svs`; the `linx_cluster_*` columns, once per cluster, against `clusters`; the per-transcript rows rebuilt from the start and end lists against `breakend`; the fusions from their 5' side and from their 3' side, each on the SV of LINX's breakend ID, against `fusion`; the links from the lower and from the upper SV against `links`; the drivers of each event's cluster against `drivers` (the same list on every event of a cluster; drivers with no SV cluster are counted, not in the table) |
+| `linx_tables_equal` | every LINX value in the table, as text, against the stacked LINX tables (`data/linx_somatic_*.tsv.gz`), each source row exactly once and nothing extra: the `linx_*` columns against `svs`; the `linx_cluster_*` columns, once per cluster, against `clusters`; the per-transcript rows rebuilt from the start and end lists against `breakend`; the fusions from their 5' side and from their 3' side, each on the SV of LINX's breakend ID, against `fusion`; the links from the lower and from the upper SV against `links`, each link listed on an SV that is its `lowerSvId` or `upperSvId` (`links_on_sv`); the drivers of each event's cluster against `drivers` (the same list on every event of a cluster; drivers with no SV cluster are counted, not in the table) |
 | `gene_roles_equal` | every element of `start_gene_role` and `end_gene_role` equals the panel's `likelihoodType` of the gene in the same position of `linx_bnd_gene` (empty if not on the panel), and the list lengths equal `linx_bnd_n` |
 | `fusion_genes_equal` | every element of `fusion_gene_5p` and `fusion_gene_3p` equals the `breakend.tsv` gene of the fusion's breakend ID in the same position, and every `linx_fusion_name` is `<5' gene>_<3' gene>` or `@<region>_<3' gene>` |
 | `parquet_equal` | every cell of the Parquet file equals the TSV cell converted to the dictionary type, by a separate implementation in R (nanoparquet) of the conversion in `tsvToParquet.py`; lists compared element by element. Doubles are compared to 1 part in a million (`same_values()`): R's `as.numeric` does not always give the nearest double (`5.754e-03` lands one unit in the last place from the value pyarrow and Python give, checked with exact arithmetic). Conversion errors, which this check is for, are far larger; every other type must be identical |
 
+It stops, before or during the checks, if no `params_*.json` gives the
+default `HMF_DIR`, if the driver gene panel is missing or lists a gene
+twice, or if a LINX list has a different number of elements than its
+count column (`start_linx_bnd_n`, `end_linx_bnd_n`, `linx_fusion_n`,
+`linx_link_n`, `linx_cluster_driver_n`).
+
 It also prints the dictionary's type counts, the columns empty in every
-row, the events by number of breakends, LINX and FILTER, and counts of
-the region and cross-sample columns.
+row, the events by number of breakends, LINX, `linx_start_is_vcf_start`
+and FILTER, and counts of the region and cross-sample columns.
 
 **Results.**
+
+The builds of 2026-11-22 and 2026-11-23 were made on the first
+pipeline run of the cohort (9 groups with a matched normal, 5
+tumor-only), which was later replaced by a second run from FASTQ (8
+with a matched normal, 6 tumor-only). Their numbers are kept as the
+record of how the code was tested. The current table is the build of
+2026-12-05, the last item.
 
 - 2-group test, 2026-11-22: two groups of this project (one with a
   matched normal, one tumor-only; a reduced track folder of 18 tracks
@@ -1249,8 +1332,80 @@ the region and cross-sample columns.
   column dictionary equal to the reviewed copy, every check TRUE
   (`linx_tables_equal`, `gene_roles_equal`, `fusion_genes_equal`,
   `parquet_equal`, all per-group checks); one column empty in every row
-  (`end_info_INFERRED`), as before. This is the table the SV report
-  (section 2) reads.
+  (`end_info_INFERRED`), as before.
+
+- Build of the second run, 2026-12-05 (14 groups: 8 with a matched
+  normal, 6 tumor-only), Prism branch `fix/postoa-01` (commit
+  `3084de9` with the dictionary update below): `postOA.R` alone (job
+  17121976) to write `samples.tsv`, `bamEvidence.sh` (array job
+  17121991, 22 tasks, 22 BAMs (14 tumors, 8 normals) of 45,959 rows
+  each, 1,011,098 rows), then `postOA.sh`. The first `postOA.sh` (job
+  17123188) stopped at the dictionary check as intended: the
+  descriptions of `linx_fusion_n`, `linx_fusion_side`, `linx_link_n` and
+  `linx_cluster_driver_n` had changed, and no type, list separator or
+  other row; the new dictionary was copied over
+  `docs/sv_cohort_filtered.columns.csv`. The second (job 17123359, log
+  `out/logs/other/postOA.17123359.out`): 45,959 VCF records, 28,782
+  events x 458 columns; 61 duplicate columns dropped, 36 event-level
+  columns; column types string 48, integer 186, double 55, boolean 52,
+  `list<string>` 68, `list<integer>` 33, `list<double>` 4,
+  `list<boolean>` 12; one column empty in every row
+  (`end_info_INFERRED`). Every check was TRUE: all per-group checks in
+  all 14 groups, `linx_tables_equal`, `gene_roles_equal`,
+  `fusion_genes_equal` and `parquet_equal`. 21 LINX driver rows belong
+  to no event's cluster and are not in the table. 94 two-breakend events
+  have both breakends at identical coordinates: 8 INV (their LINX
+  breakend rows each placed once, on the end given by `isStart`), 74 DUP
+  whose LINX start is the VCF end (all PASS, all in tumor-only groups)
+  and 12 PON events, which LINX does not analyze. 13 single-breakend
+  events have 16 LINX end rows. Events by number of breakends, LINX and
+  FILTER:
+
+  | Breakends | In LINX | FILTER | Events |
+  |---|---|---|---|
+  | 1 | no | PON | 416 |
+  | 1 | yes | INFERRED | 7,396 |
+  | 1 | yes | PASS | 3,793 |
+  | 2 | no | PON | 780 |
+  | 2 | yes | PASS | 16,397 |
+
+  BAM columns: `start_bam_tumor_split_n` is non-empty on the 17,177
+  two-breakend events, `start_bam_tumor_disc_n` on 13,489 of them, and
+  `start_bam_normal_*` on the 13,821 events of matched groups.
+  `bam_other_tumors_n` is 13 on every breakend, `bam_other_normals_n` 7
+  in a matched group and 8 in a tumor-only group. Gene role elements:
+  start breakends ONCO 459, TSG 1,040, empty 56,789; end breakends ONCO
+  306, TSG 728, empty 34,366. Fusion elements: 4,316 (2,158 fusions:
+  2,069 on one SV, listed twice on it; 89 chained fusions on two SVs,
+  once on each); names `<5' gene>_<3' gene>` 4,258, enhancer-named 58
+  (29 fusions), other 0. 13 distinct reported fusions (group, name).
+  Population matches (of 45,959 breakends, 17,177 two-breakend events
+  and 5,543 DEL, DUP and INV events by VCF `SVTYPE`):
+
+  | Source | Breakends with a site within 100 bases | Events matched by breakpoints | Events matched by reciprocal overlap |
+  |---|---|---|---|
+  | `gnomad_sv` | 22,454 | 1,391 | 1,565 |
+  | `kgp_sv` | 4,220 | 507 | 596 |
+  | `dbvar_nstd166` | 4,478 | 471 | 606 |
+  | `dbvar_nstd200` | 3,704 | 521 | 701 |
+
+  The spot check (section 1.5) was run on this table (job 17123652),
+  with every value equal.
+
+  The same day the table was rebuilt on a commit without uncommitted
+  changes (`8f4ecdd`): `bamEvidence.sh` (array job 17133313), then
+  `postOA.sh` (job 17133318, log `out/logs/other/postOA.17133318.out`).
+  Its log has the same counts as job 17123359 and every check TRUE.
+  The spot check was run again (job 17138519), with every value equal.
+  This rebuild is the current table, the one the SV report (section 2)
+  reads.
+
+  On 2026-12-12, after three description texts changed, `postOA.sh`
+  was run again (job 18947840, commit `617fdb5`, region tracks
+  downloaded again with the md5 sums above): every check TRUE, and
+  `sv_cohort_filtered.tsv.gz`, its Parquet copy and every file in
+  `data/` byte-identical to those of job 17133318; only the column
+  dictionary and `manifest.tsv` differ, in those texts.
 
 #### Changes after review
 
@@ -1313,10 +1468,37 @@ the matching, not the recount (`bamEvidence.py`) or the reduction to
 sites (`popSvSites.sh`, checked by its record counts). Lists are
 compared as sets.
 
-**Result.** Job 13317208, 2026-11-23, on the table of job 13303561
-(log `spotCheck.13317208.out` in the project folder): 300 events, 458
-breakends, 40 of them recounted with samtools. Every value was equal:
-31,772 values in 97 columns.
+**Result.** Job 17138519, 2026-12-05, on the current table of the
+second run of the cohort (`postOA.sh` job 17133318; log
+`out/logs/other/spotCheck.17138519.out`; the same result as job
+17123652 on the first build of that day): 300 events, 480 breakends, 40
+of them recounted with samtools. Every value was equal: 33,840 values
+in 97 columns.
+
+| Check | Columns | Values | Equal |
+|---|---|---|---|
+| `region_bed` | 18 | 8,640 | 8,640 |
+| `region_labels` | 4 | 1,920 | 1,920 |
+| `region_hmf` | 2 | 960 | 960 |
+| `centromere` | 1 | 480 | 480 |
+| `xs_breakend` | 11 | 5,280 | 5,280 |
+| `xs_pair` | 6 | 1,080 | 1,080 |
+| `bam_others` | 12 | 5,760 | 5,760 |
+| `bam_own` | 3 | 120 | 120 |
+| `pop_breakend` | 8 | 3,840 | 3,840 |
+| `pop_event` | 32 | 5,760 | 5,760 |
+
+This table was built with the track readers of `svCohort.R` changed to
+read every value as written (no `NA`, quote or trimming of spaces).
+Before the build both readers were run on every track file
+`svCohort.R` reads (the 18 BED tracks, RepeatMasker and the centromere
+models, every column used): the values were identical in all 20 files.
+
+Earlier results, on the first run of the cohort: job 13317208,
+2026-11-23, on the table of job 13303561 (log `spotCheck.13317208.out`
+in the project folder): 300 events, 458 breakends, 40 of them
+recounted with samtools. Every value was equal: 31,772 values in 97
+columns.
 
 Job 13361310, 2026-11-23, on the 458-column table of job 13347029
 (log `spotCheck.13361310.out`): the same seed, 300 events and 458
@@ -1350,13 +1532,17 @@ confirmed.
 The SV report is the workbook people read about the somatic SVs:
 one row per PASS event with the genes and fusions LINX gives it, five
 evidence flags, and a high-confidence set (events with no flag), plus
-gene and fusion sheets that count tumors over high-confidence and over
-all PASS events. It reads only the SV table of section 1
-(`res/prism/db/sv_cohort_filtered.parquet`) and writes
+a `genes` sheet that counts tumors over high-confidence and over all
+PASS events, a `fusion_events` sheet with one row per LINX fusion per
+tumor, and a `recurrent_gene` sheet that counts tumors per fusion
+partner gene. It reads only the SV table of section 1
+(`res/prism/db/sv_cohort_filtered.parquet`), plus the Ensembl data
+cache and known fusion file LINX used (found from LINX's task scripts
+in `OA_DIR/logs/<group>/`) for gene biotypes and bands, and writes
 `res/prism/sv/prism_sv_report.xlsx` and `prism_sv_events.csv`:
 
 ```
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR]
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
 Its full description is a document of its own, `SV_REPORT.md`: why it
@@ -1373,24 +1559,77 @@ and every LINX fusion of it):
 - LINX fusions whose 5' and 3' breakends are in the same gene join two
   parts of one gene (intragenic rearrangements, which the user treats
   as cryptic splice products), not two genes. They are left out of the
-  fusion sheet, named `fusions_real`, and of the gene fusion counts
-  (96 fusions on 101 events in this run, counted in the `rule` sheet).
+  fusion sheet, now `fusion_events`, and of the gene fusion counts
+  (102 fusions on 107 events in this run, counted in the `rule` sheet).
 - The `genes` sheet lists genes with 2 or more tumors in at least one
   count.
+
+Three more, user decisions of 2026-12-05, also limited to the summary
+sheets (`recurrent_gene`, added 2026-12-10, lists fusion partner
+genes of any biotype): protein-coding genes only, a gene being protein-coding if the
+Ensembl biotype of its canonical transcript in LINX's Ensembl data
+cache is protein_coding. `genes` lists protein-coding genes only;
+the fusion sheet lists fusions with at least one protein-coding partner
+and gives the cytoband of each partner (`band_5p`, `band_3p`, written
+`14q32.33`); `events_hc` lists the high-confidence events with a
+protein-coding gene in a gene column.
+
+User decision of 2026-12-09: the fusion sheet is `fusion_events`, one
+row per LINX fusion per tumor (a `fusion.tsv` row), with LINX's
+`phased`, `join_type` (what the joined transcript would encode, from
+LINX's `breakend.tsv` `codingType` of the two transcripts and
+`phased`: `coding_in_frame`, `coding_exon_skipping`,
+`coding_out_of_frame`, `promoter_swap`, `after_5p_stop`, `enhancer`,
+`other`), the transcripts and fused exons, the break positions, and the
+SV event(s) behind it with their `sv_type`, `tumor_fragments` and
+`high_confidence`; for a fusion made by two SVs these are one value per
+SV joined with `:` (event keys with `;`), 5' SV first. Definitions:
+`SV_REPORT.md` sections 5.6 and 7.
+
+User decision of 2026-12-10: the first sheet is `recurrent_gene`, one
+row per fusion partner gene of `fusion_events` (any biotype) with the
+number of tumors in which it is in a `coding_in_frame` fusion
+(`tumors_coding_in_frame`) and in any fusion (`tumors_all`), each gene
+counted once per tumor, and the tumors behind each count; genes with 2
+or more tumors in at least one count (`SV_REPORT.md` section 7).
 
 The high-confidence set follows the project rule: it is a column
 (`high_confidence`, with `n_flags` and the five `flag_*` columns), and
 the `events_all` sheet keeps every PASS event. The flag rule is the
 user's decision of 2026-11-23.
 
-**Result.** 2026-11-23, on the table of `postOA.sh` job 13376226:
-12,216 PASS events, 4,180 high confidence (no flag); flags set:
-LINX ARTIFACT 4,233, region 3,363, other patients 2,338, population
-1,006, own normal 34 (`SV_REPORT.md` section 6.6).
+**Result.** 2026-12-05, on the table of `postOA.sh` job 17133318
+(second run of the cohort; report job 17133323, log
+`out/logs/other/prismReports.17133323.out`; the same counts as job
+17123653 on the first build of that day, and as the current workbook,
+job 18420342 of 2026-12-10): 20,190 PASS events, 8,697
+high confidence (no flag); flags set: region 5,171, LINX ARTIFACT
+5,101, other patients 3,664, population 1,213, own normal 28
+(`SV_REPORT.md` section 6.6). With the protein-coding selection
+(report job 17131458): `events_hc` 6,211 events, `genes` 3,252 genes,
+`fusions_real` 2,034 fusions; checked against the workbook before the
+change, nothing else differs. On 2026-12-07 the fusion sheet was
+renamed `putative_fusions` (user decision; report job 17556318): every
+sheet and the events CSV equal to the workbook before, apart from the
+name and the glossary description of `name` (`SV_REPORT.md` section 9).
+LINX fusions are predicted from the DNA with no reading frame
+requirement (`LINX_FUSION_DEFS.md`). On 2026-12-09 the fusion sheet was
+replaced by `fusion_events` (user decision; report job 18229522): 2,044
+rows, the (tumor, name) pairs of the sheet before; every value checked
+against LINX's `fusion.tsv` and `breakend.tsv` and the `events_all`
+sheet, the other sheets and the events CSV unchanged (`SV_REPORT.md`
+section 9). By `join_type`: 616 coding_in_frame, 757
+coding_exon_skipping, 72 coding_out_of_frame, 449 promoter_swap, 132
+after_5p_stop, 18 enhancer. On 2026-12-10 `recurrent_gene` was added
+(user decision; report job 18420342): 468 genes, 78 of them in 2 or
+more tumors with a coding_in_frame fusion; recomputed with separate
+code, the other sheets and the events CSV unchanged (`SV_REPORT.md`
+section 9).
 
-**Review.** 2026-11-25: every sheet recomputed from the TSV copy of the
-table with separate code and compared with the workbook, no cell
-different. Checks added to `svReport.R` for a missing column, a missing
+**Review.** 2026-11-25, on the first run of the cohort (12,216 PASS
+events; not redone on the current run): every sheet recomputed from the
+TSV copy of the table with separate code and compared with the
+workbook, no cell different. Checks added to `svReport.R` for a missing column, a missing
 FILTER value, the LINX transcript lists and the fusion entries
 (`SV_REPORT.md` section 9); the workbook is unchanged. The same review
 measured what "no flag" does not cover (`SV_REPORT.md` section 6.7):
@@ -1423,10 +1662,11 @@ the LINX rows the ORANGE code selects, if a record cannot be placed on
 its event, or if `prism_sv_events.csv` does not hold the PASS events of
 the SV table. Full description: `SV_REPORT.md` section 13.
 
-**Result.** 2026-11-25, on the table of `postOA.sh` job 13376226: 9
-fusions on 9 PASS events (3 high confidence), 159 somatic breakend
-records on 152 PASS events (71 high confidence), 2 germline breakends;
-no record on an INFERRED or PON event.
+**Result.** 2026-12-05, on the table of `postOA.sh` job 17133318
+(report job 17133323): 13 fusions on 13 PASS events (5 high
+confidence), 281 somatic breakend records on 271 PASS events (154 high
+confidence), 2 germline breakends; no record on an INFERRED or PON
+event.
 
 ## 4. `scripts/orangeCnvReport.R`: the ORANGE CNV report
 
@@ -1435,9 +1675,11 @@ events (ORANGE 5.0.1 source, `PurpleDataLoader`, `PurpleInterpreter`,
 `GermlineGainDeletionFactory`):
 
 - `purple.somaticGainsDels`: PURPLE somatic driver catalog rows of type
-  AMP, PARTIAL_AMP, DEL, HET_DEL or LOH that are not NOT_REPORTED;
+  AMP, PARTIAL_AMP, DEL, HET_DEL or LOH that are not NOT_REPORTED and
+  have a `cnv.gene.tsv` row of the same gene and transcript;
 - `purple.germlineGainsDels`: REPORTED germline catalog rows with their
-  `germline_amp_del.tsv` rows (groups with a normal only);
+  `germline_amp_del.tsv` rows and a `cnv.gene.tsv` row (groups with a
+  normal only);
 - `purple.armCopyNumberAbberations`: arms of `chromosome_arm.tsv` whose
   mean copy number is above 1.25 or below 0.75 x the expected ploidy.
 
@@ -1445,8 +1687,8 @@ This script collects those records of every sample, with the ORANGE
 fields unchanged, and adds the PURPLE values each was built from (the
 `cnv.gene.tsv` row of the gene, the `germline_amp_del.tsv` rows, the
 arm's mean copy number), plus the driver gene panel PURPLE used (sheet
-`driver_gene_panel`). There is no Prism CNV event table yet, so
-records are not linked to Prism events. It writes
+`driver_gene_panel`). Its somatic records are the rows of the Prism
+CNV report (section 5) with `in_orange_report` TRUE. It writes
 `res/prism/cnv/orange_cnv_report.xlsx`:
 
 ```
@@ -1454,74 +1696,266 @@ Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
 It stops if the JSON records are not exactly the PURPLE rows the ORANGE
-code selects, or if any ORANGE value differs from the value ORANGE's
-rule gives from the PURPLE files. Full description, with PURPLE's
-copy number driver rules (checked at `purple-v4.4`): `CNV_REPORT.md`.
+code selects, or if any ORANGE value except the expression fields
+(`tpm`, `tpmPercentile`, `tpmFoldChange`) and `plotFilename` differs
+from the value ORANGE's rule gives from the PURPLE files. Full
+description, with PURPLE's copy number driver rules (checked at
+`purple-v4.4`): `CNV_REPORT.md`.
 
-**Result.** 2026-11-25: 82 somatic records (AMP 25, PARTIAL_AMP 9,
-DEL 42, LOH 6) in 10 of 14 samples; 54 germline records in 6 of 9
-samples with a normal, all germline amplifications, which PURPLE 4.4
-types GERMLINE_DELETION; 144 arm records (79 GAIN, 65 LOSS).
+**Pseudoautosomal genes left out** (user decision of 2026-12-05). After
+those checks, every somatic and germline gain/deletion record of a gene
+with any base of any `cnv.gene.tsv` transcript in PAR1 or PAR2 is left
+out, in every sample. Regions (GRCh38): chrX and chrY 10,001 to
+2,781,479 (PAR1); chrX 155,701,383 to 156,030,895 and chrY 56,887,903
+to 57,217,415 (PAR2). Reason: PURPLE 4.4 gives all of chrX one germline
+copy in a male, these regions included, so their copy number cannot be
+called reliably (`SV_CNV_ISSUES.md` 1.2). On the driver panel this
+concerns CRLF2 and PPP2R3B; sheet `driver_gene_panel` marks them
+(`par_gene`), and sheet `about` (`par_genes`) gives the rule and the
+number of records left out. Arm records are kept. Details:
+`CNV_REPORT.md` 3.6.
 
-## 5. `scripts/svCnvReport.R`: the unified SV + CNV report
+**chrX and chrY of tumors without a normal left out** (user decision
+of 2026-12-11). After the PAR step, the somatic gain/deletion records
+and the arm records on chrX or chrY of every tumor without a matched
+normal are left out. Reason: both sex calls of such a tumor come from
+the tumor alone, and the calls on chrX and chrY depend on the sex
+(the halved chrX amplification threshold, LOH and DEL on a male's
+single copy, the expected ploidy of the arms); the user does not want
+an uncertain sex call mixed with real events. Tumors with a normal keep
+these records, except those of PAR genes. Germline records exist only
+for tumors with a normal. Sheet `about` (`xy_without_normal`) gives the
+rule and the counts. Details: `CNV_REPORT.md` 3.7.
 
-One workbook with the somatic SV events of the SV report (section 2)
-and the somatic copy number records of the ORANGE CNV report
-(section 4), at two levels: genes and genomic coordinates. The ORANGE
-CNV report stands in for the Prism CNV report, which does not exist
-yet. The script reads the two finished reports, not the pipeline files
-(and PURPLE's `cnv.somatic.tsv` only for the centromere and length of
-each chromosome). Germline records are left out.
+**Result.** Second run of the cohort, report of 2026-12-12: 77 somatic
+records (AMP 23, PARTIAL_AMP 12, DEL 32, LOH 10) in 9 of 14 samples,
+after 6 records of PAR genes (the CRLF2 AMP or PARTIAL_AMP records of
+6 samples) and 8 chrX records of tumors without a normal were left out;
+36 germline records in 5 of 8 samples with a normal, all germline
+amplifications, which PURPLE 4.4 types GERMLINE_DELETION; 133 arm
+records (76 GAIN, 57 LOSS), after 7 chrX and chrY records of tumors
+without a normal were left out.
+
+## 5. `scripts/prismCnvReport.R`: the Prism CNV report
+
+The somatic copy number events of every gene in every tumor, by
+PURPLE's own rules, without the driver selection of PURPLE and ORANGE
+(user decisions of 2026-12-05). The script reads PURPLE's primary
+files, not the ORANGE JSON.
 
 ```
-Rscript --vanilla Prism/scripts/svCnvReport.R [OUT_DIR] [SV_DIR] [CNV_DIR] [SV_CNV_DIR]
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 ```
 
-It writes `res/prism/sv_cnv/prism_sv_cnv_report.xlsx` and one CSV for
-each of the first three sheets:
+It writes `res/prism/cnv/prism_cnv_report.xlsx` (sheets `genes`,
+`events_hc`, `arms`, `samples`, `all_events`, `about`,
+`glossary`) and `prism_cnv_gene_events.csv` (sheet `all_events`).
 
-- `records`: one row per PASS SV event, per copy number segment holding
-  ORANGE gene records (the PURPLE segment with the lowest copy number in
-  each gene; genes on one segment share a row), and per ORANGE arm gain
-  or loss. A segment row names the PASS events with a breakend within 1
-  base of its start and of its end, in the same tumor and chromosome;
-  an SV row names the segments it bounds.
-- `gene_by_tumor`: one row per gene and tumor with any record.
-- `genes`: one row per gene with any record. There is no tumor-count
-  cutoff (user decision of 2026-11-25, replacing a 2-tumor rule: with
-  14 tumors it may be too strict); the count columns are there to
-  filter on.
+Definitions (PURPLE 4.4, `AmplificationDrivers`, `DeletionDrivers`,
+read at `purple-v4.4`), for every row of `cnv.gene.tsv` (one per gene
+and transcript) of every tumor:
 
-Rules set by the user on 2026-11-25:
+- AMP: minimum copy number above ploidy x 3, the threshold halved on
+  chrX if `purple.qc` `AmberGender` is MALE; PARTIAL_AMP: only the
+  maximum above it; failing both, the same test at 0.85 x the
+  threshold gives the type with `amp_candidate` TRUE.
+- DEL: minimum copy number below 0.5; HET_DEL (chr1 to chr22): minimum
+  / ploidy below 0.6; LOH: neither, and minimum minor allele copy
+  number below 0.5. An amplification type and a deletion type can both
+  be given to one gene.
+- 3 and 0.6 are the panel's `amplificationRatio` and
+  `hetDeletionThreshold`, the same for all 514 panel genes; they are
+  used for every gene.
 
-- Every gene count is a number of distinct tumors; a tumor counts once
-  per gene however many records it has.
-- A gene is altered in a tumor when an SV disrupts it, it is a partner
-  in a LINX fusion of two different genes, or ORANGE has an AMP,
-  PARTIAL_AMP, DEL or LOH record for it. A gene only at or near a
-  breakend is not altered.
-- The SV events at the ends of a copy number segment are listed with it
-  and add no count.
-- All PASS events are kept; counts are made over all PASS events and
-  over high-confidence events.
+What PURPLE and ORANGE select, and what this report does instead:
 
-A copy number count is empty, not 0, when ORANGE cannot report that
-kind for the gene (not on the panel, or the panel does not report it).
+- PURPLE applies the rules to the 514 driver panel genes only; here
+  they are applied to every gene.
+- PURPLE drops records without SV support in tumors with QC status
+  WARN_DELETED_GENES or WARN_HIGH_COPY_NUMBER_NOISE; `all_events` keeps
+  them and marks them (`purple_qc_rule`: `not applied`, `met`, `not
+  met`); `events_hc` and `genes` leave them out.
+- ORANGE lists only REPORTED rows (the panel reports that type for the
+  gene); here every row is kept and ORANGE's are marked
+  (`in_orange_report`).
+- No germline copy number (germline reporting can need IRB approval).
+- Rows of the 40 genes in PAR1 or PAR2 are left out (section 4).
+- Then the chrX and chrY rows, genes and arms, of tumors without a
+  matched normal are left out (section 4; user decision of
+  2026-12-11). `male_sex_chromosome` rows are therefore all from
+  tumors with a normal.
 
-The script stops if its SV counts differ from sheet `genes` of the SV
-report, if its copy number counts differ from the ORANGE sheet, if a
-gene and tumor pair repeats, or if an altered count is outside the
-range its per-kind counts allow. The altered counts were also
-recomputed by a different route for all genes with no difference, and
-the script was run on 11 changed copies of its inputs, each of which it
-rejected. Full description: `SV_CNV_REPORT.md`. Limits, including what
-the ORANGE copy number data lacks and the Prism CNV report must
-address: `SV_CNV_ISSUES.md`.
+Added columns: `gene_biotype` (the Ensembl biotype of the gene's
+canonical transcript, from the Ensembl data cache PURPLE used,
+`ensembl_trans_exon_data.csv`), `male_sex_chromosome` (chrX and chrY
+rows of a tumor AMBER calls male, where one germline copy makes every
+gene that is not DEL an LOH), `in_driver_panel`, `in_purple_catalog`,
+`in_orange_report`, `purple_qc_rule`, `amp_candidate`,
+`amp_threshold`, `min_copy_number_over_ploidy`, `sample_ploidy`,
+`has_normal`, `amber_gender`, `purple_gender`, `purple_qc_status`.
 
-**Result.** 2026-11-25: 12,427 records (12,216 SV events, 67 copy
-number segments from 82 ORANGE gene records, 144 arm records); all 115
-segment ends with SV support are linked to a PASS event, 72 to a
-high-confidence one; 12,563 gene and tumor rows, 7,402 altered (2,826
-by high-confidence events); 8,249 genes on sheet `genes`, 5,123 altered
-in at least one tumor, 1,450 altered in 2 or more tumors over all PASS
-events and 338 over high-confidence events.
+Sheets (user decisions of 2026-12-05):
+
+- `events_hc`, the main event table: the rows of `all_events`
+  of genes with `gene_biotype` protein_coding, with event AMP above
+  the threshold (no `amp_candidate`) or DEL, that PURPLE's QC rule
+  keeps. PARTIAL_AMP, candidates, HET_DEL, LOH, other genes and the
+  records the QC rule drops are in `all_events` only. Ensembl's
+  protein_coding includes some readthrough genes (named
+  `GENE1-GENE2`) and a few genes with LINC names; they are kept.
+  Immunoglobulin and T-cell receptor gene segments have their own
+  biotypes and are not included.
+- `genes`, first in the workbook: one row per gene of
+  `events_hc`, sorted by `total_count`, high to low. `total_count`
+  is the number of distinct tumors with AMP or DEL of the gene,
+  `amp_count` and `del_count` the tumors with each (no tumor has both
+  for one gene; checked), and `with_normal` is `n/m`: n of the m
+  tumors have a matched normal. No tumor-count cutoff. In `genes` and
+  `events_hc` the band carries the chromosome (`1p36.33`) and there is
+  no `chromosome` column.
+- `all_events`: every record of every gene and type, except those
+  left out as above.
+- `arms`: every `chromosome_arm.tsv` row with ORANGE's GAIN/LOSS call
+  on the arm's mean, except chrX and chrY of tumors without a normal.
+
+Check on every run: for the panel genes, the records the rules keep
+must be exactly the copy number rows of PURPLE's somatic driver
+catalog, with the same likelihood, reportedStatus and copy numbers, or
+the run stops. On 2026-12-05 the script was run on 10 changed copies
+of its inputs, each of which it rejected at the check meant for it,
+and on an unchanged copy, which ran through; a separate script found
+the `in_orange_report` rows equal to the ORANGE CNV report's 85
+somatic records and the `orange_call` arms equal to its 140 arm
+records, recomputed the types of 2,000 random rows per tumor with no
+difference, found every `gene_biotype` equal to the Ensembl data's,
+and rebuilt `events_hc` and the counts of `genes` with no
+difference. After the chrX and chrY rule the rerun of 2026-12-12 was
+compared with that output: every remaining row was unchanged, every
+row gone was a chrX or chrY row of a tumor without a normal, and the
+`in_orange_report` rows and `orange_call` arms still equal ORANGE's 77
+somatic and 133 arm records. Full description: `CNV_REPORT.md`
+section 5; what it leaves open: `SV_CNV_ISSUES.md` section 1.
+
+No report combines SV and copy number by gene: the unified SV + CNV
+report (`scripts/svCnvReport.R`) was removed on 2026-12-05; it is in
+the git history before that date.
+
+**Result.** Second run of the cohort, report of 2026-12-12: 942
+catalog rows reproduced; 97,429 rows (AMP 6,121, 2,924 of them
+`amp_candidate`; PARTIAL_AMP 818, 507; DEL 6,200; HET_DEL 32,613; LOH
+51,677) after 658 rows of PAR genes and then 9,134 chrX and chrY rows
+of the 6 tumors without a normal were left out; 37,384 rows `not met`,
+in 7 tumors; 11,453 `male_sex_chromosome` rows; 572 arms, 133 with an
+ORANGE call. `events_hc`: 2,616 rows (AMP 1,046, DEL 1,570), 2,339
+of them from the 6 tumors without a matched normal; `genes`: 2,345
+protein-coding genes, 261 with 2 or more tumors, at most 4.
+
+## 6. `scripts/orangeSnvReport.R`: the ORANGE SNV report
+
+The small variant records (SNVs, MNVs, indels) of every ORANGE JSON,
+with the fields as ORANGE wrote them, checked against the PURPLE files
+they are built from.
+
+```
+Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+```
+
+It writes `res/prism/snv/orange_snv_report.xlsx` (sheets
+`somatic_variants`, `mutation_drivers`, `driver_gene_panel`,
+`samples`, `about`, `glossary`).
+
+Definitions (ORANGE 5.0.1, `PurpleDataLoader`, `PurpleInterpreter`,
+`PurpleVariantFactory`, read at `orange-v5.0.1`):
+
+- `somaticVariants`: the records of PURPLE's somatic VCF with FILTER
+  PASS and the INFO flag REPORTED, on chr1 to chr22, chrX, chrY, with
+  a tumor read count above 0.
+- `somaticDrivers`: the somatic driver catalog rows that are not
+  NOT_REPORTED; the report lists the MUTATION rows.
+- Every field of every record is recomputed from the VCF record, the
+  catalog, `purity.tsv` and the SAGE plot file names
+  (`SNV_REPORT.md` 2.1); the run stops on any difference
+  or on a record that is not exactly one of these.
+- No germline records (user decision of 2026-12-07: germline reporting
+  needs IRB approval); ORANGE's `germlineVariants` and
+  `germlineDrivers` are not read.
+
+**Result.** 2026-12-07, second run of the cohort: 107 somatic variant
+records and 101 MUTATION driver records (likelihood method DNDS 86,
+BIALLELIC 9, HOTSPOT 6), every field equal to the recomputed value.
+
+## 7. `scripts/prismSnvReport.R`: the Prism SNV report
+
+The somatic variants that change a protein, in every tumor, without
+the driver selection of PURPLE and ORANGE (user decisions of
+2026-12-07). The script reads PURPLE's primary files, not the ORANGE
+JSON.
+
+```
+Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]
+```
+
+It writes `res/prism/snv/prism_snv_report.xlsx` (sheets `genes`,
+`events_hc`, `samples`, `about`, `glossary`) and
+`prism_snv_events.csv` (sheet `events_hc`).
+
+Definitions:
+
+- Rows: PASS records of PURPLE's somatic VCF whose canonical coding
+  effect (PAVE `IMPACT`) is MISSENSE (missense and inframe),
+  NONSENSE_OR_FRAMESHIFT or SPLICE, in genes whose canonical transcript
+  has Ensembl biotype protein_coding (the Ensembl data cache PAVE used,
+  `ensembl_trans_exon_data.csv`).
+- `driver`: PURPLE's REPORTED flag, which marks exactly the variants
+  ORANGE lists. PURPLE 4.4's rule (`SomaticStream`,
+  `SomaticVariantDrivers`, `ReportablePredicate`, read at
+  `purple-v4.4`): a PASS variant of a panel gene that reports somatic
+  variants, a hotspot or with a protein-changing canonical effect or a
+  canonical splice region, and with a hotspot the panel reports or an
+  effect of a type the panel reports for the gene; plus phased
+  variants (`SNV_REPORT.md` section 1).
+- `driver_likelihood`, `driver_likelihood_method`: from the somatic
+  driver catalog MUTATION row of the gene's canonical transcript.
+- `variant_class`: PURPLE's `DriverImpact` from the variant type and
+  canonical coding effect.
+- Tumors without a matched normal are kept; `somatic_likelihood` is
+  PURPLE's `SOM_LH`. No germline variants and no values of the normal
+  sample.
+- `genes`: per gene of `events_hc`, the distinct tumors with a row
+  (`total_count`), with a driver row, and with each variant class;
+  the rows; `with_normal` as `n/m`. No tumor-count cutoff.
+- `purity_adjusted_vaf`: PURPLE's `PURPLE_AF` as written, not capped.
+  PURPLE 4.4 (`PurityAdjuster.purityAdjustedVAF`, called from
+  `SomaticPurityEnrichment`) computes VAF x (p x CN + N x (1 - p)) /
+  (p x max(CN, 0.001)), with VAF the tumor's observed allele
+  frequency, p the purity, CN PURPLE's tumor copy number at the
+  variant and N the chromosome's normal copy number (about 2 on
+  autosomes): the fraction of the tumor's copies that carry the
+  variant, expected between 0 and 1. It exceeds 1 when the reads show
+  more of the variant than tumor cells alone explain (frequent at low
+  purity, since the signal is divided by p) and reaches the tens to
+  thousands where CN is near or below 0. PURPLE then sets
+  `variant_copy_number` to max(0, value x CN). This run: 709 of 2,721
+  rows above 1 (697 from tumors without a matched normal), 20 above
+  10, 12 rows with CN at or below 0 (`SNV_REPORT.md` section 3.7).
+
+Check on every run: the REPORTED flag of every PASS record of every
+tumor, and every MUTATION row of the somatic driver catalog (rows,
+reportedStatus, likelihood method, counts, biallelic, isCanonical,
+category, fixed likelihoods), must equal what PURPLE 4.4's rules give
+from the VCF and the panel, or the run stops. On 2026-12-07 both SNV
+scripts were run on 10 changed copies of their inputs, each of which
+they rejected at the check meant for it, and on an unchanged copy,
+which ran through; the phased rule had no case in this run. A
+separate script (bcftools, biotype by gene name, drivers from the
+ORANGE JSON) rebuilt every row and value of `events_hc` and every
+count of `genes` and `samples` with no difference.
+
+**Result.** 2026-12-07, second run of the cohort: REPORTED reproduced
+for every PASS record (6,776 to 162,851 per tumor) and 115 catalog
+rows reproduced. `events_hc`: 2,721 rows (MISSENSE 2,382, NONSENSE
+119, FRAMESHIFT 95, INFRAME 46, SPLICE 79), 2,247 of them from the 6
+tumors without a matched normal; 107 with `driver` TRUE, all of
+ORANGE's variants. 34 protein-changing variants of genes that are not
+protein_coding left out. `genes`: 2,322 genes, 254 with 2 or more
+tumors, at most 6.

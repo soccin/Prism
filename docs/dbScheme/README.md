@@ -24,7 +24,7 @@ The per-sample outputs fall into seven groups:
 | D | QC distributions, for plots | `bam_metric.coverage.tsv` and other bam-tools tables, `redux.*.tsv`, `cobalt.gc.median.tsv`, `purple.purity.range.tsv` | Not described |
 | E | Intermediate files read by later pipeline steps | SAGE, PAVE and ESVEE VCFs, AMBER and COBALT per-site files | Not for aggregation |
 | F | Display files | ORANGE PDF, LINX HTML, QSEE PDF, PNGs | Not for aggregation |
-| G | Multi-sample outputs that exist now | MultiQC report, QSEE cohort run (`qcCohort.sh`), cohort report (`cohortReport.sh`), cohort tables and SV table (`postOA.sh`) | Outside this scheme |
+| G | Multi-sample outputs that exist now | MultiQC report, QSEE cohort run (`qcCohort.sh`), cohort report (`cohortReport.sh`), cohort tables and SV table (`postOA.sh`), SV, CNV and SNV reports (`scripts/svReport.R`, `orange*Report.R`, `prism*Report.R`) | Outside this scheme |
 
 The full file list with formats and row counts is in
 `readouts_catalog.md`, the per-sample readout catalog that started
@@ -84,6 +84,7 @@ same value, the tool's main result file counts as primary.
 
 | File | Contents |
 |---|---|
+| `readouts_catalog.md` | The per-sample readout catalog this work started from: every output file, its format and row counts |
 | `group_a.md` | Group A per tool: primary file, unique fields, copies |
 | `orange.md` | ORANGE: where each part comes from, what it adds, errors found |
 | `dbScheme.xlsx` | The three tables below, with a `readme` sheet that defines every column |
@@ -113,7 +114,8 @@ and the ORANGE JSON of every sample in `out/`. It:
   samples;
 - compares every copy in a one-value-per-sample file with its source,
   sample by sample, and writes the result to `check` (for example
-  `equal in 23 of 23`);
+  `equal in 23 of 23`, from the first run of the cohort, which had 23
+  samples);
 - assigns every ORANGE JSON path to a row of `orange_map.csv`.
 
 It writes only all/some/none and counts: no sample names and no values.

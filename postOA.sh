@@ -46,7 +46,7 @@
 #                        pyarrow or polars (Python)
 #   sv_cohort_filtered.tsv.gz
 #                        the same table as text; lists joined with | (VCF
-#                        lists with ,)
+#                        lists with ",", LINX svs.tsv lists with ";")
 #   sv_cohort_filtered.columns.tsv
 #                        its column dictionary: description, type, list
 #                        separator and count column, and the number of
@@ -93,7 +93,8 @@ Write the cohort tables of an oncoanalyser output folder into
 ROOT/res/prism/db, where ROOT is the folder that holds OUT_DIR: the
 stacked LINX tables (data/*.tsv.gz) and one table of the somatic SV
 events (sv_cohort_filtered.parquet and .tsv.gz), checked against its
-sources. Needs Rscript (tidyverse, fs, GenomicRanges, nanoparquet) and
+sources. Needs Rscript (tidyverse, fs, GenomicRanges, IRanges, S4Vectors,
+nanoparquet) and
 python3 with pyarrow. Start it from the project directory; run it
 directly only on a compute node.
 

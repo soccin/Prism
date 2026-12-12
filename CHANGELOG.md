@@ -4,6 +4,231 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
+## v1.1.0 (2026-12-12)
+
+Adds the Prism CNV report and the two SNV reports, replaces the SV
+report's fusion sheet with one row per fusion per tumor, removes the
+unified SV + CNV report, and removes the mutation, copy number and SV
+sheets of the cohort report. The pipeline, its configs and the pinned
+versions are unchanged from v1.0.0. Built and checked on the second
+cohort run (14 groups, 22 samples).
+
+### Added
+
+- `scripts/orangeSnvReport.R`: the ORANGE SNV report
+  `res/prism/snv/orange_snv_report.xlsx`. Every ORANGE somatic variant
+  and MUTATION driver of every sample, ORANGE fields unchanged, with
+  columns from the PURPLE somatic VCF and driver catalog; every field
+  is recomputed by ORANGE 5.0.1's rules and the run stops on any
+  difference. No germline records (user decision of 2026-12-07:
+  germline reporting needs IRB approval). Described in
+  `docs/SNV_REPORT.md` section 2.
+- `scripts/prismSnvReport.R`: the Prism SNV report
+  `res/prism/snv/prism_snv_report.xlsx` and `prism_snv_events.csv`
+  (user decisions of 2026-12-07). Every PASS somatic variant with a
+  protein-changing canonical effect in a protein-coding gene, with no
+  driver gene panel filter; PURPLE's REPORTED flag is the column
+  `driver`. Sheets `genes` (tumors per gene and variant class),
+  `events_hc`, `samples`, `about`, `glossary`. Tumor-only tumors kept
+  and annotated; no germline variants and no normal-sample values. It
+  stops unless PURPLE's REPORTED flags and somatic driver catalog
+  MUTATION rows are what PURPLE 4.4's rules give. Described in
+  `docs/SNV_REPORT.md` section 3. The `about` sheet and glossary
+  explain `purity_adjusted_vaf` (PURPLE's formula, why it exceeds 1)
+  with the run's counts.
+- `scripts/prismCnvReport.R`: the Prism CNV report
+  `res/prism/cnv/prism_cnv_report.xlsx` and
+  `prism_cnv_gene_events.csv` (user decisions of 2026-12-05). The
+  somatic copy number events of every gene of PURPLE's `cnv.gene.tsv`
+  in every tumor, by PURPLE 4.4's copy number driver rules applied to
+  all genes instead of the driver gene panel only, with no REPORTED
+  selection. Sheets: `genes` (tumors with AMP or DEL per gene:
+  `total_count`, `amp_count`, `del_count`, and `with_normal` as n/m),
+  `events_hc` (main table: AMP above the threshold and DEL of
+  protein-coding genes, by the Ensembl biotype PURPLE's data gives,
+  that PURPLE's QC rule keeps), `arms` (every arm, with ORANGE's call),
+  `samples`, `all_events` (every record of every gene and type, with
+  the QC rule as a column), `about`, `glossary`. It stops unless
+  its records for the panel genes are exactly the copy number rows of
+  PURPLE's somatic driver catalog. Genes in PAR1 and PAR2, and chrX
+  and chrY of tumors without a normal, are left out;
+  no germline copy number. Described in `docs/CNV_REPORT.md` section 5.
+
+### Removed
+
+- `scripts/svCnvReport.R`, the unified SV + CNV report
+  (`res/prism/sv_cnv/`), and its description `docs/SV_CNV_REPORT.md`
+  (user decision of 2026-12-05). Combining SV and copy number by gene is
+  left to the cohort reports that will replace the current ones.
+  `docs/SV_CNV_ISSUES.md` stays: section 1 now says what the Prism CNV
+  report addresses, section 2 keeps the issues of the unified report.
+- The mutation, copy number and SV content of the cohort report (user
+  decision of 2026-12-11; the SV, CNV and SNV reports replace it):
+  sheets `genes_of_interest_events`, `somatic_variants`,
+  `disruptions`, `gene_cn`, `fusions`, `drivers` and `arm_cn` and
+  their CSVs, the workbook `prism_sv_same_breakpoint.xlsx`,
+  `genes_of_interest_default.txt`, the option `-g GENES` (R:
+  `--genes`), the driver gene panel lookup (`--panel`), the `samples`
+  columns `xy_reported`, `sv_total`, `sv_weak_support`,
+  `sv_weak_support_pct` and `coding_variants`, and the `summary_full`
+  metrics built from them. The report keeps the per-sample values as
+  the tools wrote them (ploidy, whole genome duplication, LOH fraction,
+  TMB, TML, MSI, `sv_tmb`; user decision of 2026-12-12) and the
+  `viruses`, `qc`, `signatures` and `hla` sheets. Manifest columns are
+  copied as written (`Sex` is no longer renamed `sex`).
+- `.mailmap`.
+
+### Changed
+
+- `scripts/svReport.R` (user decision of 2026-12-10): new first sheet
+  `recurrent_gene`. For each gene that is a 5' or 3' partner in
+  `fusion_events` (any biotype), the tumors with a `coding_in_frame`
+  fusion of it (`tumors_coding_in_frame`) and with any fusion of it
+  (`tumors_all`), each gene counted once per tumor, with the tumors
+  behind each count; genes with 2 or more tumors in at least one count.
+  The script stops if `tumors_all` differs from `tumors_all_fusion` of
+  `genes`. Glossary, `rule` sheet and `docs/SV_REPORT.md` sections 2,
+  3, 7, 9 and 11 updated.
+- `scripts/svReport.R` (user decisions of 2026-12-09): the fusion sheet
+  `putative_fusions` (one row per fusion name with tumor counts) is
+  replaced by `fusion_events`, one row per LINX fusion per tumor, with
+  the same fusions. Columns: tumor, name, genes and bands, `join_type`
+  (what the joined transcript would encode, from LINX's coding context
+  of the two transcripts and `phased`), LINX's `phased`, the
+  transcripts and exons joined, the break positions, `sv_type`,
+  `tumor_fragments`, `high_confidence`, `reported`, `has_normal` and
+  `event_key`; a fusion made by two SVs has one value per SV joined
+  with `:` (event keys with `;`). New checks stop the script on a
+  fusion whose SVs are not all PASS, a breakend ID not found, or an
+  unexplained fused exon 0. Glossary, `rule` sheet and
+  `docs/SV_REPORT.md` sections 3, 5.6, 7, 9 and 11 updated.
+- `scripts/svReport.R` (user decision of 2026-12-07): the fusion sheet
+  `fusions_real` is renamed `putative_fusions`; its rows and columns
+  are unchanged. New `docs/LINX_FUSION_DEFS.md` says how LINX defines
+  a fusion: predicted from the DNA, with no reading frame requirement
+  by default. The glossary and `docs/SV_REPORT.md` section 5.6 point
+  to it.
+- `scripts/svReport.R` (user decisions of 2026-12-05): the summary
+  sheets keep protein-coding genes only, by the Ensembl biotype of the
+  canonical transcript in the Ensembl data cache LINX used. `genes`
+  lists protein-coding genes; `fusions_real` lists fusions with at
+  least one protein-coding partner and gains `band_5p` and `band_3p`
+  (cytoband of each partner, `14q32.33`); `events_hc` lists the
+  high-confidence events with a protein-coding gene. `events_all` and
+  `prism_sv_events.csv` are unchanged. New optional argument `OA_DIR`
+  (default `out`) to find LINX's Ensembl data and known fusion file
+  from its task scripts.
+- Copy number records of genes in the pseudoautosomal regions PAR1 and
+  PAR2 are left out of the reports (user decision of 2026-12-05):
+  PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
+  included, so their copy number cannot be called reliably
+  (`docs/SV_CNV_ISSUES.md` 1.2). `orangeCnvReport.R` drops their
+  somatic and germline gain/deletion records after its checks and adds
+  column `par_gene` to sheet `driver_gene_panel`; `prismCnvReport.R`
+  drops their records; `cohortReport.R` dropped their `gene_cn` rows
+  and the copy number rows of `drivers` until those sheets were removed
+  (see Removed). SV events and mutations of these
+  genes are kept. Each workbook gives the rule and the number of rows
+  left out.
+- Both CNV reports leave out the chrX and chrY copy number records,
+  genes and arms, of tumors without a matched normal (user decision of
+  2026-12-11). Both sex calls of such a tumor come from the tumor
+  alone, and the chrX and chrY calls depend on the sex, so they would
+  mix an uncertain sex call with real events. Tumors with a normal
+  keep these records, except the PAR genes. The SV and SNV reports
+  keep chrX and chrY of every tumor. On the second cohort run this
+  leaves out 9,134 rows of `all_events` (36 of `events_hc`) and 18
+  arms of the Prism CNV report, and 8 somatic and 7 arm records of the
+  ORANGE CNV report. Sheet `about`, row `xy_without_normal`;
+  `docs/CNV_REPORT.md` 3.7.
+
+### Fixed
+
+- `svCohort.R`: dictionary descriptions of `linx_fusion_n`,
+  `linx_fusion_side`, `linx_link_n` and `linx_cluster_driver_n` (they
+  are counts and a Prism column, not LINX columns).
+- `svCohort.R`: the BED region tracks and the RepeatMasker file are read
+  like every other input: as text, no quote handling, no value turned
+  into NA.
+- `postOA.sh` usage text lists IRanges and S4Vectors.
+- `svCohort.R` texts (dictionary and `manifest.tsv`; no value
+  changes): `length` is the absolute difference of the two positions;
+  the enhancer names LINX uses include `@TRB`, and any `@` name is
+  accepted; the TSV description names all three list separators (`|`,
+  VCF lists `,`, LINX `svs.tsv` lists `;`). The same in
+  `docs/sv_cohort_filtered.columns.csv` and the `postOA.sh` comment.
+- The chrX/chrY rule of the cohort report (in v1.0.0) left out chrX and
+  chrY rows of every sample without both a manifest sex and a matched
+  normal from seven tables: also mutations, SV breakends, disruptions,
+  fusions and mutation driver rows, where the rule was meant for copy
+  number only. In the report of 2026-12-05 it left out 67 somatic
+  variants, 1,887 SV breakends, 624 disruptions and 106 fusions, plus
+  the MUTATION driver rows of 5 samples, and it changed the
+  same-breakpoint comparison. Fixed by the removal of those sheets (see
+  Removed); the rule is gone.
+
+### Docs
+
+- `docs/sv_cohort_filtered.columns.csv` updated with the four corrected
+  descriptions (reviewed: no other row differs).
+- Results in `docs/prism_methods.md`, `SV_REPORT.md`, `CNV_REPORT.md`
+  and `LINX_tables.md` are now from the build of
+  2026-12-05 on the second pipeline run of the cohort (14 groups, 22
+  samples). Measurements made by hand on the first run are kept and
+  labeled as such; they were not redone.
+- `TODO_PostOA.md` removed: its three items were done on branch
+  `fix/postoa-01` (see Fixed).
+- `SNV_REPORT.md` 3.4.1 and `ACTUAL_METHODS.md`: which tool writes
+  `GND_FREQ`, `PON_COUNT`, `MAPPABILITY` and `KT`, checked in the
+  source and the run's VCFs. With a matched normal, SAGE's TINC step
+  writes the gnomAD and PON values and PAVE copies them; without one,
+  PAVE looks them up.
+- Release audit: each report's doc checked against its script. Check
+  lists completed in `SV_REPORT.md` 9, `CNV_REPORT.md` 5.5 and
+  `SNV_REPORT.md` 2.4 and 3.5; counts in `SNV_REPORT.md` 3.6 corrected;
+  `SV_CNV_ISSUES.md` marks what belongs to the removed unified report;
+  status text on the resource checks, the per-gene counts and the
+  LINX gene-list question brought up to date. Glossary texts of
+  `svReport.R` (`role`, `tumors_hc_fusion`, `join_type`,
+  `pass_events_flagged`) and `prismSnvReport.R`
+  (`purity_adjusted_vaf`) corrected; they show in the next run of each
+  report.
+- Project rule (`docs/prism_methods.md`, `CLAUDE.md`; user decision of
+  2026-12-12): the cohort tables and the SV table keep every record;
+  reports select only by dated user decisions; a report may leave out
+  a class of records known to be unreliable (a tool error checked in
+  the source, or an input the run cannot verify) under stated
+  conditions. The PAR and chrX/chrY copy number rules are its two
+  cases.
+- Second review of the docs against the code (2026-12-12): the stops,
+  checks and columns the docs left out are listed (`svCohort.R`,
+  `checkSvCohort.R`, `bamEvidence.sh`, `qcCohort.sh`, both SNV and both
+  CNV reports, `svReport.R`'s Ensembl join); the ORANGE CNV report is
+  said to check every value except the expression fields and
+  `plotFilename`; job IDs point to the current SV table (job 17133318,
+  the rebuild of 2026-12-05 on a clean commit); first-run counts in
+  `ACTUAL_METHODS.md` are labeled; README gives the package lists of
+  step 1, the check scripts and `readSvCohort.R`, the site settings of
+  every job script, and the full file tree; the temp root of
+  `popSvSites.sh` is named; `CLAUDE.md` checks run `bash -n` once per
+  file. The CRLF2 table of `SV_CNV_ISSUES.md` 1.2 gives ranges over
+  three groups of tumors instead of one row per tumor (Prism is
+  public).
+
+### Known limits
+
+- Site-specific: paths, partitions and QOS are for IRIS and user
+  `soccin` (README, "Site settings").
+- The Prism CNV report counts copy number per gene; copy number
+  segments are not yet events of their own, so one large event puts
+  every gene it covers in sheet `genes` (`docs/SV_CNV_ISSUES.md` 1.4,
+  1.5).
+- No report combines SV, copy number and small variants per gene
+  (`ISSUES.md` 1).
+- `deliverLocal.sh` is to be redesigned around `res/prism/`.
+- The resource settings of `conf/iris.config` are not yet checked
+  against the trace of the second full run (`ISSUES.md` 2).
+
 ## v1.0.0 (2026-11-29)
 
 First release. Prism runs nf-core/oncoanalyser on IRIS and builds

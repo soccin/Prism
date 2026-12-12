@@ -563,6 +563,9 @@ Values that appear in more than one file and must agree:
   `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
   `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and twice in
   `conf/iris.config` (`beforeScript` and `runOptions`).
+  `scripts/popSvSites.sh`, a once-per-site job that does not depend on
+  the pipeline, uses its own root,
+  `/localscratch/soccin/popSvSites/$SLURM_JOB_ID`.
 - The pipeline version: `-revision` in the run script and the reference
   data path in the genome config.
 
@@ -577,7 +580,8 @@ Copy Prism's files into the new repo, then change:
 - **Temp root** `/localscratch/soccin/oncoanalyser`: in the run script,
   `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
   `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and `beforeScript`
-  and `runOptions` in `conf/iris.config`.
+  and `runOptions` in `conf/iris.config`. `scripts/popSvSites.sh` has
+  its own root (`/localscratch/soccin/popSvSites/$SLURM_JOB_ID`).
 - **`conf/ENV.sh`:** `NXF_HOME` and `NXF_WORK` go under
   `/scratch/core001/bic/socci/<Pipeline>/`. Set `NXF_VER` from the new
   pipeline's `manifest.nextflowVersion` (section 12). Keep the three

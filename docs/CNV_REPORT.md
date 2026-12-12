@@ -41,7 +41,7 @@ Primary files: genome-wide, nothing selected.
 | `amber/<T>.amber.baf.tsv.gz` | 14 | 0.5 to 1.7 million | tumor and normal B-allele frequency at heterozygous SNP sites |
 | `amber/<T>.amber.baf.pcf` | 14 | 47 to 11,311 | segmented B-allele frequency |
 | `purple/<T>.purple.segment.tsv` | 14 | 4,053 to 9,057 | segments used in the purity fit, each with a germline status |
-| `purple/<T>.purple.cnv.somatic.tsv` | 14 | 145 to 7,578 | the somatic copy number call: segments that tile every chromosome with no gap or overlap; total, minor and major allele copy number, BAF, what starts and ends each segment (an SV type, centromere, telomere or NONE), method |
+| `purple/<T>.purple.cnv.somatic.tsv` | 14 | 145 to 7,578 | the somatic copy number call: segments that tile every chromosome with no gap or overlap; total, minor and major allele copy number, BAF, what starts and ends each segment (an SV type, CENTROMERE, TELOMERE, EXCL, UNKNOWN or NONE), method |
 | `purple/<T>.purple.cnv.gene.tsv` | 14 | 39,073 or 39,501 (428 chrY genes in the samples called male) | one row per gene (canonical transcript), plus a row for each other transcript the driver gene panel names (CDKN2A): minimum and maximum copy number, minor allele copy number, the segments at the minimum |
 | `purple/<T>.purple.chromosome_arm.tsv` | 14 | 41 or 43 | mean, median, minimum and maximum copy number per arm |
 | `purple/<T>.purple.purity.tsv`, `.purple.qc` | 14 | 1 | purity, ploidy, sex, QC status |
@@ -158,14 +158,17 @@ ORANGE's values:
   `relativeMinCopyNumber`. `minMinorAlleleCopies`: `cnv.gene.tsv`
   `minMinorAlleleCopyNumber`. `armCopyNumber`: the mean copy number of
   the gene's arm (P if the gene's band starts with p). `geneRange`: FULL
-  for AMP, PARTIAL otherwise (4.3).
+  for AMP, PARTIAL otherwise (4.3). `exonStart`, `exonEnd`: always
+  null.
 - Germline: chromosome, band, statuses, exons and `geneRange` from the
   first REPORTED `germline_amp_del.tsv` row of the gene (file order);
   `minCopyNumber` the lowest tumor copy number of those rows;
   `germlineMinCopyNumber` the lowest germline copy number;
   `maxCopyNumber` the first row's tumor copy number, raised to the
   `cnv.gene.tsv` maximum if any row is partial and to the highest tumor
-  copy number if there are several rows.
+  copy number if there are several rows. `relativeCopyNumber`,
+  `minMinorAlleleCopies` and `armCopyNumber` as for somatic records,
+  from the gene's `cnv.gene.tsv` row and its arm's mean copy number.
 - `driverInterpretation`: HIGH if the driver likelihood is 0.8 or more,
   MEDIUM if 0.2 or more, else LOW.
 - Arms: expected ploidy is the sample ploidy, halved for chrX and chrY
@@ -183,16 +186,18 @@ Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 Run from the project folder. `OUT_DIR` (the oncoanalyser output)
 defaults to `out`, `DB_DIR` to `res/prism/db`, `CNV_DIR` to
 `res/prism/cnv` (created if missing). It reads the ORANGE JSON of every
-sample in `DB_DIR/samples.tsv` and the PURPLE files
-`driver.catalog.somatic.tsv`, `driver.catalog.germline.tsv`,
-`cnv.gene.tsv`, `germline_amp_del.tsv`, `chromosome_arm.tsv`,
-`purity.tsv` and `purple.qc` of every sample, and the driver gene panel
-PURPLE used. It finds the panel from PURPLE's task scripts
+sample in `DB_DIR/samples.tsv`, the PURPLE files
+`driver.catalog.somatic.tsv`, `cnv.gene.tsv`, `chromosome_arm.tsv`,
+`purity.tsv` and `purple.qc` of every sample,
+`driver.catalog.germline.tsv` and `germline_amp_del.tsv` of the
+samples with a matched normal, and the driver gene panel PURPLE used.
+It finds the panel from PURPLE's task scripts
 (`OUT_DIR/logs/<group>/purple.<group>.command.sh`, argument
 `-driver_gene_panel`, and `.command.run`, the link that staged the
 file), so a panel replaced with oncoanalyser's `driver_gene_panel`
-parameter is found too. It writes `CNV_DIR/orange_cnv_report.xlsx`. Of the Prism outputs it needs only
-`samples.tsv` (from `postOA.sh`). It takes a few seconds. It needs the R packages `tidyverse`, `fs`,
+parameter is found too. It writes `CNV_DIR/orange_cnv_report.xlsx`.
+Of the Prism outputs it needs only `samples.tsv` (from `postOA.sh`).
+It takes a few seconds. It needs the R packages `tidyverse`, `fs`,
 `jsonlite` and `openxlsx`. The workbook has an explicit window size,
 Arial font, a frozen header row on every sheet and filters on the data
 sheets.
@@ -227,8 +232,9 @@ nested fields are named `prefix_field` (`driver_gene`,
   its method and depth windows, and `cnv_gene_driverType` and
   `cnv_gene_reportedStatus`.
 - `germline_gains_dels`: from the gene's REPORTED `germline_amp_del.tsv`
-  rows the number of rows and, of the first, the region, depth windows,
-  detection method, cohort frequency and filter.
+  rows the number of rows; of the first, the region, depth windows,
+  detection method and cohort frequency; and the filter values of all
+  of them.
 - `arm_gains_losses`: the arm's mean (the value ORANGE tests), minimum
   and maximum copy number, and the expected ploidy.
 
@@ -252,20 +258,27 @@ The run stops, naming the problem, if:
 - the somatic or germline records are not exactly the selected catalog
   rows (sample, gene, transcript and type, none missing on either side);
 - any ORANGE value differs from the value the rules in 3.1 give from
-  the PURPLE files (each field is tested; numbers to 1e-6);
+  the PURPLE files (each field is tested, numbers to 1e-6, except
+  `tpm`, `tpmPercentile`, `tpmFoldChange` and `plotFilename`, which
+  are copied unchecked; the `tpm` fields are empty in this run, which
+  has no RNA data);
 - the arm records are not exactly the arms the rule in 3.1 selects from
   `chromosome_arm.tsv`, `purity.tsv` ploidy and `gender`, or their
   values differ;
 - a REPORTED `germline_amp_del.tsv` row has a filter other than PASS;
-- PURPLE's task scripts do not name one panel file, the groups used
-  different panels, the panel lists a gene twice, or a gene of the two
-  gain/deletion sheets is not in it;
+- PURPLE's task scripts are missing, or do not name one panel file (by
+  `-driver_gene_panel` and a single staging link), the groups used
+  different panels, the panel file is missing or lists a gene twice,
+  or a gene of the two gain/deletion sheets is not in it;
 - no gene of `cnv.gene.tsv` is in PAR1 or PAR2, or a PAR gene name is
   also used outside chrX and chrY (3.6);
 - a germline record belongs to a sample without a normal, or a somatic
   record has a chromosome other than chr1 to chr22, chrX and chrY
   (3.7);
-- a column has no glossary entry, or an entry matches no column.
+- a column has no glossary entry, or an entry matches no column
+  (except the germline status counts `germline_AMPLIFICATION`,
+  `germline_HET_DELETION` and `germline_HOM_DELETION`, which exist
+  only for the statuses present in the run).
 
 These checks test, on every run, the reading of the ORANGE code in 3.1.
 They were tested on 2026-11-25 (again after the panel sheet was added)
@@ -562,7 +575,13 @@ normal (3.7).
 | `samples` | a tumor: purity, ploidy, both sex calls, QC status, row counts | 14 |
 | `all_events` | a tumor, gene, transcript and event type: every record, except those of PAR genes (3.6) and chrX and chrY of tumors without a normal (3.7) | 97,429 |
 | `about` | a rule or term, with its definition and count | 15 |
-| `glossary` | a column, the sheets that have it, what it holds | |
+| `glossary` | a column, the sheets that have it, what it holds | 71 |
+
+Row order: `all_events` (and `prism_cnv_gene_events.csv`) by tumor
+(`sample_id`), chromosome (chr1 to chr22, chrX, chrY), gene start,
+gene and transcript, and within a gene by event in the order AMP,
+PARTIAL_AMP, DEL, HET_DEL, LOH; `events_hc` keeps that order. `arms`
+by tumor, chromosome and arm. `genes` as in its row above.
 
 User decisions of 2026-12-05 for the first two sheets:
 

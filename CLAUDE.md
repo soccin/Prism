@@ -33,13 +33,13 @@ sbatch ./Prism/qcCohort.sh [OUT_DIR]                    # QSEE over all groups i
 sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]  # cohort report into res/prism/cohort/: per-sample results, viruses, QC, signatures, HLA; no mutations, copy number or SVs
 ./Prism/scripts/fetchTracks.sh [TRACK_DIR]              # once per site: region tracks for postOA.sh (login node, downloads only)
 sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]        # once per site, after fetchTracks.sh: reduce the population SV VCFs to sites.tsv.gz
-sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]     # per run, before postOA.sh: read counts at every SV breakend in every BAM (./Prism/bamEvidence.sh prints N)
+sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]     # per run, before postOA.sh: read counts at every SV breakend in every BAM (./Prism/bamEvidence.sh, run directly, prints the sbatch command with N)
 sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]       # cohort tables into res/prism/db/: stacked LINX tables, SV event table (Parquet, TSV), checked
 sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record counts by FILTER along each calling chain (docs/ACTUAL_METHODS.md)
 Rscript --vanilla Prism/docs/scripts/checkLinx.R [OUT_DIR]  # recheck the LINX rows of docs/ACTUAL_METHODS.md
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]  # rebuild the sources from sv_cohort_filtered and compare; recompute gene roles and fusion genes; check the Parquet copy (postOA.sh step 4)
 Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 10 minutes)
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; `genes`, `fusion_events` and `events_hc` protein-coding only (`recurrent_gene` any biotype), biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; `genes` and `events_hc` protein-coding only, `fusion_events` fusions with at least one protein-coding partner, `recurrent_gene` any biotype, biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; PAR genes and chrX/chrY of tumors without a normal left out; seconds
 Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes and chrX/chrY of tumors without a normal left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
@@ -71,7 +71,12 @@ there. No record is removed and every value a tool wrote can be
 recovered exactly; anything added is a documented extra column, and a
 confidence tier may only be a column, never a filter. Errors never pass
 silently: every assumption is checked on every row and a failed check
-stops the run, naming the column.
+stops the run, naming the column. Reports select only by dated user
+decisions, and may leave out a class of records known to be unreliable
+(a tool error checked in the source, or an input the run cannot
+verify) under the conditions in `docs/prism_methods.md` "Project
+rule"; the two cases so far are the PAR and chrX/chrY copy number
+rules below.
 
 1. `scripts/postOA.R` stacks each per-sample table of every group into
    `data/<tool>_<mode>_<table>.tsv.gz` with `group_id` and `sample_id`
@@ -213,18 +218,20 @@ PURPLE values each was built from (`cnv.gene.tsv` row,
 gene panel PURPLE used (path read from
 `out/logs/<group>/purple.<group>.command.*`; replaceable with
 oncoanalyser's `driver_gene_panel` parameter). It recomputes every
-ORANGE value from the PURPLE files by ORANGE 5.0.1's rules and stops on
-any difference. Its somatic records are the rows of the Prism CNV
+ORANGE value except the expression fields (`tpm`, `tpmPercentile`,
+`tpmFoldChange`) and `plotFilename` from the PURPLE files by ORANGE
+5.0.1's rules and stops on any difference. Its somatic records are the rows of the Prism CNV
 report with `in_orange_report` TRUE. Described in `docs/CNV_REPORT.md`, with
 PURPLE's copy number driver rules (checked at `purple-v4.4`). PURPLE
 4.4 types germline amplifications GERMLINE_DELETION in its germline
 driver catalog; read `germlineStatus` instead.
 
-Pseudoautosomal genes (user decision 2026-12-05, an exception to the
-keep-every-record rule): after its checks, `orangeCnvReport.R` leaves
-out the somatic and germline gain/deletion records of every gene with
-any base of any `cnv.gene.tsv` transcript in PAR1 or PAR2 (GRCh38), in
-every sample, and marks those genes `par_gene` on sheet
+Pseudoautosomal genes (user decision 2026-12-05, case 1 of the
+unreliable-records exception in `docs/prism_methods.md` "Project
+rule"): after its checks, `orangeCnvReport.R` leaves out the somatic
+and germline gain/deletion records of every gene with any base of any
+`cnv.gene.tsv` transcript in PAR1 or PAR2 (GRCh38), in every sample,
+and marks those genes `par_gene` on sheet
 `driver_gene_panel`; `prismCnvReport.R` leaves out their records.
 SV events and mutations of these genes are kept. The cohort report
 has no copy number rows since 2026-12-12 (it had `gene_cn` and
@@ -233,16 +240,17 @@ Reason: PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
 included (`docs/SV_CNV_ISSUES.md` 1.2). The reports give the rule and
 counts, not the dropped records.
 
-chrX and chrY of tumors without a normal (user decision 2026-12-11, a
-second exception): after the PAR step, `orangeCnvReport.R` and
-`prismCnvReport.R` leave out every copy number record on chrX or chrY
-(gene and arm records, PAR genes counted under the PAR rule) of a
-tumor with `has_normal` FALSE (`samples.tsv`); tumors with a normal
-keep them, except the PAR genes. Reason: both sex calls of such a
-tumor come from the tumor alone, and the chrX and chrY calls depend on
-the sex (user: "I do not want to convolve indeterminate sex assignment
-with real events"). The manifest's sex is not used. SV and SNV reports
-keep chrX and chrY of every tumor. Sheet `about` row
+chrX and chrY of tumors without a normal (user decision 2026-12-11,
+case 2 of the same exception): after the PAR step,
+`orangeCnvReport.R` and `prismCnvReport.R` leave out every copy
+number record on chrX or chrY (gene and arm records, PAR genes counted
+under the PAR rule) of a tumor with `has_normal` FALSE
+(`samples.tsv`); tumors with a normal keep them, except the PAR genes.
+Reason: both sex calls of such a tumor come from the tumor alone, and
+the chrX and chrY calls depend on the sex (user: "I do not want to
+convolve indeterminate sex assignment with real events"). The
+manifest's sex is not used. SV and SNV reports keep chrX and chrY of
+every tumor. Sheet `about` row
 `xy_without_normal` gives the rule and counts (`docs/CNV_REPORT.md`
 3.7).
 
@@ -329,7 +337,16 @@ samplesheet.
 Checks after a change (there is no test suite):
 
 ```
-bash -n Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
+bash -n Prism/runOncoanalyser.sh
+bash -n Prism/00.SETUP.sh
+bash -n Prism/deliverLocal.sh
+bash -n Prism/qcCohort.sh
+bash -n Prism/cohortReport.sh
+bash -n Prism/postOA.sh
+bash -n Prism/bamEvidence.sh
+bash -n Prism/scripts/fetchTracks.sh
+bash -n Prism/scripts/popSvSites.sh
+bash -n Prism/docs/scripts/countVcfFilters.sh
 shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
 Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/scripts/orangeSnvReport.R', 'Prism/scripts/prismSnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
@@ -339,7 +356,9 @@ Prism/bin/nextflow lint Prism/conf/iris.config
 Prism/bin/nextflow -c Prism/conf/iris.config config -flat
 ```
 
-`-c` goes before `config`. In the `config -flat` output,
+`bash -n` checks only its first file (the others become the script's
+arguments), hence one line per file. `-c` goes before `config`. In the
+`config -flat` output,
 `beforeScript` and `singularity.runOptions` must show `$SLURM_JOB_ID`
 literally. `shellcheck` reports SC1091 for `source "$PDIR/conf/ENV.sh"`
 (in `runOncoanalyser.sh` and `qcCohort.sh`); that is expected. `lint`
@@ -395,8 +414,8 @@ Values that must stay in agreement across files:
 - The temp root `/localscratch/soccin/oncoanalyser` is in
   `runOncoanalyser.sh`, `00.SETUP.sh`, `qcCohort.sh`, `cohortReport.sh`,
   `postOA.sh`, `bamEvidence.sh`, and twice in `conf/iris.config`
-  (`beforeScript` and
-  `runOptions`).
+  (`beforeScript` and `runOptions`). `scripts/popSvSites.sh` has its
+  own root, `/localscratch/soccin/popSvSites/$SLURM_JOB_ID`.
 - The pipeline version 3.0.0 is in `-revision` in `runOncoanalyser.sh`
   and in the reference path in `conf/genome_GRCh38_hmf.config`.
 - `qcCohort.sh` uses the QSEE image of oncoanalyser 3.0.0

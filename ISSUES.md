@@ -145,7 +145,9 @@ cohort was rerun from FASTQ (2026-11-29 to 2026-11-30, 14 groups); its
 trace in `out/pipeline_info/` can now be used for this check, which
 has not been made yet.
 
-Reviewed 2026-11-29: not possible yet. No run since 2026-11-18;
+History, before the rerun of 2026-11-29 (kept as the record; the
+status above replaces it). Reviewed 2026-11-29: not possible yet. No
+run since 2026-11-18;
 `out/pipeline_info/` has only that resume's trace (already analyzed),
 and the Nextflow work folders under
 `/scratch/core001/bic/socci/Oncoanalyser/` were removed, so there is

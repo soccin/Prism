@@ -84,6 +84,7 @@ same value, the tool's main result file counts as primary.
 
 | File | Contents |
 |---|---|
+| `readouts_catalog.md` | The per-sample readout catalog this work started from: every output file, its format and row counts |
 | `group_a.md` | Group A per tool: primary file, unique fields, copies |
 | `orange.md` | ORANGE: where each part comes from, what it adds, errors found |
 | `dbScheme.xlsx` | The three tables below, with a `readme` sheet that defines every column |

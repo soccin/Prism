@@ -9,12 +9,13 @@
 # OUT_DIR (oncoanalyser output) defaults to out, DB_DIR to res/prism/db,
 # CNV_DIR to res/prism/cnv. Reads OUT_DIR/<group>/orange/<sample>.orange.json,
 # DB_DIR/samples.tsv and these PURPLE files in OUT_DIR/<group>/purple/:
-# driver.catalog.somatic.tsv, driver.catalog.germline.tsv, cnv.gene.tsv,
-# germline_amp_del.tsv, chromosome_arm.tsv, purity.tsv, purple.qc; and the
-# driver gene panel PURPLE used, located from PURPLE's task scripts in
-# OUT_DIR/logs/<group>/. Writes CNV_DIR/orange_cnv_report.xlsx, sheets:
-# somatic_gains_dels, germline_gains_dels, driver_gene_panel,
-# arm_gains_losses, samples, about, glossary.
+# driver.catalog.somatic.tsv, cnv.gene.tsv, chromosome_arm.tsv, purity.tsv,
+# purple.qc; driver.catalog.germline.tsv and germline_amp_del.tsv of the
+# samples with a matched normal only; and the driver gene panel PURPLE
+# used, located from PURPLE's task scripts in OUT_DIR/logs/<group>/.
+# Writes CNV_DIR/orange_cnv_report.xlsx, sheets: somatic_gains_dels,
+# germline_gains_dels, driver_gene_panel, arm_gains_losses, samples, about,
+# glossary.
 #
 # What ORANGE 5.0.1 selects (source at tag orange-v5.0.1,
 # PurpleDataLoader, PurpleInterpreter, GermlineGainDeletionFactory):

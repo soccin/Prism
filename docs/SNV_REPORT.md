@@ -35,9 +35,10 @@ holds SAGE's calls with PAVE's annotation (INFO `IMPACT`: gene,
 canonical transcript, effects, canonical coding effect, splice region,
 HGVS, other reportable effects, worst coding effect) and PURPLE's
 values (copy number, purity-adjusted VAF, biallelic). With a matched
-normal it holds every record SAGE wrote (PASS and filtered); without
-one only the PASS records. PASS records per tumor in this run: 6,776
-to 162,851.
+normal it holds SAGE's PASS records only (PAVE drops the rest); those
+PAVE labels `PON` or `PONGnomad` keep that label in FILTER
+(`ACTUAL_METHODS.md` section 1). Without one it holds only the PASS
+records. PASS records per tumor in this run: 6,776 to 162,851.
 
 PURPLE 4.4 (`SomaticStream`, `SomaticVariantDrivers`,
 `ReportablePredicate`) sets the INFO flag `REPORTED` on a PASS record:
@@ -114,6 +115,16 @@ Rules ORANGE uses for the fields, as the report recomputes them:
   region and coding effect into them from the canonical impact.
 - `tumorDepth`: total = the larger of FORMAT DP and the sum of AD;
   allele = the AD of ALT.
+- `adjustedCopyNumber`, `adjustedVAF`, `minorAlleleCopyNumber`,
+  `variantCopyNumber`: INFO `PURPLE_CN`, `PURPLE_AF`, `PURPLE_MACN`,
+  `PURPLE_VCN`; 0 if absent.
+- `biallelic`: the INFO flag `BIALLELIC`; `biallelicProbability`: INFO
+  `BIALLELIC_PROB`, else 1 if `biallelic` and 0 if not.
+- `hotspot`: HOTSPOT or NEAR_HOTSPOT from the INFO flags of those
+  names, else NON_HOTSPOT.
+- `repeatCount`: INFO `REP_C`; `subclonalLikelihood`: INFO `SUBCL`;
+  0 if absent.
+- `reported` and `canonicalImpact.reported`: TRUE; `rnaDepth`: null.
 - `driverLikelihood`: of the first MUTATION catalog row of the gene
   that is not NOT_REPORTED, else 0. It is per gene, not per variant.
 - `genotypeStatus`: from the normal's GT (HOM_REF, HET, HOM_ALT);
@@ -124,8 +135,13 @@ Rules ORANGE uses for the fields, as the report recomputes them:
 - `localPhaseSets`: the `LPS` ids a variant shares with another variant
   of ORANGE's own list within 1,000 bases; null if none.
 - `clinvarPathogenicity`, `gnomadFrequency`: null for somatic records.
-- `plotFilename`: the SAGE plot of the variant in
-  `out/<group>/sage/visualiser/`.
+- `plotFilename`: a SAGE plot of the variant in
+  `out/<group>/sage/visualiser/` (file name with
+  `.sage.<gene>_<chromosome>_<position>_<ref>_<alt>`); the check
+  accepts any of the variant's plots, and null only if it has none.
+- `driverInterpretation` (`somaticDrivers`): HIGH at a likelihood of
+  0.8 or more, MEDIUM at 0.2 or more, else LOW
+  (`DriverInterpretation.interpret`).
 
 ### 2.2 Running it
 
@@ -147,7 +163,7 @@ and the driver gene panel PURPLE used (from
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
 | `somatic_variants` | an ORANGE `somaticVariants` record, fields as written, plus `catalog_*` (the catalog row of `driverLikelihood`) and `vcf_*` (TIER, QUAL, tumor AF, MAPPABILITY, GND_FREQ, PON_COUNT, CLNSIG, LPS, KT) | 107 |
-| `mutation_drivers` | an ORANGE `somaticDrivers` record of type MUTATION, plus the catalog's chromosome, band, counts, biallelic, copy numbers | 101 |
+| `mutation_drivers` | an ORANGE `somaticDrivers` record of type MUTATION, plus the catalog's chromosome, band, counts, biallelic, copy numbers, and `somatic_variants` (the number of rows of the gene and tumor on sheet `somatic_variants`) | 101 |
 | `driver_gene_panel` | a gene of the panel, as written | 514 |
 | `samples` | a tumor: purity, ploidy, ORANGE's TMB, TML and MSI values, counts | 14 |
 | `about`, `glossary` | a rule or term; a column | |
@@ -201,7 +217,8 @@ User decisions of 2026-12-07:
   cache PAVE used (`-ensembl_data_dir` in
   `out/logs/<group>/pave_somatic.<group>.command.*`,
   `ensembl_trans_exon_data.csv`); the run checks that it is the
-  canonical transcript of the gene there. The same rule as in the SV
+  canonical transcript of the gene there, with the same gene name and
+  chromosome. The same rule as in the SV
   and CNV reports; it leaves out genes Ensembl labels
   protein_coding_LoF (10 variants in this run).
 - **`driver`**: the REPORTED flag, so ORANGE's 107 variants are the
@@ -241,9 +258,11 @@ together on this run: 42 seconds, 1.3 GB (job script outside Prism,
 | `glossary` | a column, the sheets that have it, what it holds | |
 
 - `events_hc` has the variant (`chromosome`, `position`, `ref`, `alt`;
-  `band` as `1p36.33`), the driver columns, PAVE's annotation of the
-  canonical transcript (`coding_effect`, `effects`, `hgvs_coding`,
-  `hgvs_protein`, `transcript`, `splice_region`,
+  `band` as `1p36.33`; `variant_type` SNP, MNP or INDEL;
+  `variant_class`, PURPLE's `DriverImpact`), the driver columns,
+  `in_driver_panel` (the gene is in the panel PURPLE used), PAVE's
+  annotation of the canonical transcript (`coding_effect`, `effects`,
+  `hgvs_coding`, `hgvs_protein`, `transcript`, `splice_region`,
   `other_reportable_effects`), `hotspot`, `clinvar`, the tumor's read
   counts and VAF, PURPLE's values (purity-adjusted VAF, copy numbers,
   biallelic, subclonal and somatic likelihood, and `kataegis`), SAGE's
@@ -253,7 +272,8 @@ together on this run: 42 seconds, 1.3 GB (job script outside Prism,
   (section 3.4.1). It keeps a `chromosome` column, unlike
   the CNV `events_hc`, because a variant is named by chromosome and
   position.
-- `genes`: `total_count` is the number of distinct tumors with a row
+- `genes`: `band` and `in_driver_panel` as in `events_hc`;
+  `total_count` is the number of distinct tumors with a row
   of the gene; `driver_count` of these with a driver row;
   `missense_count` to `splice_count` the tumors with a row of that
   class (a tumor with two classes counts in both); `variant_count` the
@@ -294,7 +314,8 @@ The run stops, naming the problem, if:
   groups used different ones, or PAVE and PURPLE used different panels;
 - a somatic VCF has records outside chr1 to chr22, chrX, chrY, FILTER
   `.`, REPORTED on a record that is not PASS, a PASS record with two
-  ALT alleles, or an `IMPACT` without 10 fields;
+  ALT alleles, or a PASS record with an `IMPACT` of other than 10
+  fields (records without `IMPACT` are accepted);
 - **the REPORTED flag of any PASS record differs from the rule of
   section 1**, recomputed for every PASS record of every tumor
   (including the phased rule);
@@ -305,15 +326,18 @@ The run stops, naming the problem, if:
   (0 or 1; a DNDS likelihood must be between 0 and 1). This run: 115
   rows, all equal;
 - an `IMPACT` transcript is not the canonical transcript of its gene in
-  the Ensembl data, a gene name has two positions, a variant is listed
-  twice in a tumor, or a count of `genes` differs from a recount of
-  `events_hc`;
+  the Ensembl data, or the transcript's Ensembl gene name or
+  chromosome differs from the record's; a gene name has two positions,
+  a variant is listed twice in a tumor, or a count of `genes` differs
+  from a recount of `events_hc`;
 - an input is malformed: task scripts or staging links missing,
-  `purity.tsv` not one row per tumor, `isCanonical` or the `IMPACT`
-  splice region not true or false, a panel flag not TRUE or FALSE or
-  `likelihoodType` not ONCO or TSG, a panel gene, Ensembl gene ID,
-  transcript name or catalog MUTATION row listed twice, or no tumor
-  column in the VCF;
+  `purity.tsv` not one row per tumor, `cnv.gene.tsv` `isCanonical` not
+  true or false, the `IMPACT` splice region not true, false or empty,
+  a somatic panel flag (`reportMissense`, `reportNonsense`,
+  `reportSplice`, `reportSomaticHotspot`; the other flags are not
+  read) not TRUE or FALSE or `likelihoodType` not ONCO or TSG, a panel
+  gene, Ensembl gene ID, transcript name or catalog MUTATION row listed
+  twice, or no tumor column in the VCF;
 - a phased record would join a second driver category, a row has no
   variant class, `events_hc` has more rows than an Excel sheet holds,
   a gene of `events_hc` has no position, or a band is not of the form

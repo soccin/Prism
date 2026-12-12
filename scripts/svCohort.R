@@ -453,8 +453,8 @@ if (anyNA(fusions$sv_5p) || anyNA(fusions$sv_3p)) {
   stop("LINX fusion breakend ID without a breakend.tsv row", call. = FALSE)
 }
 # The name is <5' gene>_<3' gene>, except that LINX names an enhancer
-# partner on the 5' side by its region (@IGH, @IGK, @BCL11B), where the
-# breakend's gene is another (IGHA1, RPL3P4).
+# partner on the 5' side by its region (an @ name such as @IGH, @IGK, @TRB
+# or @BCL11B), where the breakend's gene is another (IGHA1, RPL3P4).
 name_5p <- str_sub(fusions$name, 1, -(str_length(fusions$gene_3p) + 2))
 plain <- fusions$name == str_c(fusions$gene_5p, "_", fusions$gene_3p)
 enhancer <- str_c(name_5p, "_", fusions$gene_3p) == fusions$name & str_detect(name_5p, "^@[^_]+$")
@@ -1299,7 +1299,7 @@ describe <- function(col) {
       "breakends share a position, where LINX's start and end columns refer to the other end"
     ),
     same_chrom = "derived: both breakends on one chromosome",
-    length = "derived: end position - start position, both breakends on one chromosome",
+    length = "derived: absolute difference of end and start position, both breakends on one chromosome",
     start_coords = "derived: start chromosome:position:orientation",
     end_coords = "derived: end chromosome:position:orientation",
     start_id = "VCF ID of the start breakend (the first of the two in the VCF)",
@@ -1388,7 +1388,7 @@ describe <- function(col) {
       if_else(col == "fusion_gene_5p", "fivePrimeBreakendId", "threePrimeBreakendId"),
       ", one value per fusion in the order of the linx_fusion_* lists, joined with |. linx_fusion_name is ",
       "<5' gene>_<3' gene>, except where LINX names an enhancer partner on the 5' side by its region ",
-      "(@IGH, @IGK, @BCL11B): then fusion_gene_5p is the gene at the breakend (checked)"
+      "(an @ name such as @IGH, @IGK, @TRB or @BCL11B): then fusion_gene_5p is the gene at the breakend (checked)"
     ),
     # Added by collapse_rows() and the fusion side; not LINX columns.
     col == "linx_fusion_n" ~ "number of LINX fusion.tsv rows this SV takes part in, on the 5' or 3' side (empty: none)",
@@ -1615,7 +1615,7 @@ own_rows <- tibble(
   ),
   description = c(
     str_c(table_desc, " Typed (column dictionary); lists as arrays."),
-    str_c(table_desc, " As text; lists joined with | (VCF lists with ,)."),
+    str_c(table_desc, " As text; lists joined with |, except VCF lists (joined with ,) and LINX svs.tsv lists (joined with ;)."),
     "Column dictionary of sv_cohort_filtered: description, type, list separator and count column, non-empty values."
   )
 )

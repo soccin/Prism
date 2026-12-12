@@ -1400,6 +1400,13 @@ record of how the code was tested. The current table is the build of
   This rebuild is the current table, the one the SV report (section 2)
   reads.
 
+  On 2026-12-12, after three description texts changed, `postOA.sh`
+  was run again (job 18947840, commit `617fdb5`, region tracks
+  downloaded again with the md5 sums above): every check TRUE, and
+  `sv_cohort_filtered.tsv.gz`, its Parquet copy and every file in
+  `data/` byte-identical to those of job 17133318; only the column
+  dictionary and `manifest.tsv` differ, in those texts.
+
 #### Changes after review
 
 Found while writing this section and fixed in `svCohort.R` on

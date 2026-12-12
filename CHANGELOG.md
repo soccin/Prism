@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
-## v1.1.0 (2026-12-11)
+## v1.1.0 (2026-12-12)
 
 Adds the Prism CNV report and the two SNV reports, replaces the SV
 report's fusion sheet with one row per fusion per tumor, removes the

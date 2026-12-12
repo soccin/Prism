@@ -16,7 +16,7 @@ says something else, this is marked **README differs**. Interpretations
 that are the user's, not the tool's, are marked as user decisions.
 This document was checked against the code by an independent review on
 2026-11-23 and corrected where it differed. Numbers are from the second
-pipeline run of the cohort (SV table of `postOA.sh` job 17123359,
+pipeline run of the cohort (SV table of `postOA.sh` job 17133318,
 report of 2026-12-05), except where a passage says it is from the first
 run (SV table of job 13376226, 2026-11-23 to 2026-11-25): those
 measurements were made by hand and were not redone.
@@ -724,8 +724,8 @@ and on whichever side. Columns:
 | `samples_coding_in_frame`, `samples_all` | the tumors behind each count, sorted, joined with `;` |
 
 It keeps genes with 2 or more tumors in at least one count (as
-`genes`), sorted by `tumors_coding_in_frame`, then `tumors_all`, then
-gene name. For a protein-coding gene, `tumors_all` equals
+`genes`), sorted by `tumors_coding_in_frame`, then `tumors_all` (both
+largest first), then gene name (A to Z). For a protein-coding gene, `tumors_all` equals
 `tumors_all_fusion` of `genes`: both count the tumors with a fusion of
 two different genes that has the gene as a partner (the script stops if
 they differ). The new count is `tumors_coding_in_frame`. This run:
@@ -737,8 +737,9 @@ In `genes` each count is made twice, over high-confidence events
 (`_hc_`) and over all PASS events (`_all_`).
 
 `genes` (one row per protein-coding gene with 2 or more tumors in at
-least one of the six counts), sorted by `tumors_hc_disrupted`, then `tumors_hc_fusion`,
-then `tumors_hc_at_breakend`, then gene name:
+least one of the six counts), sorted by `tumors_hc_disrupted`, then
+`tumors_hc_fusion`, then `tumors_hc_at_breakend` (counts largest
+first), then gene name (A to Z):
 
 | Kind | A tumor counts when one of its events |
 |---|---|
@@ -834,8 +835,8 @@ Inputs made first (once per site, or once per run):
 After a change to the computed columns, `docs/scripts/spotCheckSvCohort.R`
 recomputes the region, cross-sample, BAM and population columns of a
 random sample by a second method (bcftools, samtools) and compares.
-Last run: job 17123652, 33,840 of 33,840 values equal, on the table the
-report reads (`postOA.sh` job 17123359).
+Last run: job 17138519, 33,840 of 33,840 values equal, on the table the
+report reads (`postOA.sh` job 17133318).
 
 In R, `Prism/examples/readSvCohort.R` loads the table with helpers for
 the list columns (`sv_flatten()` joins every list with `|`).
@@ -870,8 +871,10 @@ the list columns (`sv_flatten()` joins every list with `|`).
 - if LINX's task scripts are missing, do not give `-ensembl_data_dir`
   or `-known_fusion_file`, or do not stage each by exactly one link;
   if the Ensembl data and known fusion file they name are missing or
-  differ between groups; if the Ensembl data uses a
-  gene name twice or has a gene without a canonical transcript biotype;
+  differ between groups; if the Ensembl data lists a `GeneId` twice
+  in `ensembl_gene_data.csv` or gives a gene two canonical transcript
+  biotypes (the join of the two files is one to one), uses a gene name
+  twice or has a gene without a canonical transcript biotype;
   if a gene name the report shows is not in the Ensembl data (a fusion
   partner may also be a region of the known fusion data);
 - if the events sheet does not have one row per PASS event, or a
@@ -1047,9 +1050,12 @@ workbook.)
 
 ## 11. Results of this run
 
-SV table of `postOA.sh` job 17123359 (second pipeline run of the
-cohort; Prism branch `fix/postoa-01`), 14 groups (8 with a matched
-normal, 6 tumor-only), report of 2026-12-05 (job 17123653):
+SV table of `postOA.sh` job 17133318 (second pipeline run of the
+cohort; Prism commit `8f4ecdd`; the same counts as the first build of
+that day, job 17123359), 14 groups (8 with a matched normal, 6
+tumor-only), report of 2026-12-05 (job 17133323; the current workbook
+is from job 18420342 of 2026-12-10, with the same counts unless a line
+below names a later job):
 
 - 20,190 PASS events; 8,697 high confidence (section 6.6 for the
   flags).
@@ -1221,7 +1227,7 @@ in 13.1.
 
 ### 13.6 Results of this run
 
-2026-12-05, SV table of `postOA.sh` job 17123359, SV report of the
+2026-12-05, SV table of `postOA.sh` job 17133318, SV report of the
 same day:
 
 - 13 fusions on 13 PASS events, each made by one SV; reported type

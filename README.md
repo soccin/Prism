@@ -50,6 +50,9 @@ All commands are run from the project folder.
    Rscript Prism/scripts/makeOncoanalyserInput.R mapping.csv manifest.csv oncoanalyser_input.csv
    ```
 
+   It needs `Rscript` with `dplyr`, `purrr`, `readr`, `stringr`,
+   `tidyr`, `fs` and `glue`.
+
 2. Start the pipeline, as a SLURM job or in the current shell:
 
    ```
@@ -79,13 +82,17 @@ All commands are run from the project folder.
    sbatch ./Prism/qcCohort.sh [OUT_DIR]
    ```
 
-   oncoanalyser runs QSEE once per group. This gives one QC status
-   table, one metric table and one PDF (one page per tumor) for the
-   whole run, in `res/prism/qc/hmf/` next to `OUT_DIR`: the PDFs and
-   sample lists at the top, the tables in `data/`. Its logs go to
-   `OUT_DIR/logs/other/`. Groups with and without a normal are run
-   separately (`tumor_normal`, `tumor_only`), because QSEE needs a
-   normal for every tumor or for none.
+   oncoanalyser runs QSEE once per group. This runs it over all
+   groups and gives one QC status table, one metric table and one PDF
+   (one page per tumor) for each set of groups (`tumor_normal`,
+   `tumor_only`), in `res/prism/qc/hmf/` next to `OUT_DIR`: the PDFs
+   and sample lists at the top, the tables in `data/`. Its logs go to
+   `OUT_DIR/logs/other/`. The two sets are run separately because QSEE
+   needs a normal for every tumor or for none. A group without exactly
+   one PURPLE purity file is skipped with a message. It stops if a
+   group has more than one normal, if there is no group, or if the
+   QSEE image, the `params_*.json` of the run or a reference file is
+   missing.
 
 5. Write the cohort report, as a SLURM job or on a compute node:
 
@@ -181,8 +188,8 @@ All commands are run from the project folder.
      its dictionary `sv_dict` and helpers for the list columns
      (`sv_find()`, `sv_transcripts()`, `sv_fusions()`, `sv_links()`,
      `sv_cluster_drivers()`, and `sv_flatten()` to join every list
-     with `|`, one row per event); in Python, read it with pyarrow or
-     polars.
+     with `|`, one row per event; it needs `tidyverse`, `fs` and
+     `nanoparquet`); in Python, read it with pyarrow or polars.
    - `sv_cohort_filtered.tsv.gz`: the same table as text; lists joined
      with `|` (VCF lists with `,`, LINX `svs.tsv` lists with `;`).
    - `sv_cohort_filtered.columns.tsv`: for every column of that table,
@@ -212,7 +219,9 @@ All commands are run from the project folder.
    After a build, `docs/scripts/spotCheckSvCohort.R` recomputes the
    region, cross-sample, BAM and population columns of a random sample
    of events by a second method (bcftools, samtools) and compares them
-   with the table (run it as a job; about 10 minutes).
+   with the table (run it as a job; about 10 minutes). It and
+   `docs/scripts/checkLinx.R` need `Rscript` with `tidyverse` and
+   `fs`; `docs/scripts/checkSvCohort.R` also needs `nanoparquet`.
 
 7. Build the SV report from the SV event table (about a minute, little
    memory; run it after every `postOA.sh` build):
@@ -274,7 +283,9 @@ All commands are run from the project folder.
    It writes `res/prism/cnv/orange_cnv_report.xlsx`: every ORANGE
    somatic and germline gain or deletion and every arm gain or loss of
    every sample, with the ORANGE fields unchanged and the PURPLE values
-   each was built from, and the driver gene panel the run used. It stops if any record or value differs from
+   each was built from, and the driver gene panel the run used. It
+   stops if any record or value, except the expression fields (`tpm`,
+   `tpmPercentile`, `tpmFoldChange`) and `plotFilename`, differs from
    what ORANGE's rules give from the PURPLE files. After that check it
    leaves out:
    - the gain and deletion records of genes in PAR1 and PAR2 (CRLF2
@@ -416,8 +427,11 @@ Prism/
   postOA.sh             cohort tables (stacked LINX tables, SV event table), into res/prism/db/
   bamEvidence.sh        read counts at every SV breakend in every BAM (array job, before postOA.sh)
   00.SETUP.sh           one-time setup: installs Nextflow into bin/
+  README.md             this file
   CHANGELOG.md          changes in each release
   ISSUES.md             open work on Prism
+  CLAUDE.md             notes for Claude Code sessions in this repo
+  .gitignore            ignores bin/nextflow, the sbatch wrapper's temp copies, macOS ._ files and local Claude settings
   bin/                  nextflow (installed by 00.SETUP.sh, not tracked)
   conf/
     ENV.sh                   Nextflow environment: version, home, work, caches
@@ -440,9 +454,21 @@ Prism/
     fetchTracks.sh           downloads the region tracks and population SV call sets postOA.sh uses
     popSvSites.sh            reduces the population SV call sets to site tables (job)
   examples/             templates for mapping.csv and manifest.csv; readSvCohort.R (R bootstrap for the SV table)
-  docs/                 pipeline instructions and notes
+  docs/                 pipeline instructions and notes (each file: see Docs below)
+    oncoanalyser_3.0.0_WGS_instructions.md
+    NF_SCRIPTING_INFO.md
+    ACTUAL_METHODS.md
+    prism_methods.md
+    sv_cohort_filtered.columns.csv
+    LINX_tables.md
+    SV_REPORT.md
+    LINX_FUSION_DEFS.md
+    CNV_REPORT.md
+    SNV_REPORT.md
+    SV_CNV_ISSUES.md
+    OA_AlgoKey.md
     scripts/            checks of the pipeline output and the SV table (checkLinx.R, checkSvCohort.R, spotCheckSvCohort.R, countVcfFilters.sh)
-    dbScheme/           which file holds each per-sample value (scripts/ rebuilds its tables)
+    dbScheme/           which file holds each per-sample value (scripts/ rebuilds its tables; see its README.md)
 ```
 
 ## How the run script finds the Prism folder
@@ -468,8 +494,14 @@ The paths are specific to IRIS and to user `soccin`:
   temp folders under `/localscratch/soccin/oncoanalyser`
 - `conf/genome_GRCh38_hmf.config`: reference data under
   `/scratch/core002/nds/nf-core/reference_data/3.0.0`
-- `runOncoanalyser.sh`: partition `cmobic_cpu`, QOS `priority`, head job temp folder
-  under `/localscratch/soccin/oncoanalyser`
+- `runOncoanalyser.sh`: partition `cmobic_cpu`, QOS `priority`, head
+  job temp folder under `/localscratch/soccin/oncoanalyser`
+- `qcCohort.sh`, `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`:
+  partitions `cpushort,cmobic_short`, temp folder under
+  `/localscratch/soccin/oncoanalyser`; `qcCohort.sh` also reads the
+  QSEE image from the Singularity cache of `conf/ENV.sh`
+- `scripts/popSvSites.sh`: partitions `cpushort,cmobic_short`, temp
+  folder `/localscratch/soccin/popSvSites/$SLURM_JOB_ID`
 - `postOA.sh`, `scripts/fetchTracks.sh` and `scripts/popSvSites.sh`:
   region tracks and population SV call sets under
   `/scratch/core001/bic/socci/reference/prism_tracks/GRCh38`

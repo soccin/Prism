@@ -526,9 +526,14 @@ file with exactly that name is moved).
 `<set>` is `tumor_normal` or `tumor_only`. QSEE pairs tumors and
 normals by position in the sample list and stops unless every tumor
 has a normal or none does, so the two kinds of group run separately.
-A set with only one sample gets QSEE's single-sample file names. The
-job asks for 4 CPUs, 16 GB and 1 hour (`cpushort,cmobic_short`); one
-group took about 20 seconds in the pipeline.
+A set with only one sample gets QSEE's single-sample file names. A
+group folder with `bamtools/` but not exactly one PURPLE purity file
+is skipped with a message. The script stops if a group has more than
+one normal in `bamtools/`, if no group is found, or if the QSEE image,
+the `params_*.json` or a reference file (driver gene panel, QSEE
+cohort percentiles) is missing. The job asks for 4 CPUs, 16 GB and 1
+hour (`cpushort,cmobic_short`); one group took about 20 seconds in the
+pipeline.
 
 To write the cohort report:
 
@@ -817,11 +822,11 @@ It writes `res/prism/cnv/orange_cnv_report.xlsx` (sheets
 germline gain or deletion and every arm gain or loss ORANGE lists, with
 the ORANGE fields unchanged and the PURPLE values each was built from,
 and the driver gene panel the run used. It stops if any
-ORANGE value differs from what ORANGE's rules give from the PURPLE
-files. After that check it leaves out the gain/deletion records of
-genes in PAR1 and PAR2 (user decision of 2026-12-05; CRLF2 and
-PPP2R3B on the panel), whose copy number PURPLE 4.4 cannot call
-reliably, and then the gain/deletion and arm records on chrX and chrY
+ORANGE value except the expression fields and `plotFilename` differs
+from what ORANGE's rules give from the PURPLE files. After that check
+it leaves out the gain/deletion records of genes in PAR1 and PAR2
+(user decision of 2026-12-05; CRLF2 and PPP2R3B on the panel), whose
+copy number PURPLE 4.4 cannot call reliably, and then the gain/deletion and arm records on chrX and chrY
 of every tumor without a matched normal (user decision of 2026-12-11):
 the sex of such a tumor is called from the tumor alone, and the chrX
 and chrY calls depend on it. `docs/CNV_REPORT.md` describes it, with

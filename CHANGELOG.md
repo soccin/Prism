@@ -76,6 +76,7 @@ cohort run (14 groups, 22 samples).
   TMB, TML, MSI, `sv_tmb`; user decision of 2026-12-12) and the
   `viruses`, `qc`, `signatures` and `hla` sheets. Manifest columns are
   copied as written (`Sex` is no longer renamed `sex`).
+- `.mailmap`.
 
 ### Changed
 
@@ -150,6 +151,12 @@ cohort run (14 groups, 22 samples).
   like every other input: as text, no quote handling, no value turned
   into NA.
 - `postOA.sh` usage text lists IRanges and S4Vectors.
+- `svCohort.R` texts (dictionary and `manifest.tsv`; no value
+  changes): `length` is the absolute difference of the two positions;
+  the enhancer names LINX uses include `@TRB`, and any `@` name is
+  accepted; the TSV description names all three list separators (`|`,
+  VCF lists `,`, LINX `svs.tsv` lists `;`). The same in
+  `docs/sv_cohort_filtered.columns.csv` and the `postOA.sh` comment.
 - The chrX/chrY rule of the cohort report (in v1.0.0) left out chrX and
   chrY rows of every sample without both a manifest sex and a matched
   normal from seven tables: also mutations, SV breakends, disruptions,
@@ -186,6 +193,27 @@ cohort run (14 groups, 22 samples).
   `pass_events_flagged`) and `prismSnvReport.R`
   (`purity_adjusted_vaf`) corrected; they show in the next run of each
   report.
+- Project rule (`docs/prism_methods.md`, `CLAUDE.md`; user decision of
+  2026-12-12): the cohort tables and the SV table keep every record;
+  reports select only by dated user decisions; a report may leave out
+  a class of records known to be unreliable (a tool error checked in
+  the source, or an input the run cannot verify) under stated
+  conditions. The PAR and chrX/chrY copy number rules are its two
+  cases.
+- Second review of the docs against the code (2026-12-12): the stops,
+  checks and columns the docs left out are listed (`svCohort.R`,
+  `checkSvCohort.R`, `bamEvidence.sh`, `qcCohort.sh`, both SNV and both
+  CNV reports, `svReport.R`'s Ensembl join); the ORANGE CNV report is
+  said to check every value except the expression fields and
+  `plotFilename`; job IDs point to the current SV table (job 17133318,
+  the rebuild of 2026-12-05 on a clean commit); first-run counts in
+  `ACTUAL_METHODS.md` are labeled; README gives the package lists of
+  step 1, the check scripts and `readSvCohort.R`, the site settings of
+  every job script, and the full file tree; the temp root of
+  `popSvSites.sh` is named; `CLAUDE.md` checks run `bash -n` once per
+  file. The CRLF2 table of `SV_CNV_ISSUES.md` 1.2 gives ranges over
+  three groups of tumors instead of one row per tumor (Prism is
+  public).
 
 ### Known limits
 

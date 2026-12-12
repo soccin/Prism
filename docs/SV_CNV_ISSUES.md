@@ -167,61 +167,55 @@ copies; the model assumes one.
 (2r/f - 2(1 - p))/p, with r the median COBALT tumor ratio of the 19 to
 21 windows over the gene, f PURPLE's normFactor and p its purity.
 
-| Tumor | Normal | Purity | Ploidy | PURPLE | How PURPLE got it | Two germline copies | Over ploidy | AMP |
-|---|---|---|---|---|---|---|---|---|
-| 1 | yes | 0.20 | 3.40 | 8.60 | own segment, tumor and normal ratios | 7.7 | 2.3 | yes |
-| 2 | yes | 0.46 | 3.65 | 6.11 | mean of the two neighboring segments | 7.9 | 2.2 | yes |
-| 3 | yes | 0.21 | 4.65 | 11.29 | value of the next segment, extended over the gene | 7.8 | 1.7 | yes |
-| 4 | no | 0.18 | 2.94 | 7.64 | one germline copy | 3.0 | 1.0 | yes |
-| 5, cell line | no | 0.52 | 1.90 | 2.88 | one germline copy | 1.7 | 0.9 | yes |
-| 6, cell line | no | 0.53 | 1.96 | 2.15 | one germline copy | 1.2 | 0.6 | no |
-| 7 | yes | 0.37 | 2.00 | 1.90 | merged into chrX outside PAR | 2.0 | 1.0 | no |
-| 8 | yes | 0.29 | 1.98 | 1.48 | merged into chrX outside PAR | 2.3 | 1.1 | no |
-| 9 | yes | 0.21 | 3.20 | 5.22 | inferred from SVs | 8.7 | 2.7 | no |
+Per group of tumors (ranges over the tumors of the group; no per-tumor
+values, as Prism is public):
 
-- With the unhalved threshold (3 times ploidy: 10.2, 10.95, 13.95,
-  8.82, 5.7 for tumors 1 to 5) none of the five AMP records would be
-  made. In tumors 1 to 3 PURPLE's own value is on the right basis
+| Group | Tumors | Purity | Ploidy | PURPLE | How PURPLE got it | Two germline copies | Over ploidy | AMP records |
+|---|---|---|---|---|---|---|---|---|
+| A: matched normal, AMP | 3 | 0.20 to 0.46 | 3.40 to 4.65 | 6.11 to 11.29 | own segment from tumor and normal ratios (1); mean of the two neighboring segments (1); value of the next segment, extended over the gene (1) | 7.7 to 7.9 | 1.7 to 2.3 | 3 |
+| B: no matched normal | 3 (2 cell lines) | 0.18 to 0.53 | 1.90 to 2.94 | 2.15 to 7.64 | one germline copy | 1.2 to 3.0 | 0.6 to 1.0 | 2 |
+| C: matched normal, no AMP | 3 | 0.21 to 0.37 | 1.98 to 3.20 | 1.48 to 5.22 | merged into chrX outside PAR (2); inferred from SVs (1) | 2.0 to 8.7 | 1.0 to 2.7 | 0 |
+
+Below, the three tumors of group A are called A1, A2 and A3.
+
+- With the unhalved threshold (3 times ploidy: 5.7 to 13.95 for the
+  five tumors with an AMP record) none of the five AMP records would
+  be made. In group A PURPLE's own value is on the right basis
   (`minRegionMethod` NON_DIPLOID, measured against the normal) and is
-  below it; the call comes from the halved threshold alone. In tumors
-  4 and 5 the value is inflated and the threshold halved, and the call
-  needs both.
-- Tumors 4 and 5 show no gain at the gene. CRLF2 depth is 1.00 and
-  0.95 of the genome average.
+  below it; the call comes from the halved threshold alone. In the two
+  tumors of group B with an AMP record the value is inflated and the
+  threshold halved, and the call needs both.
+- Those two tumors of group B show no gain at the gene. CRLF2 depth is
+  0.95 and 1.00 of the genome average.
 - The gene-only value in the table is one of several estimates. With
   the tumor/reference ratio in place of the tumor ratio it is 10.1,
-  6.4 and 7.8 for tumors 1 to 3. In tumor 2 the tumor's own normal has
-  a reference ratio of 1.14 over the gene, which is why 7.9 is above
-  PURPLE's 6.11.
+  6.4 and 7.8 for A1 to A3. In A2 the tumor's own normal has a
+  reference ratio of 1.14 over the gene, which is why the gene-only
+  value is above PURPLE's there.
 - PURPLE also writes an AMP row (REPORTED, likelihood 0) for a
   candidate above 0.85 times the threshold
   (`DRIVER_AMPLIFICATION_CANDIDATE_PLOIDY_RATIO`), and this report
-  counts such rows. Unhalved, that is 8.67 for tumor 1: PURPLE's 8.60
-  is 0.07 below it and the tumor/reference estimate (10.1) is above
-  it. Tumor 1 is borderline; the other four are not.
-- Tumor 2: a gain over all of PAR1, about 6 to 7 copies to 2.33 Mb
-  (PURPLE segments 6.46 and 6.11) and about 5 from there to the PAR1
-  end, where PURPLE reports the value of the segment outside PAR1
-  (3.08). Not focal.
-- Tumor 1: a gain over all of PAR1, 7.1 to 9.0 copies to 2.26 Mb
-  (PURPLE segments) and 6.5 to 7.3 from there to the PAR1 end (PURPLE
-  reports 2.87, the value outside PAR1). CRLF2 is at 7.7 to 10.1 by
-  the estimates above, against a threshold of 10.2. The bins from 1.35
-  to 1.55 Mb are at 10 to 11. The quartiles of the gene's windows span
-  5 to 11 copies.
-- Tumor 3: PAR1 is mostly at 4.4 to 5.4 copies (`segment.tsv`,
-  `refNormalisedCopyNumber`; ploidy 4.65). The gain is two raw
-  segments, 1,197,001-1,552,440 (11.29) and 1,552,441-1,694,000 (9.19),
-  about 500 kb, with a 50 kb bin peak of 15.5 at 1.45 Mb. The first
+  counts such rows. Unhalved, that is 8.67 for A1: PURPLE's value is
+  0.07 below it and the tumor/reference estimate (10.1) is above it.
+  A1 is borderline; the other four are not.
+- Group A, PAR1 as a whole. In A1 and A2 a gain over all of PAR1,
+  about 6 to 9 copies to 2.26 or 2.33 Mb and about 5 to 7.3 from there
+  to the PAR1 end, where PURPLE reports the value of the segment
+  outside PAR1 (about 3). Not focal. In A1 the bins from 1.35 to 1.55
+  Mb are at 10 to 11 and the quartiles of the gene's windows span 5 to
+  11 copies. In A3 PAR1 is mostly near the tumor's ploidy
+  (`segment.tsv`, `refNormalisedCopyNumber`), and the gain is two raw
+  segments, about 500 kb, with a 50 kb bin peak of 15.5. The first
   starts 6.5 kb inside CRLF2 with support NONE (depth only), and its
-  other end is a BND. PURPLE extended its value over 685,890-1,197,000
-  (own value 4.47), so the reported 11.29 is the value of the stretch
-  next to the gene; the gene's windows give 7.8. A second raised stretch
-  is at 2,590,001-2,781,000 (8.33).
-- Tumor 9 has discordant sex calls (issue 1.3). AMBER calls it female,
-  so its threshold is not halved. It is the tumor with a CRLF2 fusion
-  (KLHL18_CRLF2), which this issue does not affect. The fusion is a
-  weak call: the SV event has no flag (high confidence) but only 4
+  other end is a BND. PURPLE extended its value over the 511 kb before
+  it, so the reported value is that of the stretch next to the gene;
+  the gene's windows give 7.8. A second raised stretch is at the PAR1
+  end.
+- One tumor of group C has discordant sex calls (issue 1.3). AMBER
+  calls it female, so its threshold is not halved. It is the tumor
+  with a CRLF2 fusion (KLHL18_CRLF2), which this issue does not
+  affect. The fusion is a weak call: the SV event has no flag (high
+  confidence) but only 4
   tumor fragments, all split reads (tumor AF 0.03, `PURPLE_AF` 0.07,
   junction copy number 0.39), and LINX does not report it (`reported` FALSE,
   `reportableReasons` PRE_GENE_DISTANCE), so it is not in the ORANGE
@@ -234,17 +228,17 @@ copies; the model assumes one.
   `MAX_UPSTREAM_DISTANCE_OTHER`).
 - Check of the formula: in 5 of the 8 male tumors with one sex call,
   PAR1 copy number with two germline copies is within 0.5 of chrX
-  outside PAR1 plus chrY (PURPLE, window-weighted). In tumors 1 to 3 it
-  is 1.8 to 2.2 higher.
+  outside PAR1 plus chrY (PURPLE, window-weighted). In group A it is
+  1.8 to 2.2 higher.
 - A depth excess at chrX 1.21 to 1.65 Mb, the stretch upstream of
   CRLF2, relative to the rest of PAR1 (0.25 to 1.10 and 1.75 to 2.75
   Mb; ratio of medians): 1.10 or more in the tumor ratio of 6 of the 14
   tumors of both sexes, and 1.16 to 1.50 in the raw reference ratio of
   4 of the 9 normals (1.01 to 1.08 in the other 5). So raised depth
-  there can be germline or a property of the region. In tumor 2 the
-  normal has it (1.16; tumor 1.22). In tumors 1 and 3 the normal does
-  not (1.03, 1.01; tumor 1.19, 1.47), so there it is specific to the
-  tumor sample; whether it is a somatic gain is open.
+  there can be germline or a property of the region. In A2 the normal
+  has it (1.16; tumor 1.22). In A1 and A3 the normal does not (1.03,
+  1.01; tumor 1.19, 1.47), so there it is specific to the tumor sample;
+  whether it is a somatic gain is open.
 
 **Other effects, not measured in this run.**
 
@@ -291,14 +285,14 @@ Checked on 2026-11-26:
     all of chrX in a male is haploid, as in PURPLE;
   - the purity search cannot return a fit below 0.2 (`MINRHO` in
     `runASCAT`, fixed in code; `min_purity` sets only the search
-    grid). Tumors 1 and 3 are at 0.20 and 0.21, with PURPLE ranges
+    grid). A1 and A3 are at purity 0.20 and 0.21, with PURPLE ranges
     down to 0.17 and 0.19, so ASCAT could not show a lower purity;
   - with purity and ploidy given (`rho_manual`, `psi_manual`, which
     bypass the floor) and gamma 1 (required for sequencing), its total
     copy number is the formula above applied to the tumor/normal
-    ratio. That is the tumor/reference variant (10.1, 6.4, 7.8), not a
-    new estimate. It also gives allele-specific copy number in PAR1
-    from unphased BAF;
+    ratio. That is the tumor/reference variant (10.1, 6.4, 7.8 for A1
+    to A3), not a new estimate. It also gives allele-specific copy
+    number in PAR1 from unphased BAF;
   - its README recommends Battenberg for WGS and says PAR results
     "should carefully be interpreted" because of platform resolution.
 - Battenberg (v3.0.0), checked 2026-11-27, has no PAR1 row in the
@@ -318,34 +312,35 @@ Checked on 2026-11-26:
   installed.
 - Allele balance in PAR1 is recorded and not used. AMBER writes
   heterozygous sites there for a male tumor with a normal: 1,100 and
-  1,644 in tumors 1 and 3, of which 87 and 109 are at chrX 1.1 to 1.3
+  1,644 in A1 and A3, of which 87 and 109 are at chrX 1.1 to 1.3
   Mb (3 and 0 inside CRLF2). Every PAR1 segment of these two tumors
   has `bafCount` 0 in `purple.cnv.somatic.tsv`. Expected tumor BAF at
   purity 0.20 for 9 copies: 0.71 as 8+1, 0.53 as 5+4. So BAF can
   support an unbalanced gain and cannot exclude a balanced one.
-  - Examined 2026-11-27 for tumors 1 to 3 (unphased). Shift = sqrt(mean((tumorBAF - 0.5)^2) -
-    mean(0.25 / tumorDepth)) over the AMBER sites of a region. Noise
+  - Examined 2026-11-27 for A1 to A3 (unphased). Shift =
+    sqrt(mean((tumorBAF - 0.5)^2) - mean(0.25 / tumorDepth)) over the
+    AMBER sites of a region. Noise
     floor = the same in PAR1-sized autosomal windows that PURPLE calls
     balanced (major minus minor allele copy number under 0.3): median
-    0.042, 0.045 and 0.044 for tumors 1, 2 and 3.
+    0.042, 0.045 and 0.044 for A1, A2 and A3.
   - All of PAR1: 0.060, 0.140 and 0.052 (1,100, 872 and 1,644 sites).
     CRLF2 +/- 100 kb: 0.067, 0.128 and 0.058 (93, 73 and 122 sites;
     bootstrap upper limits 0.084, 0.141 and 0.070). chrX 1.35 to 1.55
     Mb: 0.044, 0.128 and 0.054.
-  - Tumor 2 has a clear allelic imbalance over all of PAR1, the same
-    at CRLF2 as elsewhere. Tumor 1 has a small one (0.060 against a
-    floor of 0.042; noise adds in squares, so about 0.043 real).
-    Tumor 3 is borderline (0.052 against 0.044). In tumors 1 and 3 an
-    8+1 or 7+2 state (shift about 0.2 and 0.15) is excluded; a 5+4
-    (0.03) or 6+4 (0.06) state is not. At CRLF2 the shift equals the
-    rest of PAR1 in all three and no region is higher than the rest;
-    in tumor 1 the 1.35 to 1.55 Mb stretch is lower (0.044 against
+  - A2 has a clear allelic imbalance over all of PAR1, the same at
+    CRLF2 as elsewhere. A1 has a small one (0.060 against a floor of
+    0.042; noise adds in squares, so about 0.043 real). A3 is
+    borderline (0.052 against 0.044). In A1 and A3 an 8+1 or 7+2 state
+    (shift about 0.2 and 0.15) is excluded; a 5+4 (0.03) or 6+4 (0.06)
+    state is not. At CRLF2 the shift equals the rest of PAR1 in all
+    three and no region is higher than the rest; in A1 the 1.35 to
+    1.55 Mb stretch is lower (0.044 against
     0.060).
   - Recomputed by an independent checker to 0.001. Its caveats: the
     control windows are mostly not wholly inside balanced segments
     (floor confirmed per site at matched depth: 0.043, 0.042, 0.038);
     bootstrap intervals ignore correlation between neighboring
-    sites; in tumor 3 the measure barely separates PURPLE's balanced
+    sites; in A3 the measure barely separates PURPLE's balanced
     and imbalanced windows (0.044 against 0.047).
   - The normal sample is no control for this: AMBER keeps only sites
     with normal BAF near 0.5, which truncates its distribution.

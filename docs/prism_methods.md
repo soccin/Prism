@@ -116,8 +116,8 @@ The Prism version of a run is the `PRISM=` line at the top of its log
 ## 1. postOA.sh: cohort tables
 
 ```
-./Prism/scripts/fetchTracks.sh [TRACK_DIR]           # once per site, login node
-sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]     # once per site, after fetchTracks.sh
+./Prism/scripts/fetchTracks.sh [TRACK_DIR]           # once per cluster, login node
+sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]     # once per cluster, after fetchTracks.sh
 ./Prism/bamEvidence.sh [OUT_DIR]                     # per run: prints the sbatch command below
 sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]  # per run, N = number of BAMs - 1
 sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
@@ -126,10 +126,10 @@ sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
 Three inputs of step 2 are made before `postOA.sh` runs:
 
 - `scripts/fetchTracks.sh` downloads the region tracks and the
-  population SV call sets into `TRACK_DIR` (once per site; see
+  population SV call sets into `TRACK_DIR` (once per cluster; see
   Coordinates and region tracks, and Population SV call sets);
 - `scripts/popSvSites.sh` reduces the population SV VCFs to one site
-  table per source (once per site; see Population SV call sets);
+  table per source (once per cluster; see Population SV call sets);
 - `bamEvidence.sh` counts the reads at every SV breakend of the cohort
   in every BAM of the run (once per run; see BAM evidence). It reads
   `res/prism/db/samples.tsv`, which step 1 writes. On a new run, run
@@ -896,7 +896,7 @@ the file with the md5 the source publishes, where it publishes one.
 | `dbvar_nstd166` | gnomAD-SV v2.1, 14,891 genomes (Collins 2020), as dbVar study nstd166 | `nstd166.GRCh38.variant_call.vcf.gz` (NCBI dbVar FTP) | 308,858 | 160623af53411e9b7b65d0826c980465 | none (dbVar lists no md5) |
 | `dbvar_nstd200` | CCDG, 17,795 genomes (Abel 2020), as dbVar study nstd200 | `nstd200.GRCh38.variant_call.vcf.gz` (NCBI dbVar FTP) | 299,040 | 1f58bce51299daa768d81cb1469f0fcd | none (dbVar lists no md5) |
 
-**Site tables, `scripts/popSvSites.sh`.** A job, once per site, after
+**Site tables, `scripts/popSvSites.sh`.** A job, once per cluster, after
 `fetchTracks.sh`. `bcftools query` writes one line per VCF record,
 every record kept (any FILTER), to `TRACK_DIR/<source>/sites.tsv.gz`:
 `id`, `chrom`, `pos`, `end`, `chr2`, `end2`, `svtype`, `svlen`,

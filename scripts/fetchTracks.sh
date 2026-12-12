@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prism: download the GRCh38 region tracks that postOA.sh uses to
 # annotate SV breakends with technical context (mappability, repeats,
-# segmental duplications, blacklists, gaps). Run once per site, on the
+# segmental duplications, blacklists, gaps). Run once per cluster, on the
 # login node (downloads only):
 #   ./Prism/scripts/fetchTracks.sh [TRACK_DIR]
 # TRACK_DIR defaults to /scratch/core001/bic/socci/reference/prism_tracks/GRCh38.

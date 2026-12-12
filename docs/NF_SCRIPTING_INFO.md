@@ -624,8 +624,26 @@ From oncoanalyser 3.0.0; look up the new pipeline's values.
 
 ## 13. Docs
 
-- After every script or config change, update `README.md` and the
-  pipeline instructions doc in `docs/` to match.
+- After every script or config change, update the pipeline
+  instructions doc in `docs/` to match, and `README.md` if a command,
+  path or requirement in it changed.
+- **Keep the README to install and how-to:** a short overview, then
+  install and run with one command and at most a line or two per
+  step, then requirements, one-time cluster setup and pointers to
+  `docs/`. What a step reads, writes, checks or leaves out goes in the
+  instructions doc.
+  - What went wrong: each new post-pipeline script added a paragraph
+    to the Prism README. By 2026-12-12 it had 3,800 words and the
+    commands that start a run were hard to find. The detail was
+    already in the instructions doc, so the README was cut to the
+    commands.
+- **Every README line fits an 80-column window,** code blocks
+  included. A table that does not fit goes in `docs/` as a list, with
+  a few bullets in the README.
+  - What went wrong: the first rewrite listed the outputs in a table
+    that needed a 200-column window. It became `docs/OUTPUT.md`.
+- **A citation of a README section in another file is no reason to
+  keep the section.** Change the README and fix the citation.
 - **Do not paste whole scripts into docs.** Describe the steps and name
   the file.
   - What went wrong: on 2026-11-14 the oncoanalyser instructions doc

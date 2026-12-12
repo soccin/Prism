@@ -795,12 +795,12 @@ The report's only input is `res/prism/db/sv_cohort_filtered.parquet`,
 written by `postOA.sh`. Full definitions are in `prism_methods.md`
 section 1; this is the outline.
 
-Inputs made first (once per site, or once per run):
+Inputs made first (once per cluster, or once per run):
 
 | Step | Writes |
 |---|---|
-| `scripts/fetchTracks.sh` (once per site) | region tracks (GIAB v3.6, ENCODE blacklist v2, UCSC RepeatMasker and centromeres) and the four population SV call sets, with `tracks.tsv` (URL, date, md5) |
-| `scripts/popSvSites.sh` (job, once per site) | one site table per population call set (`bcftools query`, every record kept) |
+| `scripts/fetchTracks.sh` (once per cluster) | region tracks (GIAB v3.6, ENCODE blacklist v2, UCSC RepeatMasker and centromeres) and the four population SV call sets, with `tracks.tsv` (URL, date, md5) |
+| `scripts/popSvSites.sh` (job, once per cluster) | one site table per population call set (`bcftools query`, every record kept) |
 | `bamEvidence.sh` (array job, one task per BAM, per run) | read counts at every breakend of the cohort in every tumor and normal BAM (`scripts/bamEvidence.py`) |
 
 `postOA.sh` (one job) then runs four steps into `res/prism/db/`:

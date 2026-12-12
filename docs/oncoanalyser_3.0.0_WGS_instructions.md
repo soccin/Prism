@@ -589,7 +589,7 @@ at the end of the job. A rerun replaces the workbook and the CSVs it
 writes and deletes no other file. The job asks for 2 CPUs, 16 GB and
 1 hour; 14 groups took 3 seconds (job 18936157, 2026-12-12).
 
-To build the cohort tables (once per site, download the region tracks
+To build the cohort tables (once per cluster, download the region tracks
 and population SV call sets on the login node and reduce the call sets
 to site tables; once per run, count the reads at every SV breakend in
 every BAM):

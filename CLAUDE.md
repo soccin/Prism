@@ -41,8 +41,8 @@ Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR
 Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 10 minutes)
 Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; `genes`, `fusion_events` and `events_hc` protein-coding only (`recurrent_gene` any biotype), biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
-Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; seconds
-Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
+Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; PAR genes and chrX/chrY of tumors without a normal left out; seconds
+Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes and chrX/chrY of tumors without a normal left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
 Rscript --vanilla Prism/scripts/orangeSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]  # ORANGE JSON somatic variant and MUTATION driver records of all samples, every field recomputed from the PURPLE somatic VCF, driver catalog and purity.tsv and the SAGE plot names, no germline, into res/prism/snv/orange_snv_report.xlsx; as a job
 Rscript --vanilla Prism/scripts/prismSnvReport.R [OUT_DIR] [DB_DIR] [SNV_DIR]  # Prism SNV report: PASS somatic variants with a protein-changing canonical effect in protein-coding genes, PURPLE's REPORTED flag as column driver, REPORTED flags and catalog MUTATION rows checked against PURPLE's rules, no germline or normal values; into res/prism/snv/prism_snv_report.xlsx and prism_snv_events.csv; as a job, both SNV reports under a minute
 Rscript Prism/docs/dbScheme/scripts/fetchOrangeDatamodel.R orange-v5.0.1 DATAMODEL_DIR  # ORANGE data model sources
@@ -232,6 +232,19 @@ Reason: PURPLE 4.4 gives all of chrX one germline copy in a male, PAR
 included (`docs/SV_CNV_ISSUES.md` 1.2). The reports give the rule and
 counts, not the dropped records.
 
+chrX and chrY of tumors without a normal (user decision 2026-12-11, a
+second exception): after the PAR step, `orangeCnvReport.R` and
+`prismCnvReport.R` leave out every copy number record on chrX or chrY
+(gene and arm records, PAR genes counted under the PAR rule) of a
+tumor with `has_normal` FALSE (`samples.tsv`); tumors with a normal
+keep them, except the PAR genes. Reason: both sex calls of such a
+tumor come from the tumor alone, and the chrX and chrY calls depend on
+the sex (user: "I do not want to convolve indeterminate sex assignment
+with real events"). The manifest's sex is not used. SV and SNV reports
+keep chrX and chrY of every tumor. Sheet `about` row
+`xy_without_normal` gives the rule and counts (`docs/CNV_REPORT.md`
+3.7).
+
 `scripts/prismCnvReport.R` writes `res/prism/cnv/prism_cnv_report.xlsx`
 (sheets `genes`, `events_hc`, `arms`, `samples`, `all_events`,
 `about`, `glossary`) and `prism_cnv_gene_events.csv` (`all_events`;
@@ -239,7 +252,8 @@ user decisions of 2026-12-05): the somatic copy number events of every
 `cnv.gene.tsv` row (gene and transcript) of every tumor, by PURPLE
 4.4's copy number driver rules (`AmplificationDrivers`,
 `DeletionDrivers`) applied to all genes, not only the driver gene
-panel, and with no REPORTED selection. In `all_events` PURPLE's QC
+panel, and with no REPORTED selection; PAR genes and chrX and chrY of
+tumors without a normal left out (above). In `all_events` PURPLE's QC
 rule that drops records without SV support (WARN_DELETED_GENES,
 WARN_HIGH_COPY_NUMBER_NOISE) is the column `purple_qc_rule`, not a
 filter. `events_hc`, the main table, keeps the AMP rows above the
@@ -256,8 +270,8 @@ driver catalog (type, likelihood, reportedStatus, copy numbers), or
 the run stops; this tests the reading of PURPLE's code on every run.
 The panel's `amplificationRatio` and `hetDeletionThreshold` are used
 for all genes, so they must be the same for every panel gene. Sheet
-`arms`: every
-`chromosome_arm.tsv` row with ORANGE's call. No germline copy number
+`arms`: every `chromosome_arm.tsv` row with ORANGE's call, except
+chrX and chrY of tumors without a normal. No germline copy number
 (user: germline reporting can need IRB approval). There is no report
 that combines SV and copy number by gene: the unified SV + CNV report
 (`svCnvReport.R`) was removed on 2026-12-05 (in git history before

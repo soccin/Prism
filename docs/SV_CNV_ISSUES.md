@@ -381,6 +381,14 @@ male. The rules are PURPLE's, unchanged, so in those tumors every gene
 there that is not DEL gets LOH, and one lost copy is a DEL. No rule per
 sex yet.
 
+**Both CNV reports (2026-12-11, user decision):** the chrX and chrY
+records, genes and arms, of tumors without a matched normal are left
+out, because their sex is called from the tumor alone
+(`CNV_REPORT.md` 3.7). The chrX and chrY rows that remain, and so every
+`male_sex_chromosome` row, are of tumors with a normal. On this run
+that leaves 1 ORANGE somatic record on chrX (8 left out) and 11,453
+`male_sex_chromosome` rows in the Prism report (18,186 before).
+
 ### 1.4 No row for a gain or loss without a reported panel gene
 
 A CNV row exists only where ORANGE has a gene record. PURPLE's
@@ -458,8 +466,13 @@ PURPLE's QC status as a column.
 `with_normal` as `n/m`: n of the m tumors with AMP or DEL have a
 matched normal (the user found separate `_with_normal` columns
 unreadable). `has_normal` and `purple_qc_status` are on every event
-row. On this run 2,375 of the 2,652 rows of `events_hc` are from
+row. On this run 2,375 of the 2,652 rows of `events_hc` were from
 the 6 tumors without a normal.
+
+**Both CNV reports (2026-12-11, user decision):** the chrX and chrY
+records of tumors without a normal are left out (`CNV_REPORT.md` 3.7);
+their autosomal records are kept. After that, 2,339 of the 2,616 rows
+of `events_hc` are from these 6 tumors.
 
 ### 1.8 PURPLE drops deletions without SV support in some tumors
 

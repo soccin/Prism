@@ -867,8 +867,11 @@ ORANGE value differs from what ORANGE's rules give from the PURPLE
 files. After that check it leaves out the gain/deletion records of
 genes in PAR1 and PAR2 (user decision of 2026-12-05; CRLF2 and
 PPP2R3B on the panel), whose copy number PURPLE 4.4 cannot call
-reliably. `docs/CNV_REPORT.md` describes it, with PURPLE's copy number
-driver rules.
+reliably, and then the gain/deletion and arm records on chrX and chrY
+of every tumor without a matched normal (user decision of 2026-12-11):
+the sex of such a tumor is called from the tumor alone, and the chrX
+and chrY calls depend on it. `docs/CNV_REPORT.md` describes it, with
+PURPLE's copy number driver rules (the chrX and chrY rule: 3.7).
 
 Then build the Prism CNV report (as a job or on a compute node; under
 a minute; needs only `res/prism/db/samples.tsv`):
@@ -889,7 +892,8 @@ protein-coding genes, that PURPLE's QC rule keeps; `all_events` keeps every reco
 rule as a column; `arms` has every chromosome arm with ORANGE's call.
 It stops unless its
 records for the panel genes are exactly PURPLE's catalog rows. Genes in
-PAR1 and PAR2 are left out; there is no germline copy number.
+PAR1 and PAR2 are left out, and so are chrX and chrY (genes and arms)
+of tumors without a matched normal; there is no germline copy number.
 `docs/CNV_REPORT.md` section 5 describes it; `docs/SV_CNV_ISSUES.md`
 section 1 lists what it leaves open.
 

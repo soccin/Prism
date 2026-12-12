@@ -74,7 +74,7 @@ XLSX_MAX_ROWS <- 1048575
 # (Prism/docs/SV_CNV_ISSUES.md 1.2). Every record of a gene with any base of
 # any cnv.gene.tsv transcript in these regions is left out, in every sample,
 # after the check against the catalog. Arm rows are kept. The same regions
-# are in scripts/orangeCnvReport.R and scripts/cohortReport.R.
+# are in scripts/orangeCnvReport.R.
 par_regions <- tribble(
   ~chromosome, ~par_start, ~par_end,
   "chrX", 10001, 2781479,

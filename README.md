@@ -90,46 +90,36 @@ All commands are run from the project folder.
 5. Write the cohort report, as a SLURM job or on a compute node:
 
    ```
-   sbatch ./Prism/cohortReport.sh [-m MANIFEST] [-g GENES] [OUT_DIR]
+   sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]
    ```
 
    It reads the result tables of every group and writes
    `res/prism/cohort/prism_report.xlsx`, with one CSV per table in
-   `data/`: the sample-level results with their counts over the
-   cohort, and the events per sample (somatic variants, gene copy
-   number, gene disruptions with breakpoints and support, fusions,
-   viruses, whole genome duplication, DPYD status). It counts and
-   lists; it applies no significance test and leaves no sample out.
-   The first sheet is for the genes of interest; the last two
-   are `manifest`, which says what each sheet holds, and `glossary`,
-   which explains every column, once.
+   `data/`. Sheets: `samples` (the genome-wide results of each sample:
+   purity, ploidy, whole genome duplication, microsatellite status,
+   mutational burden, HR status, viruses, DPYD status, quality
+   checks), `cohort_summary` and `summary_full` (their counts over the
+   cohort), `viruses`, `qc` (QSEE warnings and failures),
+   `signatures` and `hla`; the last two are `manifest`, which says
+   what each sheet holds, and `glossary`, which explains every
+   column, once. It counts and lists; it applies no significance test
+   and leaves no sample out. Mutations, copy number events and
+   structural variants are not in it (user decision 2026-12-11): they
+   are in the SV, CNV and SNV reports (steps 7 to 12).
 
    - `MANIFEST`: CSV with `sample_id` (tumor sample) and
      `sample_class` (for example `Tumor`, `CellLine`); other columns
-     are copied to the `samples` sheet. Without it every sample has
-     class `Tumor`.
-   - `GENES`: text file, one gene symbol per line: the genes of
-     interest. They get the first sheet, `genes_of_interest_events`:
-     every event in them, one row per event.
-   - Without `-g` the genes of interest are the genes with a pipeline
-     driver call of likelihood 0.8 or higher in at least one sample.
-     That list is written to `genes_of_interest_default.txt` next to
-     the workbook; edit a copy and give it back with `-g`.
-   - Events on chrX and chrY are reported only for samples with a
-     value in a manifest column named `sex` and a matched normal.
-     Events in a gene of `GENES` are reported for every sample.
-   - Copy number rows of genes in the pseudoautosomal regions PAR1 and
-     PAR2 (`gene_cn`, `genes_of_interest_events`, copy number rows of
-     `drivers`) are left out for every sample, because PURPLE cannot
-     call their copy number reliably (`docs/SV_CNV_ISSUES.md` 1.2).
-     Their mutations and disruptions are kept.
-   - A breakpoint found at the same base pair in more than one sample
-     is flagged (`same_bp_flag`) and listed in a workbook of its own,
-     `prism_sv_same_breakpoint.xlsx`.
+     are copied to the `samples` sheet as written. Without it every
+     sample has class `Tumor`.
+   - It stops if no group has a PURPLE purity file, if the manifest
+     has no `sample_id` or `sample_class` column, if a sample of the
+     run is missing from the manifest or listed twice, or if a
+     `sample_class` is empty. Manifest rows of samples that are not
+     in the run are dropped without a message.
 
    It needs `Rscript` on the `PATH`, with the R packages `tidyverse`,
-   `fs` and `openxlsx`. A rerun replaces the workbooks, the CSVs and,
-   without `-g`, the default gene list.
+   `fs` and `openxlsx`. A rerun replaces the workbook and the CSVs it
+   writes; it deletes no other file.
 
 6. Build the cohort tables, as a SLURM job or on a compute node. Once
    per site, download the region tracks and population SV call sets

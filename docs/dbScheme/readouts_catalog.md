@@ -16,7 +16,8 @@ Placeholders: `<T>` tumor ID, `<N>` normal ID, `<S>` either (one file
 per BAM). LINX somatic files are under `linx/somatic_annotations/`.
 
 "Report" says whether `scripts/cohortReport.R` reads the file, and
-into which sheet (checked against the script on 2026-11-29).
+into which sheet (checked against the script on 2026-12-12; since then
+it reads no file of section B).
 
 ## A. One value set per sample (sample-level summary)
 
@@ -56,21 +57,21 @@ TEAL, CIDER or sex call. See `orange.md`.
 
 | Readout | File | Format | Rows | Matched only | Report |
 |---|---|---|---|---|---|
-| SNV/indel, final, with copy number and driver flags | `purple/<T>.purple.somatic.vcf.gz` | bgzip VCF + tbi | thousands / tens of thousands | no | filtered (`somatic_variants`) |
-| SV breakends with read support | `purple/<T>.purple.sv.vcf.gz` | bgzip VCF + tbi | thousands | no | support columns only |
-| SVs with type and cluster | `<T>.linx.svs.tsv` | TSV | hundreds to thousands | no | yes (`samples` counts) |
-| SV clusters | `<T>.linx.clusters.tsv` | TSV | hundreds to thousands | no | yes |
+| SNV/indel, final, with copy number and driver flags | `purple/<T>.purple.somatic.vcf.gz` | bgzip VCF + tbi | thousands / tens of thousands | no | no |
+| SV breakends with read support | `purple/<T>.purple.sv.vcf.gz` | bgzip VCF + tbi | thousands | no | no |
+| SVs with type and cluster | `<T>.linx.svs.tsv` | TSV | hundreds to thousands | no | no |
+| SV clusters | `<T>.linx.clusters.tsv` | TSV | hundreds to thousands | no | no |
 | SV chains | `<T>.linx.links.tsv` | TSV | tens to thousands | no | no |
-| Breakend x transcript annotation | `<T>.linx.breakend.tsv` | TSV | thousands to tens of thousands | no | filtered (`disruptions`) |
-| Fusions | `<T>.linx.fusion.tsv` | TSV | tens to hundreds | no | yes (`fusions`) |
+| Breakend x transcript annotation | `<T>.linx.breakend.tsv` | TSV | thousands to tens of thousands | no | no |
+| Fusions | `<T>.linx.fusion.tsv` | TSV | tens to hundreds | no | no |
 | SV driver per cluster | `<T>.linx.drivers.tsv` | TSV | up to tens | no | no |
 | Fusion neoepitope candidates | `<T>.linx.neoepitope.tsv` | TSV | tens to hundreds | no | no |
 | Copy number segments | `purple/<T>.purple.cnv.somatic.tsv` | TSV | thousands | no | no |
 | Fit segments | `purple/<T>.purple.segment.tsv` | TSV | thousands | no | no |
-| Gene x transcript copy number | `purple/<T>.purple.cnv.gene.tsv` | TSV | about 39,000 (one per gene transcript) | no | filtered (`gene_cn`) |
-| Arm copy number | `purple/<T>.purple.chromosome_arm.tsv` | TSV | about 40 (one per arm) | no | yes (`arm_cn`) |
+| Gene x transcript copy number | `purple/<T>.purple.cnv.gene.tsv` | TSV | about 39,000 (one per gene transcript) | no | no |
+| Arm copy number | `purple/<T>.purple.chromosome_arm.tsv` | TSV | about 40 (one per arm) | no | no |
 | Driver catalog, PURPLE | `purple/<T>.purple.driver.catalog.somatic.tsv` | TSV | tens | no | no |
-| Driver catalog, LINX | `<T>.linx.driver.catalog.tsv` | TSV | tens | no | yes (`drivers`) |
+| Driver catalog, LINX | `<T>.linx.driver.catalog.tsv` | TSV | tens | no | no |
 | Neoepitopes (point and SV) | `neo/scorer/<T>.neo.neoepitope.tsv` | TSV | hundreds | yes | no |
 | Peptide x HLA scores | `neo/scorer/<T>.neo.peptide_scores.tsv` | TSV | tens of MB | yes | no |
 | Immune receptor CDR3 sequences | `cider/<T>.cider.vdj.tsv.gz` | gzip TSV | tens to hundreds | no | no |
@@ -164,5 +165,6 @@ MB), `qsee/<T>.qsee.vis.report.pdf`, PNGs under `purple/plot/`,
    `REPORTED` plus entries marked `NOT_REPORTED` (mostly LOH and
    HET_DEL, some AMP, DEL and MUTATION). The LINX catalog holds the
    PURPLE `REPORTED` entries plus LINX `DISRUPTION` entries. The
-   cohort report reads only the LINX catalog, so the `NOT_REPORTED`
-   candidates do not appear in it.
+   cohort report read only the LINX catalog, so the `NOT_REPORTED`
+   candidates did not appear in it; since 2026-12-12 it reads neither
+   catalog.

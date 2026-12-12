@@ -56,7 +56,6 @@ Selected records, made from the primary files:
 | `purple.driver.catalog.germline.tsv`, type GERMLINE_DELETION | the PASS `germline_amp_del.tsv` rows of panel genes (2.2) |
 | LINX `linx.driver.catalog.tsv` | PURPLE's REPORTED rows, unchanged (`ACTUAL_METHODS.md`) |
 | ORANGE JSON `purple.somaticGainsDels`, `germlineGainsDels`, `armCopyNumberAbberations` | section 3 |
-| cohort report `gene_cn`, `arm_cn` (`cohortReport.R`) | Prism's own thresholds on `cnv.gene.tsv` and `chromosome_arm.tsv` |
 | Prism CNV report `all_events` (`prismCnvReport.R`) | PURPLE's rules of 2.1 on every gene of `cnv.gene.tsv`, not only panel genes, with the QC rule as a column (section 5) |
 | Prism CNV report `events_hc`, `genes` | of these, AMP above the threshold and DEL, of protein-coding genes, that the QC rule keeps (5.4) |
 
@@ -334,10 +333,12 @@ two of them on the driver panel (CRLF2, PPP2R3B).
   a PAR gene name is also used on another chromosome (records are
   matched by gene name).
 
-The cohort report and the Prism CNV report apply the same rule with
-the same regions (`cohortReport.R`, `PAR_REGIONS`; `prismCnvReport.R`,
-`par_regions`; section 5.3). The ORANGE PDF reports of the pipeline
-still show the records.
+The Prism CNV report applies the same rule with the same regions
+(`prismCnvReport.R`, `par_regions`; section 5.3). The cohort report
+applied it too until 2026-12-12, when its copy number sheets
+(`gene_cn`, `arm_cn`, `drivers`) were removed (user decision of
+2026-12-11). The ORANGE PDF reports of the pipeline still show the
+records.
 
 ### 3.7 chrX and chrY of tumors without a normal left out
 

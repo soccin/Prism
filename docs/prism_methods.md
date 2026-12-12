@@ -40,10 +40,8 @@ somatic VCF holds the rest.
 
 One exception removes records (user decision of 2026-12-05): the copy
 number records of genes in the pseudoautosomal regions PAR1 and PAR2
-are left out of the ORANGE CNV report (section 4), of the Prism CNV
-report (section 5) and of the cohort report (`gene_cn`,
-`genes_of_interest_events`, the copy number rows of `drivers`), because
-PURPLE 4.4 cannot call them reliably (`SV_CNV_ISSUES.md` 1.2). A
+are left out of the ORANGE CNV report (section 4) and of the Prism CNV
+report (section 5), because PURPLE 4.4 cannot call them reliably (`SV_CNV_ISSUES.md` 1.2). A
 second exception (user decision of 2026-12-11): both CNV reports leave
 out the chrX and chrY copy number records of tumors without a matched
 normal, whose sex is called from the tumor alone (sections 4 and 5).

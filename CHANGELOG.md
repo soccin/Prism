@@ -7,8 +7,9 @@ log.
 ## v1.1.0 (2026-12-11)
 
 Adds the Prism CNV report and the two SNV reports, replaces the SV
-report's fusion sheet with one row per fusion per tumor, and removes
-the unified SV + CNV report. The pipeline, its configs and the pinned
+report's fusion sheet with one row per fusion per tumor, removes the
+unified SV + CNV report, and removes the mutation, copy number and SV
+sheets of the cohort report. The pipeline, its configs and the pinned
 versions are unchanged from v1.0.0. Built and checked on the second
 cohort run (14 groups, 22 samples).
 
@@ -61,6 +62,20 @@ cohort run (14 groups, 22 samples).
   left to the cohort reports that will replace the current ones.
   `docs/SV_CNV_ISSUES.md` stays: section 1 now says what the Prism CNV
   report addresses, section 2 keeps the issues of the unified report.
+- The mutation, copy number and SV content of the cohort report (user
+  decision of 2026-12-11; the SV, CNV and SNV reports replace it):
+  sheets `genes_of_interest_events`, `somatic_variants`,
+  `disruptions`, `gene_cn`, `fusions`, `drivers` and `arm_cn` and
+  their CSVs, the workbook `prism_sv_same_breakpoint.xlsx`,
+  `genes_of_interest_default.txt`, the option `-g GENES` (R:
+  `--genes`), the driver gene panel lookup (`--panel`), the `samples`
+  columns `xy_reported`, `sv_total`, `sv_weak_support`,
+  `sv_weak_support_pct` and `coding_variants`, and the `summary_full`
+  metrics built from them. The report keeps the per-sample values as
+  the tools wrote them (ploidy, whole genome duplication, LOH fraction,
+  TMB, TML, MSI, `sv_tmb`; user decision of 2026-12-12) and the
+  `viruses`, `qc`, `signatures` and `hla` sheets. Manifest columns are
+  copied as written (`Sex` is no longer renamed `sex`).
 
 ### Changed
 
@@ -109,8 +124,9 @@ cohort run (14 groups, 22 samples).
   (`docs/SV_CNV_ISSUES.md` 1.2). `orangeCnvReport.R` drops their
   somatic and germline gain/deletion records after its checks and adds
   column `par_gene` to sheet `driver_gene_panel`; `prismCnvReport.R`
-  drops their records; `cohortReport.R` drops their `gene_cn` rows and
-  the copy number rows of `drivers`. SV events and mutations of these
+  drops their records; `cohortReport.R` dropped their `gene_cn` rows
+  and the copy number rows of `drivers` until those sheets were removed
+  (see Removed). SV events and mutations of these
   genes are kept. Each workbook gives the rule and the number of rows
   left out.
 - Both CNV reports leave out the chrX and chrY copy number records,
@@ -134,6 +150,15 @@ cohort run (14 groups, 22 samples).
   like every other input: as text, no quote handling, no value turned
   into NA.
 - `postOA.sh` usage text lists IRanges and S4Vectors.
+- The chrX/chrY rule of the cohort report (in v1.0.0) left out chrX and
+  chrY rows of every sample without both a manifest sex and a matched
+  normal from seven tables: also mutations, SV breakends, disruptions,
+  fusions and mutation driver rows, where the rule was meant for copy
+  number only. In the report of 2026-12-05 it left out 67 somatic
+  variants, 1,887 SV breakends, 624 disruptions and 106 fusions, plus
+  the MUTATION driver rows of 5 samples, and it changed the
+  same-breakpoint comparison. Fixed by the removal of those sheets (see
+  Removed); the rule is gone.
 
 ### Docs
 
@@ -170,8 +195,8 @@ cohort run (14 groups, 22 samples).
   segments are not yet events of their own, so one large event puts
   every gene it covers in sheet `genes` (`docs/SV_CNV_ISSUES.md` 1.4,
   1.5).
-- No report combines SV, copy number and small variants per gene, and
-  `prism_report.xlsx` has no per-gene count (`ISSUES.md` 1).
+- No report combines SV, copy number and small variants per gene
+  (`ISSUES.md` 1).
 - `deliverLocal.sh` is to be redesigned around `res/prism/`.
 - The resource settings of `conf/iris.config` are not yet checked
   against the trace of the second full run (`ISSUES.md` 2).

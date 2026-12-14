@@ -468,7 +468,6 @@ record). Per breakend; "other" means the other breakend of the event.
 | Dropped | Equal to | Note |
 |---|---|---|
 | `esvee_bnd_AssemblyId` | `info_ASMID` | |
-| `esvee_bnd_AssemblyInfo` | `info_ASMINFO` | |
 | `esvee_bnd_Type` | `info_SVTYPE` | |
 | `esvee_bnd_Chromosome`, `_Position`, `_Orientation` | `chrom`, `pos`, `orient` | |
 | `info_BEOR` | `orient` | |
@@ -491,6 +490,19 @@ record). Per breakend; "other" means the other breakend of the event.
 
 ESVEE `AvgFragmentLength` is not a repeat of INFO `AVGLEN` (the values
 differ) and is kept.
+
+ESVEE `AssemblyInfo` is not a repeat of INFO `ASMINFO` either, and both
+are kept. Each lists the junctions of the breakend's assembly alignment
+(`chromosome:position:orientation`, joined with `_`), but ESVEE writes
+the first 10 into the VCF (`VcfWriter.addBreakend`,
+`assemblyAlignment.info(10)`) and all of them into `breakend.tsv`
+(`BreakendWriter.writeBreakends`, `assemblyAlignment.info()`;
+`AssemblyAlignment.info(int limit)`), at `esvee-v2.0.1`. In its place
+the rule checks, per breakend and on every row, that `info_ASMINFO` is
+the first 10 entries of `esvee_bnd_AssemblyInfo` (an empty ESVEE value
+is allowed). Before this check (Prism v1.1.0 and earlier) the column
+was dropped as equal to `info_ASMINFO`, which stopped the run on an
+assembly alignment with more than 10 junctions.
 
 **Rule 2, PURPLE's per-breakend pairs become one value per breakend.**
 PURPLE writes `PURPLE_AF`, `PURPLE_CN` and `PURPLE_CN_CHANGE` as two
@@ -537,8 +549,9 @@ holding the start's value. A field that no record has gets no column.
 `GT`, `SF`, `DF`, `VF` of the tumor and the normal; ESVEE
 `PhaseGroupId`, `PhaseSetId`, `Length`, `RefSplitFragments`,
 `RefDiscFragments`, `SegmentCount`, `IncompleteFragments`,
-`AvgFragmentLength`, `NonPrimaryFragments`. (The 2-group test has 35 of
-these 36; it has no `info_TINC_RECOVERED`.)
+`AvgFragmentLength`, `NonPrimaryFragments`, `AssemblyInfo`. (The
+2-group test had 35 of the 36 fields before `AssemblyInfo` was added;
+it has no `info_TINC_RECOVERED`.)
 
 #### Lists
 

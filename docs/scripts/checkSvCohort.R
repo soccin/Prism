@@ -113,7 +113,6 @@ EVENT_RE <- "^(qual|filter|info_.+|tumor_.+|normal_.+|esvee_bnd_.+)$"
 ESVEE_FROM <- tribble(
   ~esvee, ~from, ~sep,
   "AssemblyId", "info_ASMID", NA,
-  "AssemblyInfo", "info_ASMINFO", NA,
   "Type", "info_SVTYPE", NA,
   "Chromosome", "chrom", NA,
   "Position", "pos", NA,

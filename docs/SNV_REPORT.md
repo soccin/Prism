@@ -109,10 +109,18 @@ Rules ORANGE uses for the fields, as the report recomputes them:
 - `canonicalImpact`: from `IMPACT`; `affectedExon` and `affectedCodon`
   from INFO `PAVE_TI` of the canonical transcript, 0 if none. PAVE
   effect names are mapped to ORANGE's (`missense_variant` to MISSENSE,
-  unknown names to OTHER).
+  unknown names to OTHER). `PurpleTranscriptImpact.effects` is a
+  `Set<PurpleVariantEffect>`, so the JSON lists each effect once, in
+  the order the `PurpleVariantEffect` enum declares, not in PAVE's
+  order: PAVE `frameshift_variant&stop_gained` is
+  `["STOP_GAINED", "FRAMESHIFT"]`, and two unknown names give OTHER
+  once. The check compares in that order (orange-datamodel at
+  `orange-v5.0.1`; the order seen in a run's JSON; the generated
+  Immutables builder that stores the set was not read).
 - `otherImpacts`: the other reportable effects whose transcript is in
-  INFO `REPORTABLE_TRANSCRIPTS`. ORANGE copies codon, exon, splice
-  region and coding effect into them from the canonical impact.
+  INFO `REPORTABLE_TRANSCRIPTS`, effects as in `canonicalImpact`.
+  ORANGE copies codon, exon, splice region and coding effect into them
+  from the canonical impact.
 - `tumorDepth`: total = the larger of FORMAT DP and the sum of AD;
   allele = the AD of ALT.
 - `adjustedCopyNumber`, `adjustedVAF`, `minorAlleleCopyNumber`,

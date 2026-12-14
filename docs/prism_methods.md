@@ -93,13 +93,13 @@ chrX/chrY rule). The Prism CNV report has no germline copy number
 | Bioconductor | 3.22: GenomicRanges 1.62.1, IRanges 2.44.0, S4Vectors 0.48.1 | same |
 | CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R`, `prismSnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`, `orangeSnvReport.R`) | same |
 | Python | 3.10.14, pyarrow 25.0.1 | `python3` on the `PATH` of the job |
-| pysam | 0.24.0 (its own htslib 1.23.1) | `python3` on the `PATH` of the `bamEvidence.sh` job |
+| pysam | 0.24.0 (its own htslib 1.23.1) | same (`scripts/bamEvidence.py`) |
 | bcftools | 1.20 | `/admin/software/bcftools/bcftools-1.20/bin/bcftools` (`BCFTOOLS` in `popSvSites.sh` and `spotCheckSvCohort.R`); first line of the `popSvSites.sh` log |
 | samtools | 1.20 (htslib 1.20) | `samtools` on the `PATH`; used by `spotCheckSvCohort.R` only |
 
 The R and pyarrow versions were read on 2026-11-22, pysam, samtools
 and openxlsx on 2026-11-23, from the `Rscript`, `python3` and `samtools` on the
-`PATH` of the jobs. `postOA.sh` and `bamEvidence.sh` do not log them.
+`PATH` of the jobs. `postOA.sh` does not log them.
 To record them for a run, use the same environment as the job and run
 (a few seconds):
 
@@ -118,32 +118,29 @@ The Prism version of a run is the `PRISM=` line at the top of its log
 ```
 ./Prism/scripts/fetchTracks.sh [TRACK_DIR]           # once per cluster, login node
 sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]     # once per cluster, after fetchTracks.sh
-./Prism/bamEvidence.sh [OUT_DIR]                     # per run: prints the sbatch command below
-sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]  # per run, N = number of BAMs - 1
-sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
+sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
 ```
 
-Three inputs of step 2 are made before `postOA.sh` runs:
+Two inputs of step 2 are made once per cluster, before `postOA.sh`:
 
 - `scripts/fetchTracks.sh` downloads the region tracks and the
-  population SV call sets into `TRACK_DIR` (once per cluster; see
-  Coordinates and region tracks, and Population SV call sets);
+  population SV call sets into `TRACK_DIR` (see Coordinates and region
+  tracks, and Population SV call sets);
 - `scripts/popSvSites.sh` reduces the population SV VCFs to one site
-  table per source (once per cluster; see Population SV call sets);
-- `bamEvidence.sh` counts the reads at every SV breakend of the cohort
-  in every BAM of the run (once per run; see BAM evidence). It reads
-  `res/prism/db/samples.tsv`, which step 1 writes. On a new run, run
-  `postOA.sh` once (it stops at step 2: `--bam-dir not found`) or
-  `Rscript Prism/scripts/postOA.R --out-dir OUT_DIR --res-dir
-  res/prism/db` alone, then `bamEvidence.sh`, then `postOA.sh`.
+  table per source (see Population SV call sets).
 
 Section 1.5 is a spot check of the computed columns, run by hand after
 a build; `postOA.sh` does not run it.
 
-`postOA.sh` runs four steps. All write to `res/prism/db/` in the folder
-that holds `OUT_DIR`:
+`postOA.sh` is the whole post-processing of a run in one job. It runs
+`qcCohort.sh` and `cohortReport.sh` (`-m MANIFEST`), then four table
+steps, all writing to `res/prism/db/` in the folder that holds
+`OUT_DIR`, then the reports (sections 2 to 7):
 
 1. `scripts/postOA.R`: the stacked LINX tables (section 1.1);
+   then `scripts/bamEvidence.py`, once per tumor and normal BAM of the
+   run, one after the other: the read counts at every SV breakend of
+   the cohort (see BAM evidence; it reads `samples.tsv` from step 1);
 2. `scripts/svCohort.R`: the SV event table as text, with its column
    dictionary (section 1.2);
 3. `scripts/tsvToParquet.py`: the typed Parquet copy of that table
@@ -151,18 +148,24 @@ that holds `OUT_DIR`:
 4. `docs/scripts/checkSvCohort.R`: rebuilds every source value from the
    table and checks the Parquet copy (section 1.4).
 
-The job stops at the first step that fails (`set -e`; each step exits
-with a non-zero status on an error). The log `postOA.<jobid>.out` is
-moved to `OUT_DIR/logs/other/` at the end of the job. A rerun replaces
-every file.
+A step runs only if the steps it needs succeeded: everything after
+`qcCohort.sh` and `cohortReport.sh` needs step 1; step 2 needs every
+BAM count; steps 3, 4 and `svReport.R` need step 2; `orangeSvReport.R`
+needs `svReport.R`. A failed step (non-zero exit status) does not stop
+the others. The log `postOA.<jobid>.out` ends with one line per step
+(OK, FAILED or SKIPPED); the job exits 1 if any step is not OK. The log
+is moved to `OUT_DIR/logs/other/` when the job ends, also on failure. A
+rerun replaces every file.
 
 Before the first step, `postOA.sh` stops if `OUT_DIR` does not exist,
-if `TRACK_DIR/tracks.tsv` does not exist, if `OUT_DIR/pipeline_info/`
-has no `params_*.json`, if the Hartwig resource folder named there
-(`ref_data_hmf_data_path` of the last file in name order) does not
-exist, if the Prism folder cannot be found, if `Rscript` is not on the
-`PATH`, if the R package `nanoparquet` is not installed, or if
-`python3` cannot import `pyarrow`.
+if `MANIFEST` is given and does not exist, if `TRACK_DIR/tracks.tsv`
+does not exist, if `OUT_DIR/pipeline_info/` has no `params_*.json`, if
+the Hartwig resource folder named there (`ref_data_hmf_data_path` of
+the last file in name order) does not exist, if there is no BAM
+(`OUT_DIR/*/alignments/*/*.redux.bam`), if the Prism folder cannot be
+found, if `Rscript` is not on the `PATH`, if the R package
+`nanoparquet` is not installed, or if `python3` cannot import `pyarrow`
+or `pysam`.
 
 ### 1.1 Step 1, `scripts/postOA.R`: stacked LINX tables
 
@@ -243,7 +246,7 @@ that file is in the table, whatever its FILTER value.
 | region tracks | `TRACK_DIR/tracks.tsv` and the files it lists |
 | Hartwig regions | `<hmf>/dna/sv/sv_prep_blacklist.38.bed`, `<hmf>/common/unmap_regions.38.tsv` |
 | driver gene panel | `<hmf>/common/DriverGenePanel.38.tsv` (the panel LINX reads; columns `gene`, `likelihoodType`) |
-| BAM read counts | `res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`, one file per tumor and per normal of `samples.tsv` (`bamEvidence.sh`; see BAM evidence) |
+| BAM read counts | `res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`, one file per tumor and per normal of `samples.tsv` (`scripts/bamEvidence.py`, run by `postOA.sh`; see BAM evidence) |
 | population SV sites | `TRACK_DIR/<source>/sites.tsv.gz` for `gnomad_sv`, `kgp_sv`, `dbvar_nstd166`, `dbvar_nstd200` (`scripts/popSvSites.sh`; see Population SV call sets) |
 
 Every file is read as text (`col_character`, no quote handling, no
@@ -468,7 +471,6 @@ record). Per breakend; "other" means the other breakend of the event.
 | Dropped | Equal to | Note |
 |---|---|---|
 | `esvee_bnd_AssemblyId` | `info_ASMID` | |
-| `esvee_bnd_AssemblyInfo` | `info_ASMINFO` | |
 | `esvee_bnd_Type` | `info_SVTYPE` | |
 | `esvee_bnd_Chromosome`, `_Position`, `_Orientation` | `chrom`, `pos`, `orient` | |
 | `info_BEOR` | `orient` | |
@@ -491,6 +493,19 @@ record). Per breakend; "other" means the other breakend of the event.
 
 ESVEE `AvgFragmentLength` is not a repeat of INFO `AVGLEN` (the values
 differ) and is kept.
+
+ESVEE `AssemblyInfo` is not a repeat of INFO `ASMINFO` either, and both
+are kept. Each lists the junctions of the breakend's assembly alignment
+(`chromosome:position:orientation`, joined with `_`), but ESVEE writes
+the first 10 into the VCF (`VcfWriter.addBreakend`,
+`assemblyAlignment.info(10)`) and all of them into `breakend.tsv`
+(`BreakendWriter.writeBreakends`, `assemblyAlignment.info()`;
+`AssemblyAlignment.info(int limit)`), at `esvee-v2.0.1`. In its place
+the rule checks, per breakend and on every row, that `info_ASMINFO` is
+the first 10 entries of `esvee_bnd_AssemblyInfo` (an empty ESVEE value
+is allowed). Before this check (Prism v1.1.0 and earlier) the column
+was dropped as equal to `info_ASMINFO`, which stopped the run on an
+assembly alignment with more than 10 junctions.
 
 **Rule 2, PURPLE's per-breakend pairs become one value per breakend.**
 PURPLE writes `PURPLE_AF`, `PURPLE_CN` and `PURPLE_CN_CHANGE` as two
@@ -537,8 +552,9 @@ holding the start's value. A field that no record has gets no column.
 `GT`, `SF`, `DF`, `VF` of the tumor and the normal; ESVEE
 `PhaseGroupId`, `PhaseSetId`, `Length`, `RefSplitFragments`,
 `RefDiscFragments`, `SegmentCount`, `IncompleteFragments`,
-`AvgFragmentLength`, `NonPrimaryFragments`. (The 2-group test has 35 of
-these 36; it has no `info_TINC_RECOVERED`.)
+`AvgFragmentLength`, `NonPrimaryFragments`, `AssemblyInfo`. (The
+2-group test had 35 of the 36 fields before `AssemblyInfo` was added;
+it has no `info_TINC_RECOVERED`.)
 
 #### Lists
 
@@ -788,10 +804,11 @@ files, separately from the SV caller, in the group's own tumor and
 normal and in the samples of the other groups. They are counts; they
 do not mark or remove anything.
 
-**Recount, `bamEvidence.sh` and `scripts/bamEvidence.py`.** One SLURM
-array task per BAM: every `OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam`
-(the REDUX output, duplicates marked), in sorted path order; in this
-project 22 BAMs (14 tumors, 8 normals). Each task counts its BAM at
+**Recount, `scripts/bamEvidence.py`.** `postOA.sh` runs it once per
+BAM, one after the other, after step 1: every
+`OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam` (the REDUX
+output, duplicates marked), in sorted path order; in this project 22
+BAMs (14 tumors, 8 normals) on the first run. Each run counts its BAM at
 every breakend of the cohort: every record of every group's
 `purple.sv.vcf.gz`, all FILTER values (45,959 records), not only the
 records of its own group. Output:
@@ -839,15 +856,16 @@ more (750 have more than 50). A `split_n` of 0 in another BAM is
 therefore not evidence that the event is absent there
 (`SV_REPORT.md` section 6.7).
 
-A task stops if the read groups of its BAM do not all name the sample
-(`SM`), if a PURPLE VCF is missing, if a record lacks an ID or REF or
-does not have exactly one ALT, if an ID occurs twice in a VCF, if ALT neither starts nor ends
-with REF, if a `MATEID` names no record, if a breakend's chromosome is
-not in the BAM, or if the array has a different number of tasks than
-there are BAMs. `bamEvidence.sh` also stops if `res/prism/db/samples.tsv`
-is missing or empty, if there is no BAM under `OUT_DIR/*/alignments`,
-if it cannot find the Prism folder, or if `python3` cannot import
-`pysam`.
+`bamEvidence.py` stops if the read groups of its BAM do not all name
+the sample (`SM`), if a PURPLE VCF is missing, if a record lacks an ID
+or REF or does not have exactly one ALT, if an ID occurs twice in a
+VCF, if ALT neither starts nor ends with REF, if a `MATEID` names no
+record, or if a breakend's chromosome is not in the BAM. A BAM that
+fails does not stop the others, but the step fails and `svCohort.R`
+does not run. `postOA.sh` stops before any step if there is no BAM
+under `OUT_DIR/*/alignments` or if `python3` cannot import `pysam`;
+the counts run only after step 1 has written `res/prism/db/samples.tsv`.
+`svCohort.R` stops if a tumor or normal has no evidence file.
 
 **In the table.** For each breakend (`start_` or `end_` in front):
 

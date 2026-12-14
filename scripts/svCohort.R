@@ -6,8 +6,8 @@
 #   Rscript svCohort.R --out-dir OUT --db-dir DB --track-dir TRACKS --hmf-dir HMF \
 #     --bam-dir BAMS --dict-ref REF
 #
-# BAMS holds the read counts of bamEvidence.sh (one file per tumor and
-# normal). TRACKS holds the region tracks and the population SV call sets
+# BAMS holds the read counts of scripts/bamEvidence.py, run by postOA.sh
+# (one file per tumor and normal). TRACKS holds the region tracks and the population SV call sets
 # (fetchTracks.sh, popSvSites.sh).
 #
 # REF is the reference copy of the column dictionary in the repo
@@ -106,7 +106,7 @@ db_dir <- path_abs(opts$db_dir)
 track_dir <- path_abs(opts$track_dir)
 hmf_dir <- path_abs(opts$hmf_dir)
 bam_dir <- path_abs(opts$bam_dir)
-if (!dir_exists(bam_dir)) stop(str_glue("--bam-dir not found: {bam_dir} (run bamEvidence.sh)"), call. = FALSE)
+if (!dir_exists(bam_dir)) stop(str_glue("--bam-dir not found: {bam_dir} (run postOA.sh)"), call. = FALSE)
 dict_ref_file <- path_abs(opts$dict_ref)
 if (!file_exists(dict_ref_file)) stop(str_glue("--dict-ref not found: {dict_ref_file}"), call. = FALSE)
 out_file <- path(db_dir, "sv_cohort_filtered.tsv.gz")
@@ -242,6 +242,14 @@ build_group <- function(group_id, sample_id, normal_id, run_mode, ...) {
       format_wide(body$FORMAT, body[[sample_id]], "tumor_"),
       if (length(other_cols) == 1) format_wide(body$FORMAT, body[[other_cols]], "normal_")
     )
+  # INFO and FORMAT columns in the order of the VCF header. pivot_wider orders
+  # them by the first record holding each key, which depends on the data and
+  # made the column order differ between cohorts.
+  info_keys <- header_fields(vcf$header, "INFO")$key
+  format_keys <- header_fields(vcf$header, "FORMAT")$key
+  bnd <- bnd |>
+    relocate(any_of(c(str_c("info_", info_keys), str_c("tumor_", format_keys), str_c("normal_", format_keys))),
+             .after = vcf_order)
   if (anyDuplicated(bnd$id) > 0) stop(str_glue("{group_id}: duplicate VCF IDs"), call. = FALSE)
   # "." is the VCF's missing value: stored as empty.
   bnd <- bnd |>
@@ -684,7 +692,7 @@ for (n in names(sets)) {
 # ---- BAM evidence --------------------------------------------------------
 #
 # Read counts at every breakend in every BAM of the run, from
-# scripts/bamEvidence.py (bamEvidence.sh): BAM_DIR/<sample>.bam_evidence.tsv.gz,
+# scripts/bamEvidence.py (run by postOA.sh): BAM_DIR/<sample>.bam_evidence.tsv.gz,
 # one file per tumor and normal of samples.tsv, each with one row per
 # PURPLE record of every group. Per breakend: the counts in the group's
 # own tumor (bam_tumor_*), in its own normal (bam_normal_*; empty for
@@ -955,7 +963,6 @@ pair_rows <- events$n_breakends == 2L
 DUPLICATES <- tribble(
   ~drop, ~keep, ~sep_from,
   "esvee_bnd_AssemblyId", "info_ASMID", NA,
-  "esvee_bnd_AssemblyInfo", "info_ASMINFO", NA,
   "esvee_bnd_Type", "info_SVTYPE", NA,
   "esvee_bnd_Chromosome", "chrom", NA,
   "esvee_bnd_Position", "pos", NA,
@@ -1027,6 +1034,23 @@ vns <- coalesce(events$vcf_normal_sample, "")
 stop_unless(vns == coalesce(events$normal_id, ""), "values differ from normal_id", "vcf_normal_sample", vns)
 events$vcf_normal_sample <- NULL
 log_msg("  {length(dropped) + 1} duplicate columns dropped")
+
+# ESVEE AssemblyInfo is not a repeat of INFO ASMINFO: ESVEE writes ASMINFO as
+# the first 10 junctions of the assembly alignment (VcfWriter.addBreakend:
+# assemblyAlignment.info(10)) and breakend.tsv AssemblyInfo as all of them
+# (BreakendWriter.writeBreakends: assemblyAlignment.info()), esvee-v2.0.1.
+# Both are kept; the VCF value must be the first 10 entries of ESVEE's.
+ASMINFO_MAX <- 10L
+first_n <- function(x, n) map_chr(str_split(x, fixed("_")), \(p) str_c(head(p, n), collapse = "_"))
+for (s in c("start", "end")) {
+  a_col <- str_c(s, "_esvee_bnd_AssemblyInfo")
+  v_col <- str_c(s, "_info_ASMINFO")
+  if (!has_col(a_col)) next
+  a <- blank_na(events[[a_col]])
+  v <- if (has_col(v_col)) blank_na(events[[v_col]]) else rep(NA_character_, nrow(events))
+  stop_unless(is.na(a) | first_n(a, ASMINFO_MAX) == v,
+              str_glue("first {ASMINFO_MAX} junctions differ from {v_col}"), a_col, a)
+}
 
 # 2. PURPLE_AF, PURPLE_CN, PURPLE_CN_CHANGE: PURPLE writes [start, end] on the
 # start record and [end, start] on the end record (SomaticSvCache at
@@ -1102,7 +1126,7 @@ EVENT_FIELDS <- c(
   "esvee_bnd_PhaseGroupId", "esvee_bnd_PhaseSetId", "esvee_bnd_Length", "esvee_bnd_RefSplitFragments",
   "esvee_bnd_RefDiscFragments", "esvee_bnd_SegmentCount", "esvee_bnd_IncompleteFragments",
   "esvee_bnd_AvgFragmentLength",
-  "esvee_bnd_NonPrimaryFragments"
+  "esvee_bnd_NonPrimaryFragments", "esvee_bnd_AssemblyInfo"
 )
 event_cols <- character()
 for (f in EVENT_FIELDS) {
@@ -1287,6 +1311,17 @@ describe <- function(col) {
     ),
     ""
   )
+  asm_note <- case_when(
+    base == "info_ASMINFO" ~ str_c(
+      " [ESVEE writes the first ", ASMINFO_MAX, " junctions of the assembly alignment, chromosome:position:orientation ",
+      "joined with _; all of them are in esvee_bnd_AssemblyInfo (checked)]"
+    ),
+    base == "esvee_bnd_AssemblyInfo" ~ str_c(
+      " [all junctions of the assembly alignment, chromosome:position:orientation joined with _; INFO ASMINFO ",
+      "holds the first ", ASMINFO_MAX, " (checked)]"
+    ),
+    .default = ""
+  )
   fixed_desc <- c(
     group_id = "oncoanalyser group", sample_id = "tumor sample",
     normal_id = "matched normal sample (empty: tumor-only)",
@@ -1412,7 +1447,7 @@ describe <- function(col) {
     str_starts(col, "linx_") ~ str_c("LINX svs.tsv column ", str_remove(col, "^linx_"), " (as LINX wrote it)"),
     .default = NA_character_
   )
-  unname(str_c(out, part_note, purple_note))
+  unname(str_c(out, part_note, purple_note, asm_note))
 }
 
 # Storage type of each column, for the Parquet copy: string, integer, double,
@@ -1468,7 +1503,9 @@ column_type <- function(col) {
     count <- str_glue(LIST_FAMILIES[[family]], side = coalesce(side, ""))
     if (col == count) return(res("integer"))
     elems <- unlist(str_split(events[[col]][!is.na(events[[col]])], fixed(SEP)))
-    elem <- if (str_detect(col, "(vcfId|VcfId)$")) "string" else value_class(elems)
+    # LINX writes chainIndex as text: one index, or several joined with ; for
+    # a link repeated in the chain (SampleAnalyser, linx-v2.3.1).
+    elem <- if (str_detect(col, "(vcfId|VcfId|chainIndex)$")) "string" else value_class(elems)
     return(res(str_glue("list<{elem}>"), SEP, count))
   }
   if (!is.na(vcf[, 1])) {

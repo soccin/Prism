@@ -68,7 +68,20 @@ EFFECT_NAMES <- c(
   intron_variant = "INTRONIC", `5_prime_UTR_variant` = "FIVE_PRIME_UTR", `3_prime_UTR_variant` = "THREE_PRIME_UTR",
   upstream_gene_variant = "UPSTREAM_GENE", non_coding_transcript_exon_variant = "NON_CODING_TRANSCRIPT"
 )
-map_effects <- \(x) map_chr(str_split(x, "&"), \(e) str_c(coalesce(unname(EFFECT_NAMES[e]), "OTHER"), collapse = ";"))
+# ORANGE PurpleVariantEffect (orange-datamodel, orange-v5.0.1), in the order
+# the enum declares. PurpleTranscriptImpact.effects is a Set of this enum, so
+# the JSON lists each effect once, in this order, not in PAVE's order.
+ORANGE_EFFECT_ORDER <- c(
+  "STOP_GAINED", "STOP_LOST", "START_LOST", "FRAMESHIFT", "SPLICE_ACCEPTOR", "SPLICE_DONOR", "INFRAME_INSERTION",
+  "INFRAME_DELETION", "MISSENSE", "PHASED_MISSENSE", "PHASED_INFRAME_INSERTION", "PHASED_INFRAME_DELETION",
+  "SYNONYMOUS", "PHASED_SYNONYMOUS", "INTRONIC", "FIVE_PRIME_UTR", "THREE_PRIME_UTR", "UPSTREAM_GENE",
+  "NON_CODING_TRANSCRIPT", "OTHER"
+)
+stopifnot(all(EFFECT_NAMES %in% ORANGE_EFFECT_ORDER))
+# PAVE effects (joined with &) -> ORANGE effects, each once, in ORANGE's order.
+map_effects <- \(x) map_chr(str_split(x, "&"), \(e) {
+  str_c(intersect(ORANGE_EFFECT_ORDER, coalesce(unname(EFFECT_NAMES[e]), "OTHER")), collapse = ";")
+})
 # Fields of an ORANGE 5.0.1 PurpleVariant, PurpleTranscriptImpact and
 # PurpleDriver (orange-datamodel). A JSON record with other fields stops the
 # run, so no field is dropped unseen.
@@ -505,10 +518,10 @@ glossary_text <- c(
   canonicalImpact_affectedCodon = "ORANGE canonicalImpact.affectedCodon: codon of the canonical transcript (PAVE_TI), 0 if none.",
   canonicalImpact_affectedExon = "ORANGE canonicalImpact.affectedExon: exon of the canonical transcript (PAVE_TI), 0 if none.",
   canonicalImpact_inSpliceRegion = "ORANGE canonicalImpact.inSpliceRegion: TRUE if in a splice region of the canonical transcript (IMPACT SpliceRegion).",
-  canonicalImpact_effects = "ORANGE canonicalImpact.effects: the PAVE effects on the canonical transcript, as ORANGE names them (MISSENSE, STOP_GAINED, FRAMESHIFT, SPLICE_ACCEPTOR, INTRONIC and others), joined with ;.",
+  canonicalImpact_effects = "ORANGE canonicalImpact.effects: the PAVE effects on the canonical transcript, as ORANGE names them (MISSENSE, STOP_GAINED, FRAMESHIFT, SPLICE_ACCEPTOR, INTRONIC and others), joined with ;. ORANGE holds them as a set: each effect once, in the order of its PurpleVariantEffect enum (STOP_GAINED before FRAMESHIFT), not in PAVE's order.",
   canonicalImpact_codingEffect = "ORANGE canonicalImpact.codingEffect: coding effect on the canonical transcript (IMPACT CanonicalCodingEffect): MISSENSE (missense and inframe), NONSENSE_OR_FRAMESHIFT, SPLICE, SYNONYMOUS, NONE.",
   canonicalImpact_reported = "ORANGE canonicalImpact.reported: the variant's REPORTED flag (always TRUE here).",
-  otherImpacts = "ORANGE otherImpacts: effects on other reported transcripts of the gene, as transcript|hgvsCodingImpact|hgvsProteinImpact|effects, joined with ;. Empty: none (sheet about).",
+  otherImpacts = "ORANGE otherImpacts: effects on other reported transcripts of the gene, as transcript|hgvsCodingImpact|hgvsProteinImpact|effects, joined with ;; effects in ORANGE's order, each once, as in canonicalImpact_effects. Empty: none (sheet about).",
   hotspot = "ORANGE: HOTSPOT (at a position of Hartwig's known hotspot list), NEAR_HOTSPOT (within 5 bases of one) or NON_HOTSPOT (VCF INFO HOTSPOT, NEAR_HOTSPOT).",
   tumorDepth_totalReadCount = "ORANGE tumorDepth.totalReadCount: tumor read depth, the larger of FORMAT DP and the sum of FORMAT AD.",
   tumorDepth_alleleReadCount = "ORANGE tumorDepth.alleleReadCount: tumor reads with the alternate allele (FORMAT AD).",

@@ -58,54 +58,20 @@ script lists its options.
 
 ## Post-processing
 
-Run these once the pipeline has finished. They read `out/` and write
-under `res/prism/`. Logs go to `out/logs/other/`.
+Run this once the pipeline has finished. It reads `out/` and writes
+under `res/prism/`. The optional `MANIFEST` is a CSV with `sample_id`
+and `sample_class`, for the cohort report.
 
-1. QC over all groups (QSEE):
+```
+sbatch ./Prism/postOA.sh [-m MANIFEST]
+```
 
-   ```
-   sbatch ./Prism/qcCohort.sh
-   ```
+One job does all of it: QC, the cohort report, the cohort tables (with
+the read counts in every BAM) and the six reports. It ends with one
+status line per step and fails if any step failed. Its log is
+`out/logs/other/postOA.<jobid>.out`.
 
-2. Cohort report. The optional `MANIFEST` is a CSV with `sample_id`
-   and `sample_class`:
-
-   ```
-   sbatch ./Prism/cohortReport.sh [-m MANIFEST]
-   ```
-
-3. Cohort tables. Run the four commands in order, each after the one
-   before has finished:
-
-   ```
-   sbatch ./Prism/postOA.sh
-   ./Prism/bamEvidence.sh
-   sbatch --array=0-N ./Prism/bamEvidence.sh
-   sbatch ./Prism/postOA.sh
-   ```
-
-   - The first `postOA.sh` job writes `samples.tsv` and then stops
-     with `--bam-dir not found`. That is expected.
-   - `./Prism/bamEvidence.sh` prints the array command with N filled
-     in. The array job counts the reads at every SV breakend in every
-     BAM.
-   - The second `postOA.sh` job builds the tables and checks them.
-
-4. Reports. Run them after the cohort tables, in this order, as a
-   SLURM job or on a compute node:
-
-   ```
-   Rscript --vanilla Prism/scripts/svReport.R
-   Rscript --vanilla Prism/scripts/orangeSvReport.R
-   Rscript --vanilla Prism/scripts/orangeCnvReport.R
-   Rscript --vanilla Prism/scripts/prismCnvReport.R
-   Rscript --vanilla Prism/scripts/orangeSnvReport.R
-   Rscript --vanilla Prism/scripts/prismSnvReport.R
-   ```
-
-   Rerun the first two after every `postOA.sh` build.
-
-What these write under `res/prism/`:
+What it writes under `res/prism/`:
 
 - `qc/hmf/`: QSEE QC tables and PDF reports over all groups
 - `cohort/`: the cohort report, `prism_report.xlsx`

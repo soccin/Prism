@@ -72,9 +72,36 @@ js <- samples |>
          germline = key(as_table(j$linx$germlineBreakends)))
   })
 pick_part <- \(p) map(js, p) |> list_rbind()
-fusions <- pick_part("fusions") |> rename_with(\(x) str_replace(x, "^rnaSupport\\.", "rnaSupport_"))
-somatic <- pick_part("somatic")
-germline <- pick_part("germline")
+# A list that is empty in every sample (for example a cohort with no
+# reported fusion) becomes a table with no rows and the ORANGE 5.0.1
+# fields (orange-datamodel LinxFusion at orange-v5.0.1; the breakend fields
+# as ORANGE writes them), so every check and sheet still runs, with 0
+# records. list_rbind() returns an empty table, not NULL, for such a list.
+EMPTY_FUSIONS <- tibble(
+  group_id = character(), sample_id = character(), geneUp = character(), clusterId = integer(),
+  contextUp = character(), transcriptUp = character(), geneDown = character(), contextDown = character(),
+  transcriptDown = character(), reportedType = character(), phased = character(),
+  driverInterpretation = character(), fusedExonUp = integer(), fusedExonDown = integer(), chainLinks = integer(),
+  chainTerminated = logical(), domainsKept = character(), domainsLost = character(),
+  junctionCopyNumber = double(), rnaSupport_alleleReadCount = integer(), rnaSupport_totalReadCount = integer(),
+  plotFilename = character()
+)
+EMPTY_BREAKENDS <- tibble(
+  group_id = character(), sample_id = character(), id = integer(), svId = integer(), clusterId = integer(),
+  gene = character(), position = integer(), orientation = integer(), chromosome = character(),
+  chromosomeBand = character(), transcript = character(), isCanonical = logical(), geneOrientation = character(),
+  disruptive = logical(), reportedStatus = character(), undisruptedCopyNumber = double(), type = character(),
+  regionType = character(), codingType = character(), nextSpliceExonRank = integer(), exonUp = integer(),
+  exonDown = integer(), junctionCopyNumber = double(), driverType = character(), driverLikelihood = double(),
+  plotFilename = character()
+)
+pick_or_empty <- \(p, empty) {
+  x <- pick_part(p)
+  if (nrow(x) == 0) empty else x
+}
+fusions <- pick_or_empty("fusions", EMPTY_FUSIONS) |> rename_with(\(x) str_replace(x, "^rnaSupport\\.", "rnaSupport_"))
+somatic <- pick_or_empty("somatic", EMPTY_BREAKENDS)
+germline <- pick_or_empty("germline", EMPTY_BREAKENDS)
 
 # ---- the same records in the LINX tables -------------------------------
 
@@ -88,7 +115,7 @@ lx_gdis <- read_tab("linx_germline_disruption.tsv.gz")
 check_breakends <- function(orange, lx, label) {
   rep <- lx |> filter(reportedStatus == "REPORTED") |>
     transmute(sample_id, id = as.integer(id), svId = as.integer(svId), gene, transcript = transcriptId)
-  o <- if (is.null(orange)) rep[0, ] else orange |> select(sample_id, id, svId, gene, transcript)
+  o <- orange |> select(sample_id, id, svId, gene, transcript)
   if (nrow(o) != nrow(rep) || nrow(anti_join(o, rep, by = names(rep))) > 0 || nrow(anti_join(rep, o, by = names(rep))) > 0) {
     fail(label, ": ORANGE breakends are not the LINX breakend.tsv rows with reportedStatus REPORTED")
   }
@@ -107,7 +134,6 @@ lx_rep <- lx_fusion |>
   left_join(bnd_key |> rename_with(\(x) str_c(x, "_3p"), -sample_id), by = c("sample_id", threePrimeBreakendId = "id_3p"))
 if (anyNA(lx_rep$svId_5p) || anyNA(lx_rep$svId_3p)) fail("reported fusion with a breakend not in breakend.tsv")
 fusion_by <- c("sample_id", "transcriptUp", "transcriptDown", "fusedExonUp", "fusedExonDown", "reportedType", "phased", "chainLinks")
-if (is.null(fusions) || is.null(somatic)) fail("no ORANGE fusions or no somatic breakends in any sample: not handled")
 fusions <- fusions |>
   mutate(.row = row_number()) |>
   left_join(
@@ -178,26 +204,22 @@ fusions_out <- fusions |>
   select(-.row, -lx_gene_5p, -lx_gene_3p, -svId_5p, -svId_3p)
 if (anyNA(fusions_out$event_key_5p) || anyNA(fusions_out$event_key_3p)) fail("fusion breakend whose LINX SV is not in the SV table")
 
-germline_out <- germline
-if (!is.null(germline)) {
-  germline_out <- germline |>
-    left_join(lx_gdis |>
-                transmute(sample_id, svId = as.integer(svId), gene, chromosomeStart, positionStart = as.integer(positionStart),
-                          orientStart = as.integer(orientStart), chromosomeEnd, positionEnd = as.integer(positionEnd),
-                          orientEnd = as.integer(orientEnd), vcf_filter = filter, qualScore = as.numeric(qualScore),
-                          germlineFragments = as.integer(germlineFragments),
-                          germlineReferenceFragmentsStart = as.integer(germlineReferenceFragmentsStart),
-                          germlineReferenceFragmentsEnd = as.integer(germlineReferenceFragmentsEnd),
-                          tumorFragments = as.integer(tumorFragments),
-                          tumorReferenceFragmentsStart = as.integer(tumorReferenceFragmentsStart),
-                          tumorReferenceFragmentsEnd = as.integer(tumorReferenceFragmentsEnd)),
-              by = c("sample_id", "svId", "gene"), relationship = "many-to-one")
-  if (anyNA(germline_out$chromosomeStart)) fail("germline breakend without its LINX germline disruption.tsv row")
-  at_start <- with(germline_out, chromosome == chromosomeStart & position == positionStart & orientation == orientStart)
-  at_end <- with(germline_out, chromosome == chromosomeEnd & position == positionEnd & orientation == orientEnd)
-  if (!all(at_start | at_end)) fail("germline breakend position differs from both ends of its LINX germline SV")
-}
-if (is.null(germline_out)) germline_out <- tibble(group_id = character(), sample_id = character())
+germline_out <- germline |>
+  left_join(lx_gdis |>
+              transmute(sample_id, svId = as.integer(svId), gene, chromosomeStart, positionStart = as.integer(positionStart),
+                        orientStart = as.integer(orientStart), chromosomeEnd, positionEnd = as.integer(positionEnd),
+                        orientEnd = as.integer(orientEnd), vcf_filter = filter, qualScore = as.numeric(qualScore),
+                        germlineFragments = as.integer(germlineFragments),
+                        germlineReferenceFragmentsStart = as.integer(germlineReferenceFragmentsStart),
+                        germlineReferenceFragmentsEnd = as.integer(germlineReferenceFragmentsEnd),
+                        tumorFragments = as.integer(tumorFragments),
+                        tumorReferenceFragmentsStart = as.integer(tumorReferenceFragmentsStart),
+                        tumorReferenceFragmentsEnd = as.integer(tumorReferenceFragmentsEnd)),
+            by = c("sample_id", "svId", "gene"), relationship = "many-to-one")
+if (anyNA(germline_out$chromosomeStart)) fail("germline breakend without its LINX germline disruption.tsv row")
+at_start <- with(germline_out, chromosome == chromosomeStart & position == positionStart & orientation == orientStart)
+at_end <- with(germline_out, chromosome == chromosomeEnd & position == positionEnd & orientation == orientEnd)
+if (!all(at_start | at_end)) fail("germline breakend position differs from both ends of its LINX germline SV")
 
 # ---- samples and about ------------------------------------------------
 

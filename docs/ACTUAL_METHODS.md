@@ -172,6 +172,18 @@ row. CONFIRMED: one group fully (2,128 records; all 1,910 non-inferred
 match); `scripts/svCohort.R` checks every group on every run and stops
 on a mismatch.
 
+**ESVEE `breakend.tsv` `AssemblyInfo` and VCF INFO `ASMINFO`.** Both
+list the junctions of the breakend's assembly alignment
+(`chromosome:position:orientation`, joined with `_`). The VCF holds at
+most the first 10, `breakend.tsv` all of them: `VcfWriter.addBreakend`
+writes `assemblyAlignment.info(10)`, `BreakendWriter.writeBreakends`
+writes `assemblyAlignment.info()`, and `AssemblyAlignment.info(int
+limit)` stops after `limit` assemblies (`esvee-v2.0.1`). The ESVEE
+README describes neither field. CONFIRMED: source; in one sample, all
+6,200 PURPLE SV records with a `breakend.tsv` row hold the first 10
+entries of `AssemblyInfo`, 6 of them from a 16-junction value.
+`scripts/svCohort.R` keeps both and checks the rule on every row.
+
 **VARIANCE, PURPLE inferred breakends.** The PURPLE README calls them
 type `INF`. In the VCF they have SVTYPE `BND` and FILTER `INFERRED`, so
 they are not PASS. Select them by FILTER, not by SVTYPE.

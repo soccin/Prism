@@ -73,14 +73,16 @@ because four of the five flags use evidence that only Prism computes.
 Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
-Run from the project folder, after `postOA.sh` (section 8). `DB_DIR`
+`postOA.sh` runs it after building the SV table (section 8). To run it
+alone, run it from the project folder after `postOA.sh`. `DB_DIR`
 defaults to `res/prism/db`, `OUT_DIR` to `res/prism/sv`, `OA_DIR` (the
 oncoanalyser output) to `out`. From `OA_DIR/logs/<group>/` it reads
 LINX's task scripts (`linx_somatic.<group>.command.sh` and `.run`) to
 find the Ensembl data cache and known fusion file LINX used
 (`-ensembl_data_dir`, `-known_fusion_file`), for gene biotypes and
 bands (section 3). It takes about a minute and little memory. A rerun
-replaces both outputs. Rerun it after every rebuild of the SV table.
+replaces both outputs. Rerun it after every rebuild of the SV table
+outside `postOA.sh`.
 
 Outputs:
 
@@ -795,15 +797,18 @@ The report's only input is `res/prism/db/sv_cohort_filtered.parquet`,
 written by `postOA.sh`. Full definitions are in `prism_methods.md`
 section 1; this is the outline.
 
-Inputs made first (once per cluster, or once per run):
+Inputs made first, once per cluster:
 
 | Step | Writes |
 |---|---|
-| `scripts/fetchTracks.sh` (once per cluster) | region tracks (GIAB v3.6, ENCODE blacklist v2, UCSC RepeatMasker and centromeres) and the four population SV call sets, with `tracks.tsv` (URL, date, md5) |
-| `scripts/popSvSites.sh` (job, once per cluster) | one site table per population call set (`bcftools query`, every record kept) |
-| `bamEvidence.sh` (array job, one task per BAM, per run) | read counts at every breakend of the cohort in every tumor and normal BAM (`scripts/bamEvidence.py`) |
+| `scripts/fetchTracks.sh` | region tracks (GIAB v3.6, ENCODE blacklist v2, UCSC RepeatMasker and centromeres) and the four population SV call sets, with `tracks.tsv` (URL, date, md5) |
+| `scripts/popSvSites.sh` (job) | one site table per population call set (`bcftools query`, every record kept) |
 
-`postOA.sh` (one job) then runs four steps into `res/prism/db/`:
+`postOA.sh` (one job, which then also runs this report and the other
+reports) runs four steps into `res/prism/db/`, with the BAM read
+counts between steps 1 and 2: `scripts/bamEvidence.py`, once per tumor
+and normal BAM, counts the reads at every breakend of the cohort
+(`bam_evidence/`).
 
 1. **`scripts/postOA.R`** stacks each per-sample LINX table of every
    group into `data/linx_<mode>_<table>.tsv.gz`, lines copied as LINX
@@ -830,7 +835,8 @@ Inputs made first (once per cluster, or once per run):
 4. **`docs/scripts/checkSvCohort.R`** rebuilds every PURPLE VCF record,
    ESVEE row and LINX row from the table and compares them with the
    source files, recomputes the gene roles and fusion genes, and checks
-   every Parquet cell against the TSV. Any failure fails the job.
+   every Parquet cell against the TSV. Any failure fails the step and
+   the job.
 
 After a change to the computed columns, `docs/scripts/spotCheckSvCohort.R`
 recomputes the region, cross-sample, BAM and population columns of a
@@ -1211,8 +1217,6 @@ The run stops, naming the problem, if:
 - an ORANGE `rnaSupport` value is neither null nor an object;
 - a reported `fusion.tsv` row has a 5' or 3' breakend ID that is not
   in `breakend.tsv`;
-- no sample has an ORANGE fusion, or no sample has a somatic breakend
-  (not handled);
 - a LINX `svId` is not unique within a sample in the SV table;
 - a record's SV is not in the SV table, or its position is at neither
   end of its event (germline: of its LINX germline SV);
@@ -1221,6 +1225,10 @@ The run stops, naming the problem, if:
 - `prism_sv_events.csv` does not hold exactly the PASS events of the
   SV table (rerun `svReport.R`);
 - a column has no glossary entry, or an entry matches no column.
+
+A record list that is empty in every sample (no fusion, somatic
+breakend or germline breakend in the cohort) gives a sheet with the
+ORANGE 5.0.1 fields and no rows; every check still runs.
 
 These checks also test, on every run, the reading of the ORANGE code
 in 13.1.

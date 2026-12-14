@@ -40,8 +40,9 @@ Decision (2026-11-14):
 Prism/
   runOncoanalyser.sh    run script (sbatch or direct)
   00.SETUP.sh           installs Nextflow into bin/, once per clone
-  deliverLocal.sh, qcCohort.sh, cohortReport.sh, postOA.sh, bamEvidence.sh
-                        post-pipeline steps
+  deliverLocal.sh, qcCohort.sh, cohortReport.sh, postOA.sh
+                        post-pipeline steps (postOA.sh runs them all
+                        but deliverLocal.sh)
   bin/                  nextflow (installed, not tracked)
   conf/
     ENV.sh                   environment variables
@@ -580,7 +581,7 @@ Values that appear in more than one file and must agree:
   `singularity.cacheDir` in `conf/iris.config`.
 - The temp root `/localscratch/soccin/<pipeline>`: the run script,
   `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
-  `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and twice in
+  `cohortReport.sh`, `postOA.sh`), and twice in
   `conf/iris.config` (`beforeScript` and `runOptions`).
   `scripts/popSvSites.sh`, a once-per-site job that does not depend on
   the pipeline, uses its own root,
@@ -595,10 +596,10 @@ Copy Prism's files into the new repo, then change:
   header comment and usage text, the `PRISM=` label, and
   `is_prism_dir` (and its marker, if the config file is renamed) in
   every script that has it (run script, `qcCohort.sh`,
-  `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`).
+  `cohortReport.sh`, `postOA.sh`).
 - **Temp root** `/localscratch/soccin/oncoanalyser`: in the run script,
   `00.SETUP.sh`, the post-pipeline job scripts (`qcCohort.sh`,
-  `cohortReport.sh`, `postOA.sh`, `bamEvidence.sh`), and `beforeScript`
+  `cohortReport.sh`, `postOA.sh`), and `beforeScript`
   and `runOptions` in `conf/iris.config`. `scripts/popSvSites.sh` has
   its own root (`/localscratch/soccin/popSvSites/$SLURM_JOB_ID`).
 - **`conf/ENV.sh`:** `NXF_HOME` and `NXF_WORK` go under

@@ -6,8 +6,8 @@
 #   Rscript svCohort.R --out-dir OUT --db-dir DB --track-dir TRACKS --hmf-dir HMF \
 #     --bam-dir BAMS --dict-ref REF
 #
-# BAMS holds the read counts of bamEvidence.sh (one file per tumor and
-# normal). TRACKS holds the region tracks and the population SV call sets
+# BAMS holds the read counts of scripts/bamEvidence.py, run by postOA.sh
+# (one file per tumor and normal). TRACKS holds the region tracks and the population SV call sets
 # (fetchTracks.sh, popSvSites.sh).
 #
 # REF is the reference copy of the column dictionary in the repo
@@ -106,7 +106,7 @@ db_dir <- path_abs(opts$db_dir)
 track_dir <- path_abs(opts$track_dir)
 hmf_dir <- path_abs(opts$hmf_dir)
 bam_dir <- path_abs(opts$bam_dir)
-if (!dir_exists(bam_dir)) stop(str_glue("--bam-dir not found: {bam_dir} (run bamEvidence.sh)"), call. = FALSE)
+if (!dir_exists(bam_dir)) stop(str_glue("--bam-dir not found: {bam_dir} (run postOA.sh)"), call. = FALSE)
 dict_ref_file <- path_abs(opts$dict_ref)
 if (!file_exists(dict_ref_file)) stop(str_glue("--dict-ref not found: {dict_ref_file}"), call. = FALSE)
 out_file <- path(db_dir, "sv_cohort_filtered.tsv.gz")
@@ -692,7 +692,7 @@ for (n in names(sets)) {
 # ---- BAM evidence --------------------------------------------------------
 #
 # Read counts at every breakend in every BAM of the run, from
-# scripts/bamEvidence.py (bamEvidence.sh): BAM_DIR/<sample>.bam_evidence.tsv.gz,
+# scripts/bamEvidence.py (run by postOA.sh): BAM_DIR/<sample>.bam_evidence.tsv.gz,
 # one file per tumor and normal of samples.tsv, each with one row per
 # PURPLE record of every group. Per breakend: the counts in the group's
 # own tumor (bam_tumor_*), in its own normal (bam_normal_*; empty for

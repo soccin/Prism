@@ -37,6 +37,14 @@ log.
   returns an empty table. Such a list now gives a sheet with no rows,
   and the `somatic_<type>` count columns of sheet `samples` always
   exist.
+- `docs/scripts/checkSvCohort.R` crashed (`Column ... is NULL`) when a
+  LINX list column was empty in every row, for example a cohort with no
+  LINX cluster driver.
+- `scripts/orangeSvReport.R` stopped (by design, "not handled") when no
+  sample had an ORANGE fusion or a somatic breakend, and gave a
+  germline sheet with two columns when no sample had a germline
+  breakend. Such a list now gives a sheet with the ORANGE 5.0.1 fields
+  and no rows, and every check runs.
 
 ### Changed
 
@@ -50,16 +58,15 @@ log.
   `out/logs/other/` also when it fails. New option `-m MANIFEST` (for
   `cohortReport.sh`). Partition `cmobic_short`, 3 hours, 4 CPUs. The
   first job no longer fails by design, and no array job is needed.
-
-### Removed
-
-- `bamEvidence.sh`: `postOA.sh` counts the reads in every BAM itself.
-
 - SV table: new event-level column `esvee_bnd_AssemblyInfo`;
   description of `info_ASMINFO` changed; per-breakend INFO and FORMAT
   columns in VCF header order (`docs/sv_cohort_filtered.columns.csv`).
   `docs/scripts/checkSvCohort.R` compares the stored column with
   ESVEE's instead of rebuilding it from `info_ASMINFO`.
+
+### Removed
+
+- `bamEvidence.sh`: `postOA.sh` counts the reads in every BAM itself.
 
 ## v1.1.0 (2026-12-12)
 

@@ -22,8 +22,10 @@ git clone https://github.com/soccin/Prism.git Prism
 ```
 
 `00.SETUP.sh` installs the pinned Nextflow version into `Prism/bin`.
-Run it once per clone. On a new cluster, do the steps in Cluster setup
-first.
+If the gridss image (VIRUSBREAKEND) is not in the image cache, it
+submits a job to build it and waits for it (10 to 30 minutes).
+Run it once per clone, and again if the image cache was emptied. On a
+new cluster, do the steps in Cluster setup first.
 
 ## Run
 

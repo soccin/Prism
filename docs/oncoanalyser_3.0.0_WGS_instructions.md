@@ -64,6 +64,44 @@ The launcher installed with `NXF_VER` set keeps that version as its
 default: `bin/nextflow` contains `NXF_VER=${NXF_VER:-'25.10.4'}`
 (checked 2026-11-12). `bin/nextflow` is not tracked in git.
 
+`00.SETUP.sh` then checks the image cache for
+`quay.io-nf-core-gridss-2.13.2--1.img`, the image of VIRUSBREAKEND.
+It is the only oncoanalyser 3.0.0 image that exists only in Docker
+format (`nf-core/gridss:2.13.2--1`, no SIF on depot.galaxyproject.org),
+so without a cached copy Nextflow builds it inside the 8 GB head job.
+That build runs mksquashfs, which sizes its buffers from the node's RAM
+(25%, about 250 GB on a 1 TB node), not from the job's memory; it was
+killed (exit 137) and both runs of 2026-12-12 stopped at VIRUSBREAKEND
+after 8 to 11 hours. The cluster's `mksquashfs-slurm` wrapper does not
+help: `/etc/apptainer/apptainer.conf` names it with `mksquashfs path`,
+a setting Apptainer removed in 1.1.0, so Apptainer 1.5.4 runs its
+bundled mksquashfs. The image was in the cache until the scratch
+folder was recreated on 2026-12-11.
+
+If the image is missing, `00.SETUP.sh` submits
+`scripts/buildSifImage.sh` (4 CPUs, 32 GB, `cmobic_short`, QOS
+`priority`; the first successful build, job 19264689 on 2026-12-14,
+took 7.7 minutes and peaked at 15.8 GB of the 16 GB it then asked for,
+file cache included, hence 32 GB), which runs
+`apptainer build --mksquashfs-args "-mem 4G"` into
+`<image>.part.<jobid>`, up to 3 times, and renames it when
+complete. Layers are cached in the job's `/localscratch` folder, so a
+retry reuses them. The first build, on cpushort node isca049
+(2026-12-13), failed after 1 second with `conveyor failed to get: error
+writing layer: unexpected EOF`; the head jobs and earlier image builds
+that downloaded from quay.io ran on cmobic nodes. `00.SETUP.sh`
+submits without `TMPDIR` (its own temp folder exists only on the
+interactive node) and polls `squeue` every 30 seconds, logs each
+state change, and exits 1 if the image is not in the cache when the
+job ends. The job log is
+`buildSifImage.<jobid>.out` in the project folder. To build by hand:
+
+```bash
+sbatch ./Prism/scripts/buildSifImage.sh \
+    docker://quay.io/nf-core/gridss:2.13.2--1 \
+    /scratch/core001/bic/socci/singularity-cache/quay.io-nf-core-gridss-2.13.2--1.img
+```
+
 ### 2c. Keep everything out of the home folder
 
 Nextflow and Singularity write under `~` (and `work/` under the

@@ -3,7 +3,7 @@
 #SBATCH -p cmobic_short
 #SBATCH --qos=priority
 #SBATCH -c 4
-#SBATCH --mem=16G
+#SBATCH --mem=32G
 #SBATCH -t 02:00:00
 #SBATCH -o buildSifImage.%j.out
 

@@ -240,6 +240,10 @@ nested fields are named `prefix_field` (`driver_gene`,
 
 ### 3.4 Checks
 
+A JSON list that is empty in every sample (a cohort with no somatic or
+germline gain or deletion, or no arm gain or loss) gives a sheet with
+no rows; every check still runs, on 0 records.
+
 The run stops, naming the problem, if:
 
 - a sample's JSON is missing, or its `sampleId` differs from
@@ -251,7 +255,6 @@ The run stops, naming the problem, if:
 - `cnv.gene.tsv` repeats a gene and transcript in a sample;
 - `germlineGainsDels` is null for a group with a normal, or present for
   a tumor-only group;
-- one of the three JSON lists is empty in every sample (not handled);
 - a somatic record has `germlineAmpDelFields` set;
 - a selected catalog row has no `cnv.gene.tsv` row or (germline) no
   REPORTED `germline_amp_del.tsv` row, so that ORANGE would drop it;

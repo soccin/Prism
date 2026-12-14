@@ -161,10 +161,35 @@ js <- samples |>
     list(somatic = key(p$somaticGainsDels), germline = key(p$germlineGainsDels), arms = key(p$armCopyNumberAbberations))
   })
 pick_part <- \(p) map(js, p) |> list_rbind()
-somatic <- pick_part("somatic")
-germline <- pick_part("germline")
-arms <- pick_part("arms")
-if (is.null(somatic) || is.null(germline) || is.null(arms)) fail("a section is empty in every sample: not handled")
+# A section that is empty in every sample (for example a cohort with no copy
+# number events) becomes a table with no rows and the fields this script reads,
+# so every check and sheet still runs, with 0 records.
+gain_del_fields <- tibble(
+  group_id = character(), sample_id = character(), driver_gene = character(), driver_transcript = character(),
+  driver_type = character(), driver_driverLikelihood = double(), driver_likelihoodMethod = character(),
+  driver_isCanonical = logical(), driver_category = character(), driver_reportedStatus = character(),
+  driver_driverInterpretation = character(), chromosome = character(), chromosomeBand = character(),
+  geneRange = character(), exonStart = integer(), exonEnd = integer(), minCopyNumber = double(),
+  maxCopyNumber = double(), relativeCopyNumber = double(), armCopyNumber = double(),
+  minMinorAlleleCopies = double(), tpm = double(), tpmPercentile = double(), tpmFoldChange = double(),
+  plotFilename = character()
+)
+EMPTY_PART <- list(
+  somatic = gain_del_fields |> mutate(germlineAmpDelFields = logical()),
+  germline = gain_del_fields |>
+    mutate(germlineAmpDelFields_germlineStatus = character(), germlineAmpDelFields_somaticStatus = character(),
+           germlineAmpDelFields_germlineMinCopyNumber = double()),
+  arms = tibble(group_id = character(), sample_id = character(), chromosome = character(), arm = character(),
+                type = character(), copyNumber = double(), relativeCopyNumber = double(),
+                driverInterpretation = character())
+)
+pick_or_empty <- \(p) {
+  x <- pick_part(p)
+  if (nrow(x) == 0) EMPTY_PART[[p]] else x
+}
+somatic <- pick_or_empty("somatic")
+germline <- pick_or_empty("germline")
+arms <- pick_or_empty("arms")
 
 # ---- somaticGainsDels ---------------------------------------------------
 
@@ -401,10 +426,13 @@ arms_out <- arms_out |> filter(!(sample_id %in% no_normal & chromosome %in% c("c
 # ---- samples and about ------------------------------------------------
 
 n_by <- \(df, name) count(df, sample_id, name = name)
-som_types <- somatic_out |>
-  mutate(driver_type = factor(driver_type, levels = cn_types)) |>
-  count(sample_id, driver_type, .drop = FALSE) |>
-  pivot_wider(names_from = driver_type, values_from = n, names_prefix = "somatic_", values_fill = 0L)
+# One column per type for every sample, also when no sample has a record.
+som_types <- samples |>
+  select(sample_id) |>
+  cross_join(tibble(driver_type = cn_types)) |>
+  left_join(count(somatic_out, sample_id, driver_type), by = c("sample_id", "driver_type")) |>
+  mutate(n = replace_na(n, 0L)) |>
+  pivot_wider(names_from = driver_type, values_from = n, names_prefix = "somatic_")
 samples_out <- samples |>
   select(group_id, sample_id, has_normal) |>
   left_join(purity, by = "sample_id") |>

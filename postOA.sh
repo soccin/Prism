@@ -1,49 +1,68 @@
 #!/bin/bash
 #SBATCH -J postOA
-#SBATCH -p cpushort,cmobic_short
-#SBATCH -c 2
+#SBATCH -p cmobic_short
+#SBATCH -c 4
 #SBATCH --mem=32G
-#SBATCH -t 01:00:00
+#SBATCH -t 03:00:00
 #SBATCH -o postOA.%j.out
 
-# Prism: cohort tables of a finished oncoanalyser run, for analysis over
-# the cohort. Four steps:
-#   1. scripts/postOA.R stacks the per-sample LINX tables of every group
-#      into one table each, with the group and the sample in front. Lines
-#      are copied as LINX wrote them: no row is left out and no value is
-#      changed.
-#   2. scripts/svCohort.R writes one table of the somatic SV events of all
-#      groups: every record of PURPLE's purple.sv.vcf.gz (all FILTER
-#      values), one row per event, with every field PURPLE, ESVEE and LINX
-#      wrote for it, key columns first, the driver gene panel role of each
-#      gene and the 5' and 3' gene of each fusion, region tracks
-#      (TRACK_DIR) and the same breakends in other groups, unpacked for
-#      analysis (fixed pairs split, repeated columns dropped; each step
-#      checked), the read counts of
-#      bamEvidence.sh (ROOT/res/prism/db/bam_evidence; run it first) and
-#      the matching sites of the population SV call sets (TRACK_DIR,
-#      popSvSites.sh). No row is left out and no value is interpreted.
-#   3. scripts/tsvToParquet.py (python3 with pyarrow) writes the typed
-#      Parquet copy of that table, with the types in its column dictionary.
-#   4. docs/scripts/checkSvCohort.R rebuilds every PURPLE VCF record and
-#      ESVEE row from the table, recomputes the gene roles and fusion
-#      genes, and checks the Parquet copy; the job fails
-#      if any check fails.
+# Prism: the whole post-processing of a finished oncoanalyser run, in one
+# job. Steps, in order:
+#   qcCohort         qcCohort.sh: QSEE over all groups (res/prism/qc/hmf)
+#   cohortReport     cohortReport.sh: the cohort report (res/prism/cohort)
+#   postOA           scripts/postOA.R stacks the per-sample LINX tables of
+#                    every group into one table each, with the group and
+#                    the sample in front, and writes samples.tsv. Lines
+#                    are copied as LINX wrote them: no row is left out and
+#                    no value is changed.
+#   bamEvidence      scripts/bamEvidence.py, once per BAM of the run (each
+#                    tumor and each normal, one after the other): read
+#                    counts at every SV breakend of the cohort
+#                    (res/prism/db/bam_evidence)
+#   svCohort         scripts/svCohort.R: one table of the somatic SV events
+#                    of all groups: every record of PURPLE's
+#                    purple.sv.vcf.gz (all FILTER values), one row per
+#                    event, with every field PURPLE, ESVEE and LINX wrote
+#                    for it, key columns first, the driver gene panel role
+#                    of each gene and the 5' and 3' gene of each fusion,
+#                    region tracks (TRACK_DIR), the same breakends in other
+#                    groups, the BAM read counts and the matching sites of
+#                    the population SV call sets (TRACK_DIR, popSvSites.sh),
+#                    unpacked for analysis (fixed pairs split, repeated
+#                    columns dropped; each step checked). No row is left
+#                    out and no value is interpreted.
+#   tsvToParquet     scripts/tsvToParquet.py (python3 with pyarrow): the
+#                    typed Parquet copy of that table
+#   checkSvCohort    docs/scripts/checkSvCohort.R rebuilds every PURPLE VCF
+#                    record and ESVEE row from the table, recomputes the
+#                    gene roles and fusion genes, and checks the Parquet copy
+#   svReport, orangeSvReport          res/prism/sv
+#   orangeCnvReport, prismCnvReport   res/prism/cnv
+#   orangeSnvReport, prismSnvReport   res/prism/snv
+# A step runs only if the steps it needs succeeded: everything after
+# qcCohort and cohortReport needs postOA; svCohort needs every BAM count;
+# tsvToParquet, checkSvCohort and svReport need svCohort; orangeSvReport
+# needs svReport. A failed step does not stop the others, so one job
+# shows every problem. The job ends with one status line per step and
+# exits 1 if any step failed or was skipped.
 # Run it from the project directory, as a job or on a compute node:
-#   sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
-#   ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
+#   sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
+#   ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
 # OUT_DIR defaults to out. TRACK_DIR is the folder written by
-# scripts/fetchTracks.sh (default below). ROOT is the folder that holds
-# OUT_DIR; the tables go to ROOT/res/prism/db:
+# scripts/fetchTracks.sh (default below). MANIFEST is passed to
+# cohortReport.sh. ROOT is the folder that holds OUT_DIR; the tables go to
+# ROOT/res/prism/db:
 #   manifest.tsv         what each file holds, where it comes from, and
 #                        the number of groups and rows in it
 #   samples.tsv          one row per group: group_id, sample_id (tumor),
 #                        normal_id, run_mode, linx_version
 #   rows_per_sample.tsv  the number of rows each group adds to each table
+#   bam_evidence/<sample>.bam_evidence.tsv.gz
+#                        read counts at every breakend of the cohort
 #   sv_cohort_filtered.parquet
-#                        one row per somatic SV event (steps 2, 3), typed;
-#                        lists as arrays. Read with nanoparquet (R),
-#                        pyarrow or polars (Python)
+#                        one row per somatic SV event, typed; lists as
+#                        arrays. Read with nanoparquet (R), pyarrow or
+#                        polars (Python)
 #   sv_cohort_filtered.tsv.gz
 #                        the same table as text; lists joined with | (VCF
 #                        lists with ",", LINX svs.tsv lists with ";")
@@ -59,47 +78,49 @@
 #                        disruption, clusters, links, driver_catalog
 # Each data table has the columns group_id and sample_id, then the
 # columns of the LINX file (see the LINX README). LINX's neoepitope and
-# vis_* files are not aggregated. The job stops if a file is missing, if
+# vis_* files are not aggregated. A step fails if a file is missing, if
 # the files of a table have different headers, if a line has a different
 # number of fields than its header, if the SV events do not account for
-# every PURPLE record and LINX row, if a tumor or normal has no BAM
-# evidence file or its rows do not match the PURPLE records one to one,
-# if a population SV table is missing, if the driver gene panel is missing
-# or lists a gene twice or a role other than ONCO or TSG, if a LINX fusion
-# breakend has no breakend row or a fusion name is neither
-# <5' gene>_<3' gene> nor @<region>_<3' gene>, if an unpacking step finds a row that
-# breaks its assumption, if the column dictionary differs from its
-# reference copy docs/sv_cohort_filtered.columns.csv (step 2 then writes
-# the new one as sv_cohort_filtered.columns.new.csv to review and copy
-# over the reference), if a value does not fit its column's type, or if
-# a check of step 4 fails.
+# every PURPLE record and LINX row, if a BAM's read groups do not all name
+# its sample, if a tumor or normal has no BAM evidence file or its rows do
+# not match the PURPLE records one to one, if a population SV table is
+# missing, if the driver gene panel is missing or lists a gene twice or a
+# role other than ONCO or TSG, if a LINX fusion breakend has no breakend
+# row or a fusion name is neither <5' gene>_<3' gene> nor
+# @<region>_<3' gene>, if an unpacking step finds a row that breaks its
+# assumption, if the column dictionary differs from its reference copy
+# docs/sv_cohort_filtered.columns.csv (svCohort then writes the new one as
+# sv_cohort_filtered.columns.new.csv to review and copy over the
+# reference), if a value does not fit its column's type, if a check of
+# checkSvCohort fails, or if a report's own checks fail.
 # The Hartwig resource folder (sv_prep_blacklist, unmap_regions,
 # DriverGenePanel) is read from ref_data_hmf_data_path in the newest
 # OUT_DIR/pipeline_info/params_*.json.
 # Logs go to OUT_DIR/logs/other, with the pipeline's own:
 #   postOA.<jobid>.out   this job's SLURM log, moved there at the end of
-#                        the job (sbatch only)
+#                        the job, also when a step failed (sbatch only)
 # A rerun replaces these files.
 
-set -eu
+set -u
 set -o pipefail
 
 usage() {
     cat <<EOF
-Usage: sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
-       ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
+Usage: sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
+       ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
 
-Write the cohort tables of an oncoanalyser output folder into
-ROOT/res/prism/db, where ROOT is the folder that holds OUT_DIR: the
-stacked LINX tables (data/*.tsv.gz) and one table of the somatic SV
-events (sv_cohort_filtered.parquet and .tsv.gz), checked against its
-sources. Needs Rscript (tidyverse, fs, GenomicRanges, IRanges, S4Vectors,
-nanoparquet) and
-python3 with pyarrow. Start it from the project directory; run it
-directly only on a compute node.
+Run the whole post-processing of an oncoanalyser output folder: cohort
+QC, cohort report, the cohort tables in ROOT/res/prism/db (stacked LINX
+tables, BAM read counts, the somatic SV event table as Parquet and TSV,
+checked against its sources) and the SV, CNV and SNV reports, where ROOT
+is the folder that holds OUT_DIR. Needs Rscript (tidyverse, fs,
+GenomicRanges, IRanges, S4Vectors, nanoparquet) and python3 with pyarrow
+and pysam. Start it from the project directory; run it directly only on
+a compute node.
 
   -t TRACK_DIR region tracks from scripts/fetchTracks.sh
                (default: $DEFAULT_TRACK_DIR)
+  -m MANIFEST  CSV for cohortReport.sh (sample_id, sample_class)
   OUT_DIR      oncoanalyser output folder (default: out)
   -h           show this help
 EOF
@@ -107,9 +128,11 @@ EOF
 
 DEFAULT_TRACK_DIR=/scratch/core001/bic/socci/reference/prism_tracks/GRCh38
 TRACK_DIR=$DEFAULT_TRACK_DIR
-while getopts ":t:h" opt; do
+MANIFEST=""
+while getopts ":t:m:h" opt; do
     case $opt in
         t) TRACK_DIR=$OPTARG ;;
+        m) MANIFEST=$OPTARG ;;
         h) usage; exit 0 ;;
         *) usage >&2; exit 1 ;;
     esac
@@ -130,7 +153,29 @@ fi
 ROOT=$(cd "$(dirname "$OUT_DIR")" && pwd)
 OUT_DIR=$ROOT/$(basename "$OUT_DIR")
 RES_DIR=$ROOT/res/prism/db
+EVIDENCE_DIR=$RES_DIR/bam_evidence
 LOG_DIR=$OUT_DIR/logs/other
+
+# Move this job's SLURM log (#SBATCH -o, in the submit folder) to LOG_DIR
+# when the job ends, also after a failed check or step. Only a file with
+# exactly that name is moved, so a direct run inside an interactive
+# allocation leaves that session's log alone. On the same file system mv
+# is a rename and SLURM keeps writing to the moved file.
+# shellcheck disable=SC2329  # called by the EXIT trap
+move_slurm_log() {
+    local log=postOA.${SLURM_JOB_ID:-none}.out
+    if [ -n "${SLURM_JOB_ID:-}" ] && [ -f "$log" ]; then
+        mkdir -p "$LOG_DIR"
+        echo "SLURM log moved to $LOG_DIR/$log"
+        mv "$log" "$LOG_DIR/"
+    fi
+}
+trap move_slurm_log EXIT
+
+if [ -n "$MANIFEST" ] && [ ! -f "$MANIFEST" ]; then
+    echo "MANIFEST not found: $MANIFEST" >&2
+    exit 1
+fi
 
 TRACK_DIR=${TRACK_DIR%/}
 if [ ! -f "$TRACK_DIR/tracks.tsv" ]; then
@@ -141,6 +186,7 @@ fi
 # The Hartwig resource folder of the run, from the newest params file.
 shopt -s nullglob
 PARAMS_FILES=("$OUT_DIR"/pipeline_info/params_*.json)
+BAMS=("$OUT_DIR"/*/alignments/*/*.redux.bam)
 shopt -u nullglob
 if [ ${#PARAMS_FILES[@]} -eq 0 ]; then
     echo "No params_*.json in $OUT_DIR/pipeline_info" >&2
@@ -151,6 +197,10 @@ HMF_DIR=$(sed -n 's/^ *"ref_data_hmf_data_path": *"\([^"]*\)".*$/\1/p' "$PARAMS"
 HMF_DIR=${HMF_DIR%/}
 if [ ! -d "$HMF_DIR" ]; then
     echo "Hartwig resource folder not found: '$HMF_DIR' (from $PARAMS)" >&2
+    exit 1
+fi
+if [ ${#BAMS[@]} -eq 0 ]; then
+    echo "No BAMs under $OUT_DIR/*/alignments" >&2
     exit 1
 fi
 
@@ -195,6 +245,10 @@ if ! python3 -c 'import pyarrow' 2>/dev/null; then
     echo "python3 with pyarrow not found (python3 -m pip install --user pyarrow)" >&2
     exit 1
 fi
+if ! python3 -c 'import pysam' 2>/dev/null; then
+    echo "python3 with pysam not found (python3 -m pip install --user pysam)" >&2
+    exit 1
+fi
 
 # Never write to the node's /tmp. A new folder per run (mktemp), as in
 # runOncoanalyser.sh. No automatic cleanup.
@@ -202,8 +256,9 @@ mkdir -p /localscratch/soccin/oncoanalyser
 TMP_DIR=$(mktemp -d -p /localscratch/soccin/oncoanalyser postOA_XXXXXX)
 export TMPDIR=$TMP_DIR
 
-mkdir -p "$RES_DIR/data" "$LOG_DIR"
+mkdir -p "$RES_DIR/data" "$EVIDENCE_DIR"
 
+THREADS=${SLURM_CPUS_PER_TASK:-4}
 PRISM_VERSION=$(git -C "$PDIR" describe --always --dirty 2>/dev/null || echo unknown)
 
 echo "PRISM=$PDIR ($PRISM_VERSION)"
@@ -213,36 +268,133 @@ echo "LOG_DIR=$LOG_DIR"
 echo "TMPDIR=$TMPDIR"
 echo "TRACK_DIR=$TRACK_DIR"
 echo "HMF_DIR=$HMF_DIR"
+echo "MANIFEST=${MANIFEST:-none}"
+echo "BAMS=${#BAMS[@]}"
 
-Rscript --vanilla "$PDIR/scripts/postOA.R" \
+# Each step: its status is OK, FAILED (exit code) or SKIPPED (a step it
+# needs did not succeed).
+declare -A STATUS
+STEPS=()
+ok() {
+    [ "${STATUS[$1]:-}" = OK ]
+}
+run_step() {
+    local name=$1
+    shift
+    STEPS+=("$name")
+    echo
+    echo "==== $(date +%T) $name"
+    if "$@"; then
+        STATUS[$name]=OK
+    else
+        STATUS[$name]="FAILED (exit $?)"
+    fi
+    echo "==== $(date +%T) $name: ${STATUS[$name]}"
+}
+skip_step() {
+    STEPS+=("$1")
+    STATUS[$1]="SKIPPED (needs $2)"
+    echo
+    echo "==== $1: ${STATUS[$1]}"
+}
+
+# shellcheck disable=SC2329  # called through run_step
+count_bams() {
+    local bam sample rc=0
+    for bam in "${BAMS[@]}"; do
+        sample=$(basename "$bam" .redux.bam)
+        echo "$(date +%T) $sample: $bam"
+        python3 "$PDIR/scripts/bamEvidence.py" \
+            --out-dir "$OUT_DIR" \
+            --samples "$RES_DIR/samples.tsv" \
+            --bam "$bam" \
+            --sample-id "$sample" \
+            --output "$EVIDENCE_DIR/$sample.bam_evidence.tsv.gz" \
+            --threads "$THREADS" || rc=1
+    done
+    return "$rc"
+}
+
+if [ -n "$MANIFEST" ]; then
+    MANIFEST_ARGS=(-m "$MANIFEST")
+else
+    MANIFEST_ARGS=()
+fi
+
+run_step qcCohort bash "$PDIR/qcCohort.sh" "$OUT_DIR"
+run_step cohortReport bash "$PDIR/cohortReport.sh" "${MANIFEST_ARGS[@]}" "$OUT_DIR"
+
+run_step postOA Rscript --vanilla "$PDIR/scripts/postOA.R" \
     --out-dir "$OUT_DIR" \
     --res-dir "$RES_DIR"
 
-Rscript --vanilla "$PDIR/scripts/svCohort.R" \
-    --out-dir "$OUT_DIR" \
-    --db-dir "$RES_DIR" \
-    --track-dir "$TRACK_DIR" \
-    --hmf-dir "$HMF_DIR" \
-    --bam-dir "$RES_DIR/bam_evidence" \
-    --dict-ref "$PDIR/docs/sv_cohort_filtered.columns.csv"
+if ok postOA; then
+    run_step bamEvidence count_bams
+else
+    skip_step bamEvidence postOA
+fi
 
-python3 "$PDIR/scripts/tsvToParquet.py" \
-    "$RES_DIR/sv_cohort_filtered.tsv.gz" \
-    "$RES_DIR/sv_cohort_filtered.columns.tsv" \
-    "$RES_DIR/sv_cohort_filtered.parquet"
+if ok bamEvidence; then
+    run_step svCohort Rscript --vanilla "$PDIR/scripts/svCohort.R" \
+        --out-dir "$OUT_DIR" \
+        --db-dir "$RES_DIR" \
+        --track-dir "$TRACK_DIR" \
+        --hmf-dir "$HMF_DIR" \
+        --bam-dir "$EVIDENCE_DIR" \
+        --dict-ref "$PDIR/docs/sv_cohort_filtered.columns.csv"
+else
+    skip_step svCohort bamEvidence
+fi
 
-Rscript --vanilla "$PDIR/docs/scripts/checkSvCohort.R" "$OUT_DIR" "$RES_DIR" "$HMF_DIR"
+if ok svCohort; then
+    run_step tsvToParquet python3 "$PDIR/scripts/tsvToParquet.py" \
+        "$RES_DIR/sv_cohort_filtered.tsv.gz" \
+        "$RES_DIR/sv_cohort_filtered.columns.tsv" \
+        "$RES_DIR/sv_cohort_filtered.parquet"
+else
+    skip_step tsvToParquet svCohort
+fi
 
+if ok tsvToParquet; then
+    run_step checkSvCohort Rscript --vanilla "$PDIR/docs/scripts/checkSvCohort.R" "$OUT_DIR" "$RES_DIR" "$HMF_DIR"
+else
+    skip_step checkSvCohort tsvToParquet
+fi
+
+if ok svCohort; then
+    run_step svReport Rscript --vanilla "$PDIR/scripts/svReport.R" "$RES_DIR" "$ROOT/res/prism/sv" "$OUT_DIR"
+else
+    skip_step svReport svCohort
+fi
+
+if ok svReport; then
+    run_step orangeSvReport Rscript --vanilla "$PDIR/scripts/orangeSvReport.R" "$OUT_DIR" "$RES_DIR" "$ROOT/res/prism/sv"
+else
+    skip_step orangeSvReport svReport
+fi
+
+for report in orangeCnvReport prismCnvReport; do
+    if ok postOA; then
+        run_step "$report" Rscript --vanilla "$PDIR/scripts/$report.R" "$OUT_DIR" "$RES_DIR" "$ROOT/res/prism/cnv"
+    else
+        skip_step "$report" postOA
+    fi
+done
+for report in orangeSnvReport prismSnvReport; do
+    if ok postOA; then
+        run_step "$report" Rscript --vanilla "$PDIR/scripts/$report.R" "$OUT_DIR" "$RES_DIR" "$ROOT/res/prism/snv"
+    else
+        skip_step "$report" postOA
+    fi
+done
+
+echo
+echo "==== summary"
+RC=0
+for name in "${STEPS[@]}"; do
+    printf '%-16s %s\n' "$name" "${STATUS[$name]}"
+    ok "$name" || RC=1
+done
 echo "Tables in $RES_DIR"
 echo "Logs in $LOG_DIR"
-
-# Move this job's SLURM log (#SBATCH -o, in the submit folder) to
-# LOG_DIR. Only a file with exactly that name is moved, so a direct run
-# inside an interactive allocation leaves that session's log alone. On
-# the same file system mv is a rename and SLURM keeps writing to the
-# moved file, so nothing after this line is lost.
-SLURM_LOG=postOA.${SLURM_JOB_ID:-none}.out
-if [ -n "${SLURM_JOB_ID:-}" ] && [ -f "$SLURM_LOG" ]; then
-    echo "SLURM log moved to $LOG_DIR/$SLURM_LOG"
-    mv "$SLURM_LOG" "$LOG_DIR/"
-fi
+exit $RC

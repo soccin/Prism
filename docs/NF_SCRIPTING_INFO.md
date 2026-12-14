@@ -480,6 +480,25 @@ the head job and all tasks on the cmobic partitions run with QOS
   `mktemp -d -p /localscratch/soccin/<pipeline> setup_XXXXXX` folder,
   with `TMPDIR` and `-Djava.io.tmpdir` pointing at it.
 - It then runs `curl -s https://get.nextflow.io | bash` in `$PDIR/bin`.
+- **Images that exist only in Docker format must be in the cache
+  before a run.** Nextflow downloads a finished SIF where the module
+  names one (depot.galaxyproject.org), but converts a Docker image in
+  the head job. The conversion's mksquashfs sizes its buffers from the
+  node's RAM, not the job's, and is killed in a small head job.
+  - What went wrong: on 2026-12-12 two oncoanalyser runs stopped at
+    VIRUSBREAKEND (`nf-core/gridss:2.13.2--1`) after 8 to 11 hours,
+    with `mksquashfs command failed: exit status 137` and an OOM kill
+    of the 8 GB head job. The image cache had been emptied on
+    2026-12-11. Nextflow's hint to raise `singularity.pullTimeout` was
+    wrong: the pull failed after 80 seconds.
+  - The cluster's `mksquashfs path` wrapper in apptainer.conf is dead
+    config (setting removed in Apptainer 1.1.0). `apptainer pull` has
+    no option to limit mksquashfs; `apptainer build --mksquashfs-args`
+    does.
+  - So `00.SETUP.sh` checks for the image and, if it is missing,
+    submits `scripts/buildSifImage.sh` and waits for it. For a new
+    pipeline, grep its modules for `container` lines without a
+    depot.galaxyproject.org address and add each one.
 
 ## 9. Work folders and -resume
 

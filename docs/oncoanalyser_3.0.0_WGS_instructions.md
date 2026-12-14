@@ -79,9 +79,12 @@ bundled mksquashfs. The image was in the cache until the scratch
 folder was recreated on 2026-12-11.
 
 If the image is missing, `00.SETUP.sh` submits
-`scripts/buildSifImage.sh` (4 CPUs, 16 GB, `cmobic_short`, QOS
-`priority`), which runs `apptainer build --mksquashfs-args "-mem 4G"`
-into `<image>.part.<jobid>`, up to 3 times, and renames it when
+`scripts/buildSifImage.sh` (4 CPUs, 32 GB, `cmobic_short`, QOS
+`priority`; the first successful build, job 19264689 on 2026-12-14,
+took 7.7 minutes and peaked at 15.8 GB of the 16 GB it then asked for,
+file cache included, hence 32 GB), which runs
+`apptainer build --mksquashfs-args "-mem 4G"` into
+`<image>.part.<jobid>`, up to 3 times, and renames it when
 complete. Layers are cached in the job's `/localscratch` folder, so a
 retry reuses them. The first build, on cpushort node isca049
 (2026-12-13), failed after 1 second with `conveyor failed to get: error

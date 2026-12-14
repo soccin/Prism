@@ -24,7 +24,7 @@ wrapper, which gets its own repo and a copy of that file.
 Run from the project folder (the parent of `Prism/`):
 
 ```
-./Prism/00.SETUP.sh                                     # once per clone: install Nextflow in Prism/bin
+./Prism/00.SETUP.sh                                     # once per clone: install Nextflow in Prism/bin; build the gridss image into the cache if missing (submits scripts/buildSifImage.sh and waits)
 Rscript Prism/scripts/makeOncoanalyserInput.R mapping.csv manifest.csv oncoanalyser_input.csv
 sbatch ./Prism/runOncoanalyser.sh INPUT.csv [WORK_DIR]  # as a SLURM job
 ./Prism/runOncoanalyser.sh INPUT.csv [WORK_DIR]         # in the current shell
@@ -339,6 +339,7 @@ Checks after a change (there is no test suite):
 ```
 bash -n Prism/runOncoanalyser.sh
 bash -n Prism/00.SETUP.sh
+bash -n Prism/scripts/buildSifImage.sh
 bash -n Prism/deliverLocal.sh
 bash -n Prism/qcCohort.sh
 bash -n Prism/cohortReport.sh
@@ -347,7 +348,7 @@ bash -n Prism/bamEvidence.sh
 bash -n Prism/scripts/fetchTracks.sh
 bash -n Prism/scripts/popSvSites.sh
 bash -n Prism/docs/scripts/countVcfFilters.sh
-shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/docs/scripts/countVcfFilters.sh
+shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/scripts/buildSifImage.sh Prism/docs/scripts/countVcfFilters.sh
 Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/scripts/orangeSnvReport.R', 'Prism/scripts/prismSnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py
@@ -415,7 +416,15 @@ Values that must stay in agreement across files:
   `runOncoanalyser.sh`, `00.SETUP.sh`, `qcCohort.sh`, `cohortReport.sh`,
   `postOA.sh`, `bamEvidence.sh`, and twice in `conf/iris.config`
   (`beforeScript` and `runOptions`). `scripts/popSvSites.sh` has its
-  own root, `/localscratch/soccin/popSvSites/$SLURM_JOB_ID`.
+  own root, `/localscratch/soccin/popSvSites/$SLURM_JOB_ID`, and
+  `scripts/buildSifImage.sh` has `/localscratch/soccin/buildSifImage/$SLURM_JOB_ID`.
+- `00.SETUP.sh` checks the cache for the gridss image of oncoanalyser
+  3.0.0 (`docker://quay.io/nf-core/gridss:2.13.2--1`, from
+  `modules/local/virusbreakend/main.nf`; cached as
+  `quay.io-nf-core-gridss-2.13.2--1.img`, the name Nextflow looks for)
+  and builds it with `scripts/buildSifImage.sh` if missing. It is the
+  only 3.0.0 image without a SIF on depot.galaxyproject.org. On a
+  pipeline upgrade, check the tag and look for other such images.
 - The pipeline version 3.0.0 is in `-revision` in `runOncoanalyser.sh`
   and in the reference path in `conf/genome_GRCh38_hmf.config`.
 - `qcCohort.sh` uses the QSEE image of oncoanalyser 3.0.0

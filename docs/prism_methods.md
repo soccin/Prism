@@ -154,8 +154,8 @@ BAM count; steps 3, 4 and `svReport.R` need step 2; `orangeSvReport.R`
 needs `svReport.R`. A failed step (non-zero exit status) does not stop
 the others. The log `postOA.<jobid>.out` ends with one line per step
 (OK, FAILED or SKIPPED); the job exits 1 if any step is not OK. The log
-is moved to `OUT_DIR/logs/other/` when the job ends, also on failure. A
-rerun replaces every file.
+is moved to `OUT_DIR/logs/other/` only if every step is OK; a failed
+job leaves it in the project folder. A rerun replaces every file.
 
 Before the first step, `postOA.sh` stops if `OUT_DIR` does not exist,
 if `MANIFEST` is given and does not exist, if `TRACK_DIR/tracks.tsv`

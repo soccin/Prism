@@ -98,7 +98,9 @@
 # OUT_DIR/pipeline_info/params_*.json.
 # Logs go to OUT_DIR/logs/other, with the pipeline's own:
 #   postOA.<jobid>.out   this job's SLURM log, moved there at the end of
-#                        the job, also when a step failed (sbatch only)
+#                        the job only if every step is OK (sbatch only).
+#                        A failed job leaves it in the submit folder, so
+#                        the failure is seen.
 # A rerun replaces these files.
 
 set -u
@@ -155,22 +157,6 @@ OUT_DIR=$ROOT/$(basename "$OUT_DIR")
 RES_DIR=$ROOT/res/prism/db
 EVIDENCE_DIR=$RES_DIR/bam_evidence
 LOG_DIR=$OUT_DIR/logs/other
-
-# Move this job's SLURM log (#SBATCH -o, in the submit folder) to LOG_DIR
-# when the job ends, also after a failed check or step. Only a file with
-# exactly that name is moved, so a direct run inside an interactive
-# allocation leaves that session's log alone. On the same file system mv
-# is a rename and SLURM keeps writing to the moved file.
-# shellcheck disable=SC2329  # called by the EXIT trap
-move_slurm_log() {
-    local log=postOA.${SLURM_JOB_ID:-none}.out
-    if [ -n "${SLURM_JOB_ID:-}" ] && [ -f "$log" ]; then
-        mkdir -p "$LOG_DIR"
-        echo "SLURM log moved to $LOG_DIR/$log"
-        mv "$log" "$LOG_DIR/"
-    fi
-}
-trap move_slurm_log EXIT
 
 if [ -n "$MANIFEST" ] && [ ! -f "$MANIFEST" ]; then
     echo "MANIFEST not found: $MANIFEST" >&2
@@ -397,4 +383,19 @@ for name in "${STEPS[@]}"; do
 done
 echo "Tables in $RES_DIR"
 echo "Logs in $LOG_DIR"
+
+# Move this job's SLURM log (#SBATCH -o, in the submit folder) to LOG_DIR
+# only if every step is OK. A failed job, or one stopped by a check above,
+# leaves its log in the submit folder, where it shows the failure. Only a
+# file with exactly that name is moved, so a direct run inside an
+# interactive allocation leaves that session's log alone. On the same file
+# system mv is a rename and SLURM keeps writing to the moved file.
+SLURM_LOG=postOA.${SLURM_JOB_ID:-none}.out
+if [ $RC -eq 0 ] && [ -n "${SLURM_JOB_ID:-}" ] && [ -f "$SLURM_LOG" ]; then
+    mkdir -p "$LOG_DIR"
+    echo "SLURM log moved to $LOG_DIR/$SLURM_LOG"
+    mv "$SLURM_LOG" "$LOG_DIR/"
+elif [ $RC -ne 0 ]; then
+    echo "FAILED: log left in the submit folder"
+fi
 exit $RC

@@ -551,8 +551,10 @@ A failed step does not stop the others, so one job shows every
 problem. The log `postOA.<jobid>.out` ends with one line per step (OK,
 FAILED with its exit code, or SKIPPED with the step it needed); the job
 exits 1 if any step is not OK. The log is moved to
-`OUT_DIR/logs/other/` when the job ends, also on failure (sbatch only;
-only a file with exactly that name is moved). Before it starts, the
+`OUT_DIR/logs/other/` only if every step is OK (sbatch only; only a
+file with exactly that name is moved); a failed job, or one stopped by
+a check before the first step, leaves it in the project folder, where
+it shows the failure. Before it starts, the
 job checks for `Rscript`, the R package `nanoparquet`, and `python3`
 with `pyarrow` and `pysam`. It asks for 4 CPUs, 32 GB and 3 hours
 (`cmobic_short`); one tumor/normal group took 3 minutes (job 19374249,

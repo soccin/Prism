@@ -72,8 +72,11 @@ runs only if the steps it needs succeeded (everything after the two
 shell scripts needs step 1; step 2 needs every BAM count; steps 3, 4
 and `svReport.R` need step 2; `orangeSvReport.R` needs `svReport.R`). A
 failed step does not stop the others. The job ends with one status
-line per step (OK, FAILED, SKIPPED) and exits 1 if any step is not OK;
-an EXIT trap moves its SLURM log to `out/logs/other/` also on failure.
+line per step (OK, FAILED, SKIPPED) and exits 1 if any step is not OK.
+Its SLURM log is moved to `out/logs/other/` only if every step is OK;
+a failed job leaves it in the project folder so the failure is seen
+(user decision 2026-12-14; `qcCohort.sh` and `cohortReport.sh` do the
+same). Nothing may fail silently.
 `qcCohort.sh` and `cohortReport.sh` can still be submitted alone.
 
 The four table steps all write to `res/prism/db/`. Rule for

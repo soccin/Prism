@@ -55,7 +55,9 @@ log.
   if the steps it needs succeeded; a failed step does not stop the
   others. The job ends with one status line per step and fails if any
   step failed or was skipped. Its SLURM log is moved to
-  `out/logs/other/` also when it fails. New option `-m MANIFEST` (for
+  `out/logs/other/` only if every step is OK; a failed job leaves it
+  in the project folder, where it shows the failure, as
+  `qcCohort.sh` and `cohortReport.sh` do. New option `-m MANIFEST` (for
   `cohortReport.sh`). Partition `cmobic_short`, 3 hours, 4 CPUs. The
   first job no longer fails by design, and no array job is needed.
 - SV table: new event-level column `esvee_bnd_AssemblyInfo`;

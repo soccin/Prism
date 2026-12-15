@@ -31,8 +31,9 @@ From `deliverLocal.sh`:
 
 Everything is under `res/prism/`. `postOA.sh` writes all of it in one
 job; `qcCohort.sh` and `cohortReport.sh` can also be run alone. Its
-SLURM log, `postOA.<jobid>.out`, ends with one status line per step
-and is moved to `out/logs/other/`.
+SLURM log, `postOA.<jobid>.out`, ends with one status line per step.
+It is moved to `out/logs/other/` if every step is OK; a failed job
+leaves it in the project folder.
 
 ### `qc/hmf/`
 
@@ -132,7 +133,8 @@ Described in `SNV_REPORT.md`.
 
 - `out/logs/<group>/`: the pipeline's task scripts and logs
 - `out/logs/other/`: the post-processing logs: `postOA.<jobid>.out`
-  (every step of `postOA.sh`, moved there when the job ends, also on
-  failure) and `qsee_multisample.<set>.log`. `qcCohort.sh` and
-  `cohortReport.sh` submitted alone write `qcCohort.<jobid>.out` and
-  `cohortReport.<jobid>.out`, moved there only when the job succeeds.
+  (every step of `postOA.sh`) and `qsee_multisample.<set>.log`.
+  `qcCohort.sh` and `cohortReport.sh` submitted alone write
+  `qcCohort.<jobid>.out` and `cohortReport.<jobid>.out`. Each job
+  moves its SLURM log there only when it succeeds; the log of a
+  failed job stays in the project folder, where it shows the failure.

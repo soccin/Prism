@@ -4,6 +4,17 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
+## Unreleased
+
+### Changed
+
+- `scripts/makeOncoanalyserInput.R` accepts FASTQ folders whose name
+  has no IGO id, such as hSieve output: the library ID is then the
+  `sample_id`, and the flowcell is read from the first read name in
+  the R1 file. It also accepts any three-digit FASTQ chunk number
+  (`*_R1_NNN.fastq.gz`), not only `001`. Folders with an IGO id are
+  read as before.
+
 ## v1.1.0 (2026-12-12)
 
 Adds the Prism CNV report and the two SNV reports, replaces the SV

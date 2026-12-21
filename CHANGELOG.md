@@ -4,6 +4,38 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
+## Unreleased
+
+### Added
+
+- `scripts/buildSifImage.sh`: SLURM job that builds a Singularity image
+  from a Docker image and puts it in the image cache. `00.SETUP.sh`
+  submits it for the gridss image (see Fixed).
+- `docs/OUTPUT.md`: every output file of the pipeline and of
+  post-processing, what it holds and where it is described.
+
+### Changed
+
+- `scripts/makeOncoanalyserInput.R` accepts FASTQ folders whose name
+  has no IGO id, such as hSieve output: the library ID is then the
+  `sample_id`, and the flowcell is read from the first read name in
+  the R1 file. It also accepts any three-digit FASTQ chunk number
+  (`*_R1_NNN.fastq.gz`), not only `001`. Folders with an IGO id are
+  read as before.
+- `README.md` is cut to install and how-to. The detail on each step is
+  in `docs/oncoanalyser_3.0.0_WGS_instructions.md` section 7 and
+  `docs/prism_methods.md`.
+
+### Fixed
+
+- Runs no longer stop at VIRUSBREAKEND when the image cache has no
+  gridss image. It is the only oncoanalyser 3.0.0 image with no
+  ready-made Singularity file to download, and Nextflow ran out of
+  memory converting it in the 8 GB head job. `00.SETUP.sh` now checks
+  the cache for the image and, if it is missing, submits the build job
+  (32 GB) and waits for it. Rerun `00.SETUP.sh` if the image cache was
+  emptied.
+
 ## v1.1.0 (2026-12-12)
 
 Adds the Prism CNV report and the two SNV reports, replaces the SV

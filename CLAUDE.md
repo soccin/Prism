@@ -456,8 +456,12 @@ Values that must stay in agreement across files:
 `mapping.csv` (sample to IGO FASTQ folder) and `manifest.csv` (sample
 to subject, group and type). It reads lane, library ID and flowcell
 from the IGO path layout
-`<run>_<flowcell>/Project_*/Sample_*_IGO_*/*_L00N_R1_001.fastq.gz` and
-writes one row per FASTQ pair. The flowcell is in the `info` column
+`<run>_<flowcell>/Project_*/Sample_*_IGO_*/*_LNNN_R1_NNN.fastq.gz` and
+writes one row per FASTQ pair. If the `Sample_*` folder name has no IGO
+id (hSieve output, for example), the library ID is the `sample_id` and
+the flowcell is field 3 of the first read name in the R1 file. Two FASTQ
+pairs with the same sample, library, flowcell and lane (two chunks of
+one lane, for example) stop the script. The flowcell is in the `info` column
 because lane numbers repeat across flowcells and oncoanalyser builds
 read group IDs from sample, library, lane and flowcell.
 

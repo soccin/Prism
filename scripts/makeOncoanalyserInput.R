@@ -11,13 +11,16 @@
 #
 # mapping.csv  : sample_id,fastq_dir,filetype,sequence_type
 #                one row per sample per sequencing run; fastq_dir is an
-#                IGO Sample_* folder holding *_L00N_R1_001.fastq.gz / R2 pairs
+#                IGO Sample_* folder holding *_LNNN_R1_NNN.fastq.gz / R2 pairs
 # manifest.csv : sample_id,sample_type,subject_id,group_id
 #
 # Output: one row per FASTQ pair (sample x flowcell x lane) with
 #   info = library_id:<IGO id>;lane:<NNN>;flowcell:<flowcell id>
 # The flowcell is needed because lane numbers repeat across flowcells and
 # oncoanalyser builds read group IDs from sample, library, lane, flowcell.
+#
+# If the Sample_* folder name has no IGO id (e.g. hSieve output), library_id
+# is the sample_id and flowcell is read from the first read name in the R1.
 
 suppressPackageStartupMessages({
     library(dplyr)
@@ -103,23 +106,34 @@ stop_if(
     glue("Missing fastq_dir: {str_c(missing_dirs, collapse = '\n')}")
 )
 
+# Flowcell is field 3 of an Illumina read name:
+# @instrument:run:flowcell:lane:tile:x:y
+read_flowcell <- function(fastq) {
+    str_match(readLines(fastq, n = 1), "^@[^:\\s]+:\\d+:([^:\\s]+):\\d+:")[1, 2]
+}
+
 # One row per R1 file found in each fastq_dir
 fastqs <- mapping |>
-    mutate(r1 = map(fastq_dir, \(d) as.character(dir_ls(d, regexp = "_R1_001\\.fastq\\.gz$")))) |>
+    mutate(r1 = map(fastq_dir, \(d) as.character(dir_ls(d, regexp = "_R1_\\d{3}\\.fastq\\.gz$")))) |>
     unnest(r1) |>
     mutate(
-        r2 = str_replace(r1, "_R1_001\\.fastq\\.gz$", "_R2_001.fastq.gz"),
-        lane = str_extract(path_file(r1), "(?<=_L)\\d{3}(?=_R1_001)"),
-        library_id = str_extract(path_file(fastq_dir), "IGO_.*$"),
-        flowcell = path_dir(path_dir(fastq_dir)) |>
-            path_file() |>
-            str_extract("[^_]+$")
+        r2 = str_replace(r1, "_R1_(\\d{3}\\.fastq\\.gz)$", "_R2_\\1"),
+        lane = str_extract(path_file(r1), "(?<=_L)\\d{3}(?=_R1_\\d{3}\\.fastq)"),
+        igo_id = str_extract(path_file(fastq_dir), "IGO_.*$"),
+        library_id = coalesce(igo_id, sample_id),
+        flowcell = if_else(
+            is.na(igo_id),
+            map2_chr(r1, igo_id, \(f, id) if (is.na(id)) read_flowcell(f) else NA_character_),
+            path_dir(path_dir(fastq_dir)) |>
+                path_file() |>
+                str_extract("[^_]+$")
+        )
     )
 
 empty_dirs <- setdiff(mapping$fastq_dir, fastqs$fastq_dir)
 stop_if(
     length(empty_dirs) > 0,
-    glue("No *_R1_001.fastq.gz in: {str_c(empty_dirs, collapse = '\n')}")
+    glue("No *_R1_NNN.fastq.gz in: {str_c(empty_dirs, collapse = '\n')}")
 )
 stop_if(
     any(!file_exists(fastqs$r2)),

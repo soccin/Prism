@@ -529,8 +529,39 @@ replacing, a different file under an existing name.
 
 Deliverables made after the pipeline go under `res/prism/` in the
 folder that holds `OUT_DIR`; their logs go to `OUT_DIR/logs/other/`,
-next to the pipeline's own. To run QSEE (Hartwig's QC tool) once over
-all groups:
+next to the pipeline's own. Once per cluster, download the region
+tracks and population SV call sets and reduce the call sets to site
+tables (`fetchTracks.sh` and `popSvSites.sh`, described below). Then
+run the whole post-processing of a run in one job:
+
+```bash
+sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
+```
+
+It runs, in order, every step described below: `qcCohort.sh`,
+`cohortReport.sh` (with `-m MANIFEST`), `scripts/postOA.R`, the BAM
+read counts (`scripts/bamEvidence.py`, once per BAM), `svCohort.R`,
+`tsvToParquet.py`, `checkSvCohort.R`, `svReport.R`, `orangeSvReport.R`,
+`orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R` and
+`prismSnvReport.R`. A step runs only if the steps it needs succeeded:
+everything after the two shell scripts needs `postOA.R`; `svCohort.R`
+needs every BAM count; `tsvToParquet.py`, `checkSvCohort.R` and
+`svReport.R` need `svCohort.R`; `orangeSvReport.R` needs `svReport.R`.
+A failed step does not stop the others, so one job shows every
+problem. The log `postOA.<jobid>.out` ends with one line per step (OK,
+FAILED with its exit code, or SKIPPED with the step it needed); the job
+exits 1 if any step is not OK. The log is moved to
+`OUT_DIR/logs/other/` only if every step is OK (sbatch only; only a
+file with exactly that name is moved); a failed job, or one stopped by
+a check before the first step, leaves it in the project folder, where
+it shows the failure. Before it starts, the
+job checks for `Rscript`, the R package `nanoparquet`, and `python3`
+with `pyarrow` and `pysam`. It asks for 4 CPUs, 32 GB and 3 hours
+(`cmobic_short`); one tumor/normal group took 3 minutes (job 19374249,
+2026-12-14). A rerun replaces the files it writes.
+
+Each step can also be run alone, as below. To run QSEE (Hartwig's QC
+tool) once over all groups:
 
 ```bash
 sbatch ./Prism/qcCohort.sh [OUT_DIR]
@@ -627,17 +658,13 @@ at the end of the job. A rerun replaces the workbook and the CSVs it
 writes and deletes no other file. The job asks for 2 CPUs, 16 GB and
 1 hour; 14 groups took 3 seconds (job 18936157, 2026-12-12).
 
-To build the cohort tables (once per cluster, download the region tracks
-and population SV call sets on the login node and reduce the call sets
-to site tables; once per run, count the reads at every SV breakend in
-every BAM):
+The cohort tables need, once per cluster, the region tracks and
+population SV call sets (downloaded on the login node) and the site
+tables made from the call sets:
 
 ```bash
 ./Prism/scripts/fetchTracks.sh [TRACK_DIR]
 sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]
-./Prism/bamEvidence.sh [OUT_DIR]                     # prints the sbatch command
-sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]
-sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]
 ```
 
 `TRACK_DIR` defaults to
@@ -658,29 +685,26 @@ list, gnomAD bucket, 1000 Genomes manifest). `popSvSites.sh` (bcftools
 1.20) writes `TRACK_DIR/<source>/sites.tsv.gz`, one line per VCF record
 with ID, positions, type, FILTER and AF.
 
-`bamEvidence.sh` runs `scripts/bamEvidence.py` (python3 with pysam)
-once per BAM (`OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam`,
-tumors and normals): it counts the reads at every breakend of every
-group's `purple.sv.vcf.gz` (depth, mapping quality, clipped, split and
-spanning reads) into
-`res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`. It reads
-`res/prism/db/samples.tsv`, written by the first step of `postOA.sh`;
-on a new run, start `postOA.sh` once (it stops at its second step
-without the BAM counts), or run that first step alone, as a job
-(`Rscript --vanilla Prism/scripts/postOA.R --out-dir out --res-dir
-res/prism/db`), then `bamEvidence.sh`, then `postOA.sh`.
+`postOA.sh` builds the cohort tables in four steps:
+`scripts/postOA.R` (stacked LINX tables), `scripts/svCohort.R` (the SV
+event table as TSV), `scripts/tsvToParquet.py` (its typed Parquet
+copy) and `docs/scripts/checkSvCohort.R` (rebuilds the sources from
+the table, recomputes the gene roles and fusion genes, and checks the
+Parquet copy). They need `Rscript --vanilla` with `tidyverse`, `fs`,
+`nanoparquet`, `GenomicRanges`, `IRanges` and `S4Vectors`, and
+`python3` with `pyarrow` and `pysam`. All steps follow one rule: do
+not infer biology; faithfully preserve what is there. Every assumption
+is checked on every row, and a failed check fails its step.
 
-`postOA.sh` runs four steps: `scripts/postOA.R` (stacked LINX tables),
-`scripts/svCohort.R` (the SV event table as TSV),
-`scripts/tsvToParquet.py` (its typed Parquet copy) and
-`docs/scripts/checkSvCohort.R` (rebuilds the sources from the table,
-recomputes the gene roles and fusion genes, and checks the Parquet
-copy). It needs `Rscript --vanilla` with `tidyverse`,
-`fs`, `nanoparquet`, `GenomicRanges`, `IRanges` and `S4Vectors`, and
-`python3` with `pyarrow`; it checks for `nanoparquet` and `pyarrow`
-before it starts. All steps follow one rule: do not infer biology;
-faithfully preserve what is there. Every assumption is checked on every
-row, and a failed check stops the job.
+Between the first two steps, `postOA.sh` runs `scripts/bamEvidence.py`
+(python3 with pysam) once per BAM
+(`OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam`, tumors and
+normals, one after the other): it counts the reads at every breakend
+of every group's `purple.sv.vcf.gz` (depth, mapping quality, clipped,
+split and spanning reads) into
+`res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`. It reads
+`res/prism/db/samples.tsv`, written by the first step. One BAM took 19
+to 44 seconds and up to 8.4 GB in this project.
 
 `scripts/postOA.R`: for each kind of table it stacks the files of all
 groups into one `.tsv.gz` in `res/prism/db/data/`, with `group_id`
@@ -786,9 +810,10 @@ integers, so R reads them as integer) and stops on any value that does
 not fit. The last step, `docs/scripts/checkSvCohort.R`, undoes the
 unpacking, rebuilds every PURPLE VCF record and ESVEE row, compares
 them with the source files, recomputes the gene roles and fusion genes,
-and checks every Parquet cell against the TSV; the job fails if any
-check fails. It does not recompute the region, cross-sample, BAM and
-population columns; `docs/scripts/spotCheckSvCohort.R`, run by hand as
+and checks every Parquet cell against the TSV; the step, and so the
+job, fails if any check fails. It does not recompute the region,
+cross-sample, BAM and population columns;
+`docs/scripts/spotCheckSvCohort.R`, run by hand as
 a job, recomputes them for a random sample of events. The table, its
 Parquet copy and the dictionary are added to `manifest.tsv`. The exact
 definitions (event pairing, layout, joins, gene roles, fusion genes,
@@ -797,12 +822,8 @@ tracks, the cross-sample sets, the BAM recount, the population call
 sets and match rules, the checks, how to read the Parquet file in R and
 Python) are in `docs/prism_methods.md`.
 
-The log `postOA.<jobid>.out` is moved to `OUT_DIR/logs/other/` at the
-end of the job. A rerun replaces the files. The job asks for 2 CPUs,
-32 GB and 1 hour.
-
-Then build the SV report, the workbook people read (about a minute;
-rerun after every `postOA.sh` build):
+`postOA.sh` then builds the SV report, the workbook people read (about
+a minute; alone, rerun it after every rebuild of the SV table):
 
 ```bash
 Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]

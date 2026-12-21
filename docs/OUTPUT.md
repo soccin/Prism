@@ -29,7 +29,11 @@ From `deliverLocal.sh`:
 
 ## Post-processing
 
-Everything is under `res/prism/`.
+Everything is under `res/prism/`. `postOA.sh` writes all of it in one
+job; `qcCohort.sh` and `cohortReport.sh` can also be run alone. Its
+SLURM log, `postOA.<jobid>.out`, ends with one status line per step.
+It is moved to `out/logs/other/` if every step is OK; a failed job
+leaves it in the project folder.
 
 ### `qc/hmf/`
 
@@ -60,7 +64,8 @@ Described in `oncoanalyser_3.0.0_WGS_instructions.md` section 7.
 
 ### `db/`
 
-From `postOA.sh`, except `bam_evidence/`, from `bamEvidence.sh`.
+From `postOA.sh` (`bam_evidence/` from `scripts/bamEvidence.py`, which
+it runs once per BAM).
 
 - `sv_cohort_filtered.parquet`: the SV event table. One row per
   somatic SV event: every record of PURPLE's `purple.sv.vcf.gz` (all
@@ -127,7 +132,9 @@ Described in `SNV_REPORT.md`.
 ## Logs
 
 - `out/logs/<group>/`: the pipeline's task scripts and logs
-- `out/logs/other/`: the post-processing logs (`qcCohort.<jobid>.out`,
-  `qsee_multisample.<set>.log`, `cohortReport.<jobid>.out`,
-  `postOA.<jobid>.out`, `bamEvidence.<jobid>_<task>.out`). Each job
-  moves its SLURM log there from the submit folder when it ends.
+- `out/logs/other/`: the post-processing logs: `postOA.<jobid>.out`
+  (every step of `postOA.sh`) and `qsee_multisample.<set>.log`.
+  `qcCohort.sh` and `cohortReport.sh` submitted alone write
+  `qcCohort.<jobid>.out` and `cohortReport.<jobid>.out`. Each job
+  moves its SLURM log there only when it succeeds; the log of a
+  failed job stays in the project folder, where it shows the failure.

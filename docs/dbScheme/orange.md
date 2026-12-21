@@ -71,6 +71,9 @@ from tool file values by a fixed rule or a look-up table:
   `chromosomeBand` (cytoband look-up).
 - **Variants:** `localPhaseSets` (phase set IDs shared with another
   listed variant within 1000 bases), `otherImpacts`, `reported`.
+  Transcript `effects` are a set: PAVE's effects each once, in the
+  order of the `PurpleVariantEffect` enum, not PAVE's order
+  (`docs/SNV_REPORT.md` section 2).
 - **Signatures:** `etiology` (look-up table).
 - **PEACH:** `haplotype` (haplotype with zygosity, such as `*1_HOM`).
 - **CUPPA:** `mode` (WGS or WGTS).

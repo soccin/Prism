@@ -113,7 +113,6 @@ EVENT_RE <- "^(qual|filter|info_.+|tumor_.+|normal_.+|esvee_bnd_.+)$"
 ESVEE_FROM <- tribble(
   ~esvee, ~from, ~sep,
   "AssemblyId", "info_ASMID", NA,
-  "AssemblyInfo", "info_ASMINFO", NA,
   "Type", "info_SVTYPE", NA,
   "Chromosome", "chrom", NA,
   "Position", "pos", NA,
@@ -337,7 +336,9 @@ unnest_lists <- function(e, prefix, keep) {
   long <- map(set_names(cols), \(c) {
     v <- str_split(e[[c]], fixed("|"))
     v <- map2(v, n, \(x, k) if (length(x) == k) x else stop(str_glue("{c}: list length differs from {count_col}")))
-    unlist(v)
+    # character(0), not NULL, when no row has a list (for example no LINX
+    # cluster drivers in the cohort).
+    as.character(unlist(v))
   })
   e |>
     select(all_of(keep)) |>

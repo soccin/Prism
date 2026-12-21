@@ -25,6 +25,23 @@ log.
 - `README.md` is cut to install and how-to. The detail on each step is
   in `docs/oncoanalyser_3.0.0_WGS_instructions.md` section 7 and
   `docs/prism_methods.md`.
+- `postOA.sh` runs the whole post-processing in one job: `qcCohort.sh`,
+  `cohortReport.sh`, `postOA.R`, the BAM read counts
+  (`scripts/bamEvidence.py`, one BAM after the other), `svCohort.R`,
+  `tsvToParquet.py`, `checkSvCohort.R` and the six reports. A step runs
+  if the steps it needs succeeded; a failed step does not stop the
+  others. The job ends with one status line per step and fails if any
+  step failed or was skipped. Its SLURM log is moved to
+  `out/logs/other/` only if every step is OK; a failed job leaves it
+  in the project folder, where it shows the failure, as
+  `qcCohort.sh` and `cohortReport.sh` do. New option `-m MANIFEST` (for
+  `cohortReport.sh`). Partition `cmobic_short`, 3 hours, 4 CPUs. The
+  first job no longer fails by design, and no array job is needed.
+- SV table: new event-level column `esvee_bnd_AssemblyInfo`;
+  description of `info_ASMINFO` changed; per-breakend INFO and FORMAT
+  columns in VCF header order (`docs/sv_cohort_filtered.columns.csv`).
+  `docs/scripts/checkSvCohort.R` compares the stored column with
+  ESVEE's instead of rebuilding it from `info_ASMINFO`.
 
 ### Fixed
 
@@ -35,6 +52,47 @@ log.
   the cache for the image and, if it is missing, submits the build job
   (32 GB) and waits for it. Rerun `00.SETUP.sh` if the image cache was
   emptied.
+- `scripts/svCohort.R` stopped on an SV whose assembly alignment has
+  more than 10 junctions (`values differ from start_info_ASMINFO`).
+  ESVEE writes INFO `ASMINFO` as the first 10 junctions and
+  `breakend.tsv` `AssemblyInfo` as all of them (`VcfWriter.addBreakend`,
+  `BreakendWriter.writeBreakends` at `esvee-v2.0.1`), so `AssemblyInfo`
+  is no longer dropped as a repeat. Both are kept, and every row is
+  checked that `info_ASMINFO` is the first 10 entries of
+  `esvee_bnd_AssemblyInfo`.
+- `scripts/svCohort.R`: the column dictionary depended on the cohort's
+  data, so the reference check failed on a new cohort with unchanged
+  code. The INFO and FORMAT columns are now in the order of the VCF
+  header (they were in the order of the first record holding each
+  key), and `linx_link_chainIndex` is always `list<string>` (LINX
+  writes it as text, several indices joined with `;` for a repeated
+  link; `SampleAnalyser` at `linx-v2.3.1`); it was typed from its
+  values.
+- `scripts/orangeSnvReport.R` stopped on a variant with more than one
+  effect on a transcript when PAVE's order differs from ORANGE's
+  (`canonicalImpact_effects`; for example PAVE
+  `frameshift_variant&stop_gained`, ORANGE `STOP_GAINED;FRAMESHIFT`).
+  ORANGE holds the effects as a set of its `PurpleVariantEffect` enum,
+  so the JSON lists each effect once, in the enum's order. The
+  expected value is now built the same way, for the canonical impact
+  and `otherImpacts`. The ORANGE values in the report are unchanged.
+- `scripts/orangeCnvReport.R` crashed (`anti_join`) when a JSON list was
+  empty in every sample: its guard tested for NULL, but `list_rbind()`
+  returns an empty table. Such a list now gives a sheet with no rows,
+  and the `somatic_<type>` count columns of sheet `samples` always
+  exist.
+- `docs/scripts/checkSvCohort.R` crashed (`Column ... is NULL`) when a
+  LINX list column was empty in every row, for example a cohort with no
+  LINX cluster driver.
+- `scripts/orangeSvReport.R` stopped (by design, "not handled") when no
+  sample had an ORANGE fusion or a somatic breakend, and gave a
+  germline sheet with two columns when no sample had a germline
+  breakend. Such a list now gives a sheet with the ORANGE 5.0.1 fields
+  and no rows, and every check runs.
+
+### Removed
+
+- `bamEvidence.sh`: `postOA.sh` counts the reads in every BAM itself.
 
 ## v1.1.0 (2026-12-12)
 

@@ -33,8 +33,7 @@ sbatch ./Prism/qcCohort.sh [OUT_DIR]                    # QSEE over all groups i
 sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]  # cohort report into res/prism/cohort/: per-sample results, viruses, QC, signatures, HLA; no mutations, copy number or SVs
 ./Prism/scripts/fetchTracks.sh [TRACK_DIR]              # once per cluster: region tracks for postOA.sh (login node, downloads only)
 sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]        # once per cluster, after fetchTracks.sh: reduce the population SV VCFs to sites.tsv.gz
-sbatch --array=0-N ./Prism/bamEvidence.sh [OUT_DIR]     # per run, before postOA.sh: read counts at every SV breakend in every BAM (./Prism/bamEvidence.sh, run directly, prints the sbatch command with N)
-sbatch ./Prism/postOA.sh [-t TRACK_DIR] [OUT_DIR]       # cohort tables into res/prism/db/: stacked LINX tables, SV event table (Parquet, TSV), checked
+sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]  # the whole post-processing in one job (qcCohort.sh, cohortReport.sh, cohort tables and BAM read counts into res/prism/db/, SV table checked, the six reports); ends with one status line per step; about 3 minutes for one group
 sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record counts by FILTER along each calling chain (docs/ACTUAL_METHODS.md)
 Rscript --vanilla Prism/docs/scripts/checkLinx.R [OUT_DIR]  # recheck the LINX rows of docs/ACTUAL_METHODS.md
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]  # rebuild the sources from sv_cohort_filtered and compare; recompute gene roles and fusion genes; check the Parquet copy (postOA.sh step 4)
@@ -65,7 +64,22 @@ ORANGE computes is in its source code, not its data model; read
 the generated tables hold only all/some/none and counts, never sample
 names or values.
 
-`postOA.sh` has four steps, all writing to `res/prism/db/`. Rule for
+`postOA.sh` is the whole post-processing in one job. It runs, in
+order: `qcCohort.sh`, `cohortReport.sh`, the four table steps below
+with the BAM read counts between steps 1 and 2, then `svReport.R`,
+`orangeSvReport.R`, the two CNV reports and the two SNV reports. A step
+runs only if the steps it needs succeeded (everything after the two
+shell scripts needs step 1; step 2 needs every BAM count; steps 3, 4
+and `svReport.R` need step 2; `orangeSvReport.R` needs `svReport.R`). A
+failed step does not stop the others. The job ends with one status
+line per step (OK, FAILED, SKIPPED) and exits 1 if any step is not OK.
+Its SLURM log is moved to `out/logs/other/` only if every step is OK;
+a failed job leaves it in the project folder so the failure is seen
+(user decision 2026-12-14; `qcCohort.sh` and `cohortReport.sh` do the
+same). Nothing may fail silently.
+`qcCohort.sh` and `cohortReport.sh` can still be submitted alone.
+
+The four table steps all write to `res/prism/db/`. Rule for
 all (user decision): do not infer biology; faithfully preserve what is
 there. No record is removed and every value a tool wrote can be
 recovered exactly; anything added is a documented extra column, and a
@@ -95,7 +109,7 @@ rules below.
    per-transcript, fusion, link and driver rows as lists), region
    tracks from `scripts/fetchTracks.sh`, the same breakends in other
    groups' PURPLE somatic, PURPLE germline and ESVEE unfiltered calls,
-   BAM read counts (`bamEvidence.sh`, `--bam-dir`) and population SV
+   BAM read counts (`scripts/bamEvidence.py`, `--bam-dir`) and population SV
    sites (`scripts/popSvSites.sh`). It adds `{start,end}_gene_role`
    (driver gene panel `likelihoodType` of each `linx_bnd_gene`
    element) and `fusion_gene_5p`/`_3p` (breakend gene of each fusion's
@@ -138,14 +152,15 @@ rules below.
 
 `postOA.sh` checks before it starts that the R package `nanoparquet` is
 installed and that `python3` can import `pyarrow` (installed per user:
-`python3 -m pip install --user pyarrow`). `bamEvidence.sh` checks that
-`python3` can import `pysam`.
+`python3 -m pip install --user pyarrow`) and `pysam`.
 
-Inputs of step 2 made by other jobs: `bamEvidence.sh` (array job, one
-task per BAM; `scripts/bamEvidence.py` counts each BAM at every
-breakend of the cohort into `res/prism/db/bam_evidence/`; it needs
-`samples.tsv` from step 1) and `scripts/popSvSites.sh` (bcftools query
-of the population SV VCFs into `TRACK_DIR/<source>/sites.tsv.gz`).
+Inputs of step 2: the BAM read counts, made by `postOA.sh` itself
+between steps 1 and 2 (`scripts/bamEvidence.py`, once per tumor and
+normal BAM, one after the other, at every breakend of the cohort into
+`res/prism/db/bam_evidence/`; it needs `samples.tsv` from step 1;
+19 to 44 seconds and up to 8.4 GB per BAM in this cohort), and
+`scripts/popSvSites.sh` (once per cluster; bcftools query of the
+population SV VCFs into `TRACK_DIR/<source>/sites.tsv.gz`).
 
 `docs/prism_methods.md` is the methods record of `postOA.sh` and the
 report scripts (`svReport.R` to `prismSnvReport.R`): exact definitions taken from the code, for the client and for
@@ -344,11 +359,10 @@ bash -n Prism/deliverLocal.sh
 bash -n Prism/qcCohort.sh
 bash -n Prism/cohortReport.sh
 bash -n Prism/postOA.sh
-bash -n Prism/bamEvidence.sh
 bash -n Prism/scripts/fetchTracks.sh
 bash -n Prism/scripts/popSvSites.sh
 bash -n Prism/docs/scripts/countVcfFilters.sh
-shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/bamEvidence.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/scripts/buildSifImage.sh Prism/docs/scripts/countVcfFilters.sh
+shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/scripts/buildSifImage.sh Prism/docs/scripts/countVcfFilters.sh
 Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/scripts/orangeSnvReport.R', 'Prism/scripts/prismSnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py
@@ -386,8 +400,7 @@ Do not start a pipeline run or submit a job unless the user asks.
    by the user's `~/bin/sbatch` wrapper), and the `Command=` path from
    `scontrol show job`. A candidate is accepted only if it holds
    `conf/iris.config`. If that file is renamed, update `is_prism_dir`
-   (copied in `qcCohort.sh`, `cohortReport.sh`, `postOA.sh` and
-   `bamEvidence.sh`).
+   (copied in `qcCohort.sh`, `cohortReport.sh` and `postOA.sh`).
 2. Sources `conf/ENV.sh`, which sets `NXF_VER`, `NXF_HOME`, a new
    timestamped `NXF_WORK`, the Singularity cache and `NXF_OPTS`.
 3. Makes a temp folder with `mktemp` under
@@ -414,7 +427,7 @@ Values that must stay in agreement across files:
   in `singularity.cacheDir` in `conf/iris.config`.
 - The temp root `/localscratch/soccin/oncoanalyser` is in
   `runOncoanalyser.sh`, `00.SETUP.sh`, `qcCohort.sh`, `cohortReport.sh`,
-  `postOA.sh`, `bamEvidence.sh`, and twice in `conf/iris.config`
+  `postOA.sh`, and twice in `conf/iris.config`
   (`beforeScript` and `runOptions`). `scripts/popSvSites.sh` has its
   own root, `/localscratch/soccin/popSvSites/$SLURM_JOB_ID`, and
   `scripts/buildSifImage.sh` has `/localscratch/soccin/buildSifImage/$SLURM_JOB_ID`.

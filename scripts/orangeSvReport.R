@@ -165,7 +165,7 @@ events <- read_csv(path(sv_dir, "prism_sv_events.csv"), show_col_types = FALSE, 
 if (!setequal(events$event_key, sv$event_key[sv$filter == "PASS"])) {
   fail(path(sv_dir, "prism_sv_events.csv"), " does not hold the PASS events of the SV table: rerun svReport.R")
 }
-flag_cols <- c("flag_own_normal", "flag_other_patients", "flag_population", "flag_linx_artifact", "flag_region")
+flag_cols <- c("flag_other_patients", "flag_population", "flag_linx_artifact", "flag_region")
 report_cols <- events |>
   transmute(event_key, in_sv_report = TRUE, high_confidence, n_flags, across(all_of(flag_cols)),
             flags = pmap_chr(pick(all_of(flag_cols)), \(...) join_set(str_remove(flag_cols[c(...)], "^flag_"))))
@@ -329,8 +329,7 @@ glossary_text <- c(
   breakend_side = "Added: which end of the SV table event the breakend is (start or end), by chromosome, position and orientation.",
   in_sv_report = "Added: TRUE if the event is in the SV report (prism_sv_report.xlsx, PASS events only).",
   high_confidence = "Added: SV report high_confidence (no flag set); empty if not in the SV report.",
-  n_flags = "Added: SV report n_flags (0 to 5); empty if not in the SV report.",
-  flag_own_normal = "Added: SV report flag_own_normal (definition: prism_sv_report.xlsx sheet rule).",
+  n_flags = "Added: SV report n_flags (0 to 4); empty if not in the SV report.",
   flag_other_patients = "Added: SV report flag_other_patients (definition: prism_sv_report.xlsx sheet rule).",
   flag_population = "Added: SV report flag_population (definition: prism_sv_report.xlsx sheet rule).",
   flag_linx_artifact = "Added: SV report flag_linx_artifact (definition: prism_sv_report.xlsx sheet rule).",

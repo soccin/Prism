@@ -1,5 +1,5 @@
 # SV report for people: the PASS somatic SV events of the cohort with
-# LINX's genes and fusions, five evidence flags, and a high-confidence
+# LINX's genes and fusions, four evidence flags, and a high-confidence
 # set (no flag). Reads only the SV table that postOA.sh writes
 # (sv_cohort_filtered.parquet). Full description, with the LINX rules
 # behind each gene column: Prism/docs/SV_REPORT.md.
@@ -50,10 +50,8 @@
 # genes LINX reports as driver disruptions at that breakend. Fusions are
 # LINX fusion.tsv names, each listed once per event.
 #
-# Flags (user decision, 2026-11-23; a flag is evidence, not proof):
-#   flag_own_normal      split reads for the break in the group's own
-#                        normal BAM (bam_normal_split_n > 0, either end);
-#                        never set for tumor-only groups (has_normal FALSE)
+# Flags (user decisions of 2026-11-23 and 2026-12-30; a flag is evidence,
+# not proof):
 #   flag_other_patients  the same event in another group: two-breakend
 #                        events, both breakends within 50 bases (same
 #                        orientations, one SV) in another group's somatic
@@ -61,10 +59,7 @@
 #                        so PASS and PON) or germline calls
 #                        (xs_pair_*_groups_w50 > 0); one-breakend events,
 #                        the breakend within 50 bases
-#                        (start_xs_*_groups_w50 > 0); or, any event, split
-#                        reads for the break in another group's normal or
-#                        tumor BAM (bam_other_*_split_samples > 0, either
-#                        end)
+#                        (start_xs_*_groups_w50 > 0)
 #   flag_population      a population SV site matching both breakpoints
 #                        within 100 bases (gnomAD-SV v4.1, 1000 Genomes,
 #                        dbVar nstd166, nstd200; any FILTER; *_bp100_n > 0)
@@ -72,7 +67,9 @@
 #   flag_region          a breakend in GIAB low mappability, the ENCODE
 #                        blacklist, the Hartwig SV blacklist or Hartwig
 #                        unmappable regions
-# high_confidence: no flag set.
+# high_confidence: no flag set. No flag tests the patient's own normal: the
+# flag for split reads in its BAM (flag_own_normal) and the BAM part of
+# flag_other_patients were removed with the BAM recount on 2026-12-30.
 
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -100,7 +97,6 @@ required <- c(
   "linx_fusion_side", "linx_fusion_fivePrimeBreakendId", "linx_fusion_threePrimeBreakendId",
   "linx_fusion_fusedExonUp", "linx_fusion_fusedExonDown", "linx_fusion_fivePrimeCoords",
   "linx_fusion_threePrimeCoords",
-  both_ends(c("bam_normal_split_n", "bam_other_normals_split_samples", "bam_other_tumors_split_samples")),
   "xs_pair_somatic_groups_w50", "xs_pair_germline_groups_w50", "start_xs_somatic_groups_w50",
   "start_xs_germline_groups_w50", "xs_pair_somatic_group_list_w50", "xs_pair_germline_group_list_w50",
   "gnomad_sv_bp100_n", "kgp_sv_bp100_n", "dbvar_nstd166_bp100_n", "dbvar_nstd200_bp100_n",
@@ -246,15 +242,11 @@ in_region <- \(df, s) {
 events <- pass |>
   mutate(
     has_normal = !is.na(normal_id) & normal_id != "",
-    normal_split_reads = pmax(start_bam_normal_split_n, end_bam_normal_split_n, na.rm = TRUE),
-    flag_own_normal = pos0(start_bam_normal_split_n) | pos0(end_bam_normal_split_n),
     flag_other_patients = if_else(
       n_breakends == 2,
       pos0(xs_pair_somatic_groups_w50) | pos0(xs_pair_germline_groups_w50),
       pos0(start_xs_somatic_groups_w50) | pos0(start_xs_germline_groups_w50)
-    ) |
-      any_of_cols(pick(everything()), c("start_bam_other_normals_split_samples", "end_bam_other_normals_split_samples",
-                                        "start_bam_other_tumors_split_samples", "end_bam_other_tumors_split_samples")),
+    ),
     flag_population = any_of_cols(pick(everything()), c("gnomad_sv_bp100_n", "kgp_sv_bp100_n",
                                                         "dbvar_nstd166_bp100_n", "dbvar_nstd200_bp100_n")),
     flag_linx_artifact = coalesce(linx_cluster_category == "ARTIFACT", FALSE),
@@ -264,7 +256,7 @@ events <- pass |>
     start_gene = map_chr(linx_geneStart, join_set),
     end_gene = map_chr(linx_geneEnd, join_set)
   ) |>
-  mutate(n_flags = flag_own_normal + flag_other_patients + flag_population + flag_linx_artifact + flag_region,
+  mutate(n_flags = flag_other_patients + flag_population + flag_linx_artifact + flag_region,
          high_confidence = n_flags == 0) |>
   left_join(side_genes, by = "event_key", relationship = "one-to-one") |>
   left_join(event_fusions, by = "event_key", relationship = "one-to-one") |>
@@ -276,8 +268,8 @@ events <- pass |>
     fusions, reported_fusions,
     cluster_type = linx_cluster_resolvedType, cluster_size = linx_cluster_clusterCount,
     tumor_fragments = tumor_VF, start_af = start_info_PURPLE_AF, end_af = end_info_PURPLE_AF,
-    has_normal, normal_split_reads, other_patients_with_event,
-    flag_own_normal, flag_other_patients, flag_population, flag_linx_artifact, flag_region,
+    has_normal, other_patients_with_event,
+    flag_other_patients, flag_population, flag_linx_artifact, flag_region,
     n_flags, high_confidence
   )
 stopifnot(nrow(events) == nrow(pass), !anyNA(events$high_confidence))
@@ -481,10 +473,9 @@ events_hc <- events |> filter(high_confidence & has_coding)
 
 # ---- rule sheet: definitions and what each flag removes ------------------
 
-flag_cols <- c("flag_own_normal", "flag_other_patients", "flag_population", "flag_linx_artifact", "flag_region")
+flag_cols <- c("flag_other_patients", "flag_population", "flag_linx_artifact", "flag_region")
 flag_text <- c(
-  flag_own_normal = "Split reads for the break in the group's own normal BAM (Prism BAM recount), either end. Never set for tumor-only groups (has_normal FALSE).",
-  flag_other_patients = "Same event in another group. Two-breakend events: both breakends within 50 bases (same orientations, one SV) in another group's somatic calls (PURPLE SV VCF records other than INFERRED, so PASS and PON) or germline calls. One-breakend events: the breakend within 50 bases (same orientation) in those calls. Any event: split reads for the break in another group's normal or tumor BAM (Prism BAM recount), either end.",
+  flag_other_patients = "Same event in another group. Two-breakend events: both breakends within 50 bases (same orientations, one SV) in another group's somatic calls (PURPLE SV VCF records other than INFERRED, so PASS and PON) or germline calls. One-breakend events: the breakend within 50 bases (same orientation) in those calls.",
   flag_population = "Population SV site matching both breakpoints within 100 bases: gnomAD-SV v4.1, 1000 Genomes, dbVar nstd166 or nstd200 (any FILTER).",
   flag_linx_artifact = "LINX puts the event in a cluster of category ARTIFACT (LINX resolved type LOW_VAF, DUP_BE, PAIR_INF or SGL_MAPPED_INF; rules in Prism/docs/SV_REPORT.md).",
   flag_region = "A breakend in GIAB low mappability, the ENCODE blacklist, the Hartwig SV blacklist or Hartwig unmappable regions."
@@ -493,11 +484,12 @@ only_one <- events$n_flags == 1
 rule <- tibble(
   item = c(flag_cols, "high_confidence"),
   definition = c(flag_text[flag_cols], str_glue(
-    "A high-confidence event is a PASS somatic SV with no sign of being an artifact: its break has no support in ",
-    "the patient's normal, isn't seen in other patients or in population SV databases, isn't called an artifact by ",
-    "LINX, and isn't in a hard-to-map region. In this cohort {sum(events$high_confidence)} of {nrow(events)} PASS ",
-    "events qualify. Technically: no flag set. A flag is evidence, not proof; the flags are a rule chosen for this ",
-    "report (2026-11-23)."
+    "A high-confidence event is a PASS somatic SV with no sign of being an artifact: it isn't seen in other patients ",
+    "or in population SV databases, isn't called an artifact by LINX, and isn't in a hard-to-map region. In this ",
+    "cohort {sum(events$high_confidence)} of {nrow(events)} PASS events qualify. Technically: no flag set. No flag ",
+    "tests the patient's own normal; the only test against it is ESVEE's germline test, made before this report and ",
+    "only in groups with a matched normal (has_normal TRUE). A flag is evidence, not proof; the flags are a rule ",
+    "chosen for this report (2026-11-23, changed 2026-12-30)."
   )),
   pass_events_flagged = c(map_int(flag_cols, \(c) sum(events[[c]])), sum(events$high_confidence)),
   flagged_by_this_flag_only = c(map_int(flag_cols, \(c) sum(events[[c]] & only_one)), NA_integer_)
@@ -588,15 +580,13 @@ glossary_text <- c(
   tumor_fragments = "Tumor fragments supporting the event (PURPLE SV VCF FORMAT VF, tumor). fusion_events: for a fusion made by two SVs, one value per SV joined with : (5' SV first).",
   start_af = "PURPLE purity-adjusted allele fraction at the start breakend (INFO PURPLE_AF).",
   end_af = "PURPLE purity-adjusted allele fraction at the end breakend; empty for single breakends.",
-  has_normal = "TRUE if the group has a matched normal; flag_own_normal can only be set when TRUE.",
-  normal_split_reads = "Split reads for the break in the group's own normal BAM (Prism BAM recount), the larger of the two ends; empty for tumor-only groups and single breakends.",
-  other_patients_with_event = "Other groups with the same two-breakend event (both breakends within 50 bases, same orientations, one SV) in their somatic calls (PASS and PON records) or germline calls; sorted, several joined with ;. Empty for one-breakend events, and it does not list groups found only by BAM split reads.",
-  flag_own_normal = "See sheet rule, item flag_own_normal.",
+  has_normal = "TRUE if the group has a matched normal.",
+  other_patients_with_event = "Other groups with the same two-breakend event (both breakends within 50 bases, same orientations, one SV) in their somatic calls (PASS and PON records) or germline calls; sorted, several joined with ;. Empty for one-breakend events, also when flag_other_patients is set.",
   flag_other_patients = "See sheet rule, item flag_other_patients.",
   flag_population = "See sheet rule, item flag_population.",
   flag_linx_artifact = "See sheet rule, item flag_linx_artifact.",
   flag_region = "See sheet rule, item flag_region.",
-  n_flags = "Number of flags set (0 to 5).",
+  n_flags = "Number of flags set (0 to 4).",
   high_confidence = "TRUE if no flag is set (n_flags = 0). Sheet events_hc holds those with a protein-coding gene in a gene column (sheet rule, protein_coding). fusion_events: the value of the fusion's SV event; for a fusion made by two SVs, one value per SV joined with : (5' SV first).",
   # genes
   gene = "Gene name (Ensembl, as LINX writes it).",

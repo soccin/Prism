@@ -64,14 +64,13 @@ Described in `oncoanalyser_3.0.0_WGS_instructions.md` section 7.
 
 ### `db/`
 
-From `postOA.sh` (`bam_evidence/` from `scripts/bamEvidence.py`, which
-it runs once per BAM).
+From `postOA.sh`.
 
 - `sv_cohort_filtered.parquet`: the SV event table. One row per
   somatic SV event: every record of PURPLE's `purple.sv.vcf.gz` (all
   FILTER values), with every field PURPLE, ESVEE and LINX wrote for
-  it, region tracks, the same breakends in other groups, BAM read
-  counts and population SV sites.
+  it, region tracks, the same breakends in other groups and population
+  SV sites.
 - `sv_cohort_filtered.tsv.gz`: the same table as text
 - `sv_cohort_filtered.columns.tsv`: its column dictionary
 - `data/linx_somatic_<table>.tsv.gz`,
@@ -82,8 +81,6 @@ it runs once per BAM).
   groups and rows
 - `samples.tsv`: tumor, normal, run mode and LINX version per group
 - `rows_per_sample.tsv`: the rows each group adds to each table
-- `bam_evidence/<sample>.bam_evidence.tsv.gz`: the read counts of one
-  BAM at every SV breakend of the cohort
 
 Described in `prism_methods.md` section 1. In R,
 `Prism/examples/readSvCohort.R` loads the SV event table.
@@ -91,7 +88,7 @@ Described in `prism_methods.md` section 1. In R,
 ### `sv/`
 
 - `prism_sv_report.xlsx` (`scripts/svReport.R`): the PASS somatic SV
-  events with LINX's genes and fusions, five evidence flags and a
+  events with LINX's genes and fusions, four evidence flags and a
   high-confidence set
 - `prism_sv_events.csv`: its `events_all` sheet
 - `orange_sv_report.xlsx` (`scripts/orangeSvReport.R`): every fusion

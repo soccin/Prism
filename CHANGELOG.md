@@ -112,6 +112,18 @@ log.
 ### Removed
 
 - `bamEvidence.sh`: `postOA.sh` counts the reads in every BAM itself.
+- The BAM read counts (2026-12-30): `scripts/bamEvidence.py`, its step
+  in `postOA.sh` (now 12 steps, none reads a BAM; `pysam` is no longer
+  needed), option `--bam-dir` of `scripts/svCohort.R`, the 60 `bam_*`
+  columns of the SV table (now 399 columns) and the BAM checks of
+  `docs/scripts/spotCheckSvCohort.R`. The counts took about 3 hours for
+  a 14-group cohort, so `postOA.sh` could not finish in its 3 hours,
+  and found no split read in the event's own tumor for 49% of its
+  two-breakend PASS events (`docs/prism_methods.md` section 1.4).
+- SV report: `flag_own_normal`, column `normal_split_reads` and the BAM
+  part of `flag_other_patients`. Four flags remain. In the 14-group
+  cohort 8,839 instead of 8,697 events are high confidence. The ORANGE
+  SV report loses `flag_own_normal` too.
 
 ## v1.1.0 (2026-12-12)
 

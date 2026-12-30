@@ -549,15 +549,38 @@ Each file has one job:
 - `conf/params.yaml`: `mode`, `genome`, `outdir`. No `input`.
 
 **oncoanalyser `errorStrategy`:**
-`{ task.exitStatus != 1 || task.attempt == 1 ? 'retry' : 'finish' }`
-with `maxRetries = 3`.
+
+```groovy
+errorStrategy = {
+    def again = task.exitStatus != 1 && task.attempt <= task.maxRetries
+    return task.attempt == 1 || again ? 'retry' : 'finish'
+}
+maxRetries    = 3
+```
+
 - Its tools exit 1 on real failures, so exit 1 is not retried after
-  the first retry.
+  the first retry. A task that always exits 1 gets 2 attempts; one that
+  always fails with another exit code gets 4.
+- The last failure must return `finish`. A `retry` beyond `maxRetries`
+  stops the run and kills every running task.
 - What went wrong: the first rule never retried exit 1. A Java
   `OutOfMemoryError` also exits 1, so a heap error stopped the whole
   run twice (PURPLE, then ESVEE). `finish` stops new submissions, and
   the other groups waited for a manual resume. Retrying once gives the
   task `task.attempt` times the memory.
+- What went wrong: the second rule returned `retry` for every exit code
+  except 1, also on the fourth failure, when no retries were left
+  (issue #1). Nextflow then killed the running tasks, which start again
+  on resume. Local test (Nextflow 25.10.4, 2026-12-30), one task that
+  always fails next to one that is still running:
+
+  | Rule | Exit code | Attempts | Running task |
+  |---|---|---|---|
+  | second | 137 | 4 | killed (`Killing running tasks (1)`) |
+  | current | 137 | 4 | completed (`Finishing pending tasks before exit`) |
+  | current | 1 | 2 | completed |
+
+  Not tested on SLURM or with oncoanalyser itself.
 - Cost: a real tool failure runs twice before the run stops.
 - `finish` lets running tasks complete, and their results are cached
   for the resume. After the ESVEE stop, two other ESVEE tasks ran on

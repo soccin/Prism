@@ -262,14 +262,16 @@ amp_rep <- amp_del |> filter(reportedStatus == "REPORTED")
 if (!all(amp_rep$filter == "PASS")) fail("germline_amp_del.tsv: a REPORTED row without filter PASS")
 # ORANGE matches the REPORTED germline_amp_del rows by gene name and uses
 # the first (file order) for chromosome, band, statuses, exons and range.
+# The Inf and -Inf defaults change no value; without them min() and max()
+# warn when no row is REPORTED.
 amp_by_gene <- amp_rep |>
   mutate(across(c(germlineCopyNumber, tumorCopyNumber), as.numeric)) |>
   summarize(amp_del_rows = n(), first_chromosome = first(chromosome), first_band = first(chromosomeBand),
             first_germline_status = first(germlineStatus), first_tumor_status = first(tumorStatus),
             first_partial = first(isPartial) == "true", any_partial = any(isPartial == "true"),
             first_exon_start = as.integer(first(exonStart)), first_exon_end = as.integer(first(exonEnd)),
-            first_tumor_cn = first(tumorCopyNumber), min_tumor_cn = min(tumorCopyNumber),
-            max_tumor_cn = max(tumorCopyNumber), min_germline_cn = min(germlineCopyNumber),
+            first_tumor_cn = first(tumorCopyNumber), min_tumor_cn = min(tumorCopyNumber, Inf),
+            max_tumor_cn = max(tumorCopyNumber, -Inf), min_germline_cn = min(germlineCopyNumber, Inf),
             regionStart = as.integer(first(regionStart)), regionEnd = as.integer(first(regionEnd)),
             amp_del_depthWindowCount = as.integer(first(depthWindowCount)), detectionMethod = first(detectionMethod),
             cohortFrequency = as.integer(first(cohortFrequency)), amp_del_filter = join_set(filter),

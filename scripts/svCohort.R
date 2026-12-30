@@ -4,10 +4,9 @@
 # postOA.sh after postOA.R; see that script for the usage and the output.
 #
 #   Rscript svCohort.R --out-dir OUT --db-dir DB --track-dir TRACKS --hmf-dir HMF \
-#     --bam-dir BAMS --dict-ref REF
+#     --dict-ref REF
 #
-# BAMS holds the read counts of scripts/bamEvidence.py, run by postOA.sh
-# (one file per tumor and normal). TRACKS holds the region tracks and the population SV call sets
+# TRACKS holds the region tracks and the population SV call sets
 # (fetchTracks.sh, popSvSites.sh).
 #
 # REF is the reference copy of the column dictionary in the repo
@@ -39,9 +38,8 @@
 #                     (linx_bnd_*, one list element per transcript), region
 #                     tracks (region_*), and the same breakend in other
 #                     groups (xs_*) and in the group's own germline file
-#                     (own_germline_*), read counts recounted from the
-#                     BAMs (bam_*), and population SV sites near the
-#                     breakend (<source>_w100_*)
+#                     (own_germline_*), and population SV sites near
+#                     the breakend (<source>_w100_*)
 #   linx_*            the LINX svs.tsv row, its cluster, and lists of its
 #                     links, fusions and cluster drivers
 #   start/end_gene_role, fusion_gene_5p/_3p
@@ -86,7 +84,7 @@ XS_WINDOW <- 50
 # ---- arguments ---------------------------------------------------------
 
 parse_args <- function(args) {
-  opts <- list(out_dir = NULL, db_dir = NULL, track_dir = NULL, hmf_dir = NULL, bam_dir = NULL, dict_ref = NULL)
+  opts <- list(out_dir = NULL, db_dir = NULL, track_dir = NULL, hmf_dir = NULL, dict_ref = NULL)
   i <- 1
   while (i <= length(args)) {
     key <- args[i] |> str_remove("^--") |> str_replace_all("-", "_")
@@ -108,8 +106,6 @@ out_dir <- path_abs(opts$out_dir)
 db_dir <- path_abs(opts$db_dir)
 track_dir <- path_abs(opts$track_dir)
 hmf_dir <- path_abs(opts$hmf_dir)
-bam_dir <- path_abs(opts$bam_dir)
-if (!dir_exists(bam_dir)) stop(str_glue("--bam-dir not found: {bam_dir} (run postOA.sh)"), call. = FALSE)
 dict_ref_file <- path_abs(opts$dict_ref)
 if (!file_exists(dict_ref_file)) stop(str_glue("--dict-ref not found: {dict_ref_file}"), call. = FALSE)
 out_file <- path(db_dir, "sv_cohort_filtered.tsv.gz")
@@ -736,103 +732,6 @@ for (n in names(sets)) {
   events[[col_l]][pairs$row] <- pairs$list
 }
 
-# ---- BAM evidence --------------------------------------------------------
-#
-# Read counts at every breakend in every BAM of the run, from
-# scripts/bamEvidence.py (run by postOA.sh): BAM_DIR/<sample>.bam_evidence.tsv.gz,
-# one file per tumor and normal of samples.tsv, each with one row per
-# PURPLE record of every group. Per breakend: the counts in the group's
-# own tumor (bam_tumor_*), in its own normal (bam_normal_*; empty for
-# tumor-only groups), and summaries over the other normals and the other
-# tumors (bam_other_normals_*, bam_other_tumors_*).
-
-log_msg("BAM evidence from {bam_dir}")
-BAM_METRICS <- c(
-  "depth", "mapq_mean", "mapq0_frac", "softclip_frac_w50", "clip_n", "split_n", "disc_n",
-  "improper_frac_w1000", "support_mapq_mean"
-)
-bam_samples <- bind_rows(
-  samples |> transmute(group_id, sample_id, role = "tumor"),
-  samples |> filter(!is.na(normal_id) & normal_id != "") |> transmute(group_id, sample_id = normal_id, role = "normal")
-)
-bam_files <- dir_ls(bam_dir, glob = "*.bam_evidence.tsv.gz")
-extra <- setdiff(path_file(bam_files), str_c(bam_samples$sample_id, ".bam_evidence.tsv.gz"))
-if (length(extra) > 0) stop("BAM evidence files for samples not in samples.tsv: ", str_c(extra, collapse = ", "), call. = FALSE)
-point_ids <- points |>
-  mutate(id = if_else(side == "start", events$start_id[row], events$end_id[row]))
-# Every PURPLE record of the cohort, as the key set each file must hold.
-record_keys <- str_c(point_ids$group_id, ":", point_ids$id)
-stopifnot(!anyDuplicated(record_keys))
-bam <- bam_samples |>
-  pmap(\(group_id, sample_id, role) {
-    file <- path(bam_dir, str_c(sample_id, ".bam_evidence.tsv.gz"))
-    if (!file_exists(file)) stop(str_glue("BAM evidence missing for {sample_id}: {file}"), call. = FALSE)
-    b <- read_chr(file)
-    if (!identical(names(b), c("group_id", "id", BAM_METRICS))) {
-      stop(str_glue("Unexpected columns in {file}: {str_c(names(b), collapse = ',')}"), call. = FALSE)
-    }
-    keys <- str_c(b$group_id, ":", b$id)
-    if (anyDuplicated(keys) || !setequal(keys, record_keys) || length(keys) != length(record_keys)) {
-      stop(str_glue(
-        "{file}: rows do not match the cohort's PURPLE records one to one ",
-        "({length(keys)} rows, {length(record_keys)} records, {length(setdiff(record_keys, keys))} missing)"
-      ), call. = FALSE)
-    }
-    # .env: b has its own group_id column (the record's group).
-    b |> mutate(bam_sample = .env$sample_id, bam_group = .env$group_id, bam_role = .env$role)
-  }) |>
-  list_rbind() |>
-  mutate(
-    across(all_of(BAM_METRICS), \(x) as.numeric(na_if(x, "NA"))),
-    across(c(depth, clip_n, split_n, disc_n), as.integer)
-  )
-log_msg("  {n_distinct(bam$bam_sample)} BAMs, {nrow(bam)} rows")
-
-bam_pts <- point_ids |> select(row, side, group_id, id)
-own <- function(r) {
-  bam |>
-    filter(bam_role == r, bam_group == group_id) |>
-    select(group_id, id, all_of(BAM_METRICS)) |>
-    rename_with(\(x) str_c("bam_", r, "_", x), all_of(BAM_METRICS))
-}
-# Over the BAMs of a role from other groups: the number of BAMs, and the
-# number of them with at least one clipped, split or spanning read, and the
-# split and spanning reads summed.
-others <- function(r, label) {
-  bam |>
-    filter(bam_role == r) |>
-    inner_join(bam_pts |> select(group_id, id), by = c("group_id", "id")) |>
-    filter(bam_group != group_id) |>
-    summarize(
-      n = n(),
-      clip_samples = sum(clip_n > 0, na.rm = TRUE),
-      split_samples = sum(split_n > 0, na.rm = TRUE),
-      disc_samples = sum(disc_n > 0, na.rm = TRUE),
-      split_reads = sum(split_n, na.rm = TRUE),
-      disc_reads = sum(disc_n, na.rm = TRUE),
-      .by = c(group_id, id)
-    ) |>
-    rename_with(\(x) str_c("bam_", label, "_", x), -c(group_id, id))
-}
-bam_cols <- bam_pts |>
-  left_join(own("tumor"), by = c("group_id", "id"), relationship = "one-to-one") |>
-  left_join(own("normal"), by = c("group_id", "id"), relationship = "one-to-one") |>
-  left_join(others("normal", "other_normals"), by = c("group_id", "id"), relationship = "one-to-one") |>
-  left_join(others("tumor", "other_tumors"), by = c("group_id", "id"), relationship = "one-to-one")
-stopifnot(
-  nrow(bam_cols) == nrow(points), identical(bam_cols$row, points$row), identical(bam_cols$side, points$side),
-  !anyNA(bam_cols$bam_tumor_depth)
-)
-# A breakend with no mate has no split or spanning reads: their summaries
-# over other samples are empty, not 0.
-no_mate <- is.na(bam_cols$bam_tumor_split_n)
-for (col in str_subset(names(bam_cols), "^bam_other_\\w+_(split|disc)_")) bam_cols[[col]][no_mate] <- NA
-no_disc <- is.na(bam_cols$bam_tumor_disc_n)
-for (col in str_subset(names(bam_cols), "^bam_other_\\w+_disc_")) bam_cols[[col]][no_disc] <- NA
-# Groups without a normal: bam_other_normals_n counts all normals.
-events <- add_point_cols(events, bam_cols |> select(-group_id, -id))
-rm(bam)
-
 # ---- population SV call sets ---------------------------------------------
 #
 # Short-read population SV call sets (fetchTracks.sh; reduced by
@@ -1235,59 +1134,7 @@ PART_DESC <- c(
 PART_RE <- str_c("^(.+)_(", str_c(names(PART_DESC), collapse = "|"), ")$")
 PART_FIELDS <- str_c(PAIRS$field, collapse = "|")
 
-# BAM evidence and population SV columns (see their sections above).
-BAM_METRIC_DESC <- c(
-  depth = "primary reads aligned over the position",
-  mapq_mean = "mean mapping quality of those reads",
-  mapq0_frac = "fraction of those reads with mapping quality 0",
-  softclip_frac_w50 = str_c(
-    "among primary reads overlapping the position +/- 50 bases, the fraction soft-clipped by at least 5 ",
-    "bases at an end (3' clips of reads running into the adapter, |TLEN| <= read length in a proper pair, ",
-    "not counted)"
-  ),
-  clip_n = str_c(
-    "reads (primary or supplementary) clipped by at least 5 bases on the breakend's side, with the clip ",
-    "at POS + CIPOS widened by 5 bases"
-  ),
-  split_n = str_c(
-    "of the clip_n reads, those with an SA alignment ending at the mate breakend (same rule); ",
-    "empty without a mate"
-  ),
-  disc_n = str_c(
-    "read pairs with one read within 1000 bases on the breakend's side and strand and its mate within ",
-    "1000 bases on the mate breakend's side and strand; empty without a mate, or with both breakends ",
-    "on one chromosome less than 1000 bases apart"
-  ),
-  improper_frac_w1000 = str_c(
-    "among primary paired reads within 1000 bases on the breakend's side and strand, the fraction ",
-    "whose pair the aligner did not flag proper (local background of chimeric pairs)"
-  ),
-  support_mapq_mean = "mean mapping quality of the reads counted in clip_n and disc_n"
-)
-BAM_OTHER_DESC <- c(
-  n = "number of BAMs",
-  clip_samples = "number of them with clip_n > 0",
-  split_samples = "number of them with split_n > 0 (empty without a mate)",
-  disc_samples = "number of them with disc_n > 0 (empty where disc_n is not measured)",
-  split_reads = "split_n summed over them (empty without a mate)",
-  disc_reads = "disc_n summed over them (empty where disc_n is not measured)"
-)
-bam_desc <- function(base) {
-  own <- str_match(base, "^bam_(tumor|normal)_(.+)$")
-  oth <- str_match(base, "^bam_other_(normals|tumors)_(.+)$")
-  case_when(
-    !is.na(own[, 1]) ~ str_c(
-      "BAM recount (scripts/bamEvidence.py) in the group's own ", own[, 2],
-      if_else(own[, 2] == "normal", " (empty: tumor-only group)", ""), ": ",
-      BAM_METRIC_DESC[coalesce(own[, 3], "depth")]
-    ),
-    !is.na(oth[, 1]) ~ str_c(
-      "BAM recount (scripts/bamEvidence.py) over the ", oth[, 2], " of the other groups: ",
-      BAM_OTHER_DESC[coalesce(oth[, 3], "n")]
-    ),
-    .default = NA_character_
-  )
-}
+# Population SV columns (see their section above).
 POP_SRC_RE <- str_c("(", str_c(names(POP_SOURCES), collapse = "|"), ")")
 POP_POINT_RE <- str_glue("^{POP_SRC_RE}_w{POP_WINDOW}_(n|max_af)$")
 POP_EVENT_RE <- str_glue("^{POP_SRC_RE}_(bp{POP_WINDOW}|ro50)_(n|n_pass|ids|max_af)$")
@@ -1448,7 +1295,6 @@ describe <- function(col) {
     str_starts(base, "own_germline_w") ~ str_c(
       where, "breakends within ", XS_WINDOW, " bases, same orientation, in the group's own germline file"
     ),
-    str_starts(base, "bam_") ~ str_c(where, bam_desc(base)),
     str_detect(base, POP_POINT_RE) ~ str_c(where, pop_desc(base)),
     str_detect(col, POP_EVENT_RE) ~ pop_desc(col),
     base == "gene_role" ~ str_c(
@@ -1571,10 +1417,6 @@ column_type <- function(col) {
   if (str_starts(base, "xs_") || str_starts(col, "xs_pair_") || str_starts(base, "own_germline_")) {
     return(res("integer"))
   }
-  if (str_starts(base, "bam_")) {
-    counts <- "_(depth|clip_n|split_n|disc_n|n|clip_samples|split_samples|disc_samples|split_reads|disc_reads)$"
-    return(res(if (str_detect(base, counts)) "integer" else "double"))
-  }
   if (str_detect(base, POP_POINT_RE) || str_detect(col, POP_EVENT_RE)) {
     if (str_ends(col, "_ids")) return(res("list<string>", SEP))
     return(res(if (str_ends(col, "_max_af")) "double" else "integer"))
@@ -1670,11 +1512,11 @@ manifest_file <- path(db_dir, "manifest.tsv")
 table_desc <- str_c(
   "One row per somatic SV event of PURPLE's SV VCF (all FILTER values; nothing left out), ",
   "with every field PURPLE, ESVEE and LINX wrote for it, the driver gene panel role of each gene and ",
-  "the 5' and 3' gene of each fusion, region tracks, the same breakends in other groups, read counts ",
-  "from the BAMs and matching sites of population SV call sets; key columns first, fixed pairs split, ",
+  "the 5' and 3' gene of each fusion, region tracks, the same breakends in other groups ",
+  "and matching sites of population SV call sets; key columns first, fixed pairs split, ",
   "repeated columns dropped. Derived columns are marked in the column dictionary."
 )
-table_tools <- "PURPLE, ESVEE, LINX, driver gene panel, region tracks, BAMs, population SV call sets"
+table_tools <- "PURPLE, ESVEE, LINX, driver gene panel, region tracks, population SV call sets"
 own_rows <- tibble(
   file = c("sv_cohort_filtered.parquet", "sv_cohort_filtered.tsv.gz", "sv_cohort_filtered.columns.tsv"),
   tool = c(table_tools, table_tools, ""),

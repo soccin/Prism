@@ -542,28 +542,28 @@ sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
 ```
 
 It runs, in order, every step described below: `qcCohort.sh`,
-`cohortReport.sh` (with `-m MANIFEST`), `scripts/postOA.R`, the BAM
-read counts (`scripts/bamEvidence.py`, once per BAM), `svCohort.R`,
-`tsvToParquet.py`, `checkSvCohort.R`, `svReport.R`, `orangeSvReport.R`,
-`orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R` and
-`prismSnvReport.R`. A step runs only if the steps it needs succeeded:
-everything after the two shell scripts needs `postOA.R`; `svCohort.R`
-needs every BAM count; `tsvToParquet.py`, `checkSvCohort.R` and
-`svReport.R` need `svCohort.R`; `orangeSvReport.R` needs `svReport.R`.
-A failed step does not stop the others, so one job shows every
-problem. The log `postOA.<jobid>.out` ends with one line per step (OK,
-FAILED with its exit code, or SKIPPED with the step it needed), with
-the number of unexpected warning lines the step printed, if any; the
-job exits 1 if any step is not OK, and warnings do not change that
-(what counts: `prism_methods.md` section 1). The log is moved to
-`OUT_DIR/logs/other/` only if every step is OK (sbatch only; only a
-file with exactly that name is moved); a failed job, or one stopped by
-a check before the first step, leaves it in the project folder, where
-it shows the failure. Before it starts, the
-job checks for `Rscript`, the R package `nanoparquet`, and `python3`
-with `pyarrow` and `pysam`. It asks for 4 CPUs, 32 GB and 3 hours
-(`cmobic_short`); one tumor/normal group took 3 minutes (job 19374249,
-2026-12-14). A rerun replaces the files it writes.
+`cohortReport.sh` (with `-m MANIFEST`), `scripts/postOA.R`,
+`svCohort.R`, `tsvToParquet.py`, `checkSvCohort.R`, `svReport.R`,
+`orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`,
+`orangeSnvReport.R` and `prismSnvReport.R`. A step runs only if the
+steps it needs succeeded: everything after the two shell scripts needs
+`postOA.R`; `tsvToParquet.py`, `checkSvCohort.R` and `svReport.R` need
+`svCohort.R`; `checkSvCohort.R` also needs `tsvToParquet.py`;
+`orangeSvReport.R` needs `svReport.R`. No step reads a BAM. A failed
+step does not stop the others, so one job shows every problem. The log
+`postOA.<jobid>.out` ends with one line per step (OK, FAILED with its
+exit code, or SKIPPED with the step it needed), with the number of
+unexpected warning lines the step printed, if any; the job exits 1 if
+any step is not OK, and warnings do not change that (what counts:
+`prism_methods.md` section 1). The log is moved to `OUT_DIR/logs/other/`
+only if every step is OK (sbatch only; only a file with exactly that
+name is moved); a failed job, or one stopped by a check before the first
+step, leaves it in the project folder, where it shows the failure.
+Before it starts, the job checks for `Rscript`, the R package
+`nanoparquet`, and `python3` with `pyarrow`. It asks for 4 CPUs, 32 GB
+and 3 hours (`cmobic_short`); one tumor/normal group took 2 minutes 18
+seconds (job 2794932) and 14 groups took 9 minutes 16 seconds (job
+2794927), both on 2026-12-30. A rerun replaces the files it writes.
 
 Each step can also be run alone, as below. To run QSEE (Hartwig's QC
 tool) once over all groups:
@@ -704,19 +704,9 @@ copy) and `docs/scripts/checkSvCohort.R` (rebuilds the sources from
 the table, recomputes the gene roles and fusion genes, and checks the
 Parquet copy). They need `Rscript --vanilla` with `tidyverse`, `fs`,
 `nanoparquet`, `GenomicRanges`, `IRanges` and `S4Vectors`, and
-`python3` with `pyarrow` and `pysam`. All steps follow one rule: do
+`python3` with `pyarrow`. All steps follow one rule: do
 not infer biology; faithfully preserve what is there. Every assumption
 is checked on every row, and a failed check fails its step.
-
-Between the first two steps, `postOA.sh` runs `scripts/bamEvidence.py`
-(python3 with pysam) once per BAM
-(`OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam`, tumors and
-normals, one after the other): it counts the reads at every breakend
-of every group's `purple.sv.vcf.gz` (depth, mapping quality, clipped,
-split and spanning reads) into
-`res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`. It reads
-`res/prism/db/samples.tsv`, written by the first step. One BAM took 19
-to 44 seconds and up to 8.4 GB in this project.
 
 `scripts/postOA.R`: for each kind of table it stacks the files of all
 groups into one `.tsv.gz` in `res/prism/db/data/`, with `group_id`
@@ -774,11 +764,8 @@ the same table as `sv_cohort_filtered.parquet`, the file to analyze:
   and ESVEE unfiltered calls (`xs_*`), and the number of such
   breakends in the group's own germline file (`own_germline_*`); the
   driver gene panel role (ONCO, TSG) of each LINX breakend gene
-  (`gene_role`, a list aligned with `linx_bnd_gene`); the BAM read
-  counts of the group's own tumor and normal (`bam_tumor_*`,
-  `bam_normal_*`) and their summary over the other groups' normals and
-  tumors (`bam_other_normals_*`, `bam_other_tumors_*`); and the number
-  of population SV sites with a breakpoint within 100 bases, with their
+  (`gene_role`, a list aligned with `linx_bnd_gene`); and the number of
+  population SV sites with a breakpoint within 100 bases, with their
   highest AF (`<source>_w100_*`).
 - Per event: the LINX `svs.tsv` row (`linx_*`, joined on `vcfIdStart`),
   its cluster (`linx_cluster_*`), fusions, links and cluster drivers
@@ -827,13 +814,13 @@ unpacking, rebuilds every PURPLE VCF record and ESVEE row, compares
 them with the source files, recomputes the gene roles and fusion genes,
 and checks every Parquet cell against the TSV; the step, and so the
 job, fails if any check fails. It does not recompute the region,
-cross-sample, BAM and population columns;
+cross-sample and population columns;
 `docs/scripts/spotCheckSvCohort.R`, run by hand as
 a job, recomputes them for a random sample of events. The table, its
 Parquet copy and the dictionary are added to `manifest.tsv`. The exact
 definitions (event pairing, layout, joins, gene roles, fusion genes,
 unpacking rules and their sources, types, lists, coordinates, the 20
-tracks, the cross-sample sets, the BAM recount, the population call
+tracks, the cross-sample sets, the population call
 sets and match rules, the checks, how to read the Parquet file in R and
 Python) are in `docs/prism_methods.md`.
 
@@ -851,24 +838,23 @@ data and known fusion file LINX used (from LINX's task scripts under
 `fusion_events`, `genes`, `events_hc`, `events_all`, `rule`,
 `glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
-fusions come from LINX; five flags mark evidence that an event may not
-be a real tumor event (split reads in the group's own normal, the same
-event in another group's calls or BAMs, a population SV site matching
-both breakpoints, a LINX ARTIFACT cluster, a low-mappability or
-blacklisted region), and events with no flag are the high-confidence
-set. `recurrent_gene` counts, for each fusion partner gene (any
-biotype), the tumors with an in-frame coding fusion of it and with any
-fusion of it, each gene once per tumor. The other summary sheets keep
-protein-coding genes only (by the Ensembl
-biotype of the canonical transcript): `genes` lists protein-coding
-genes, `fusion_events` fusions with at least one protein-coding partner,
-one row per fusion per tumor (with the band of each partner, LINX's
-frame, what the join would encode, the transcripts and exons joined,
-the break positions and the SV events), `events_hc` high-confidence
-events with a protein-coding gene. LINX's gene columns are not the nearest gene: LINX attaches genes
-containing a breakend or starting up to 100 kb after it, and none on
-the 3' side. `docs/SV_REPORT.md` describes the report, the flags and
-the LINX rules in full.
+fusions come from LINX; four flags mark evidence that an event may not
+be a real tumor event (the same event in another group's calls, a
+population SV site matching both breakpoints, a LINX ARTIFACT cluster,
+a low-mappability or blacklisted region), and events with no flag are
+the high-confidence set. `recurrent_gene` counts, for each fusion
+partner gene (any biotype), the tumors with an in-frame coding fusion of
+it and with any fusion of it, each gene once per tumor. The other
+summary sheets keep protein-coding genes only (by the Ensembl biotype of
+the canonical transcript): `genes` lists protein-coding genes,
+`fusion_events` fusions with at least one protein-coding partner, one
+row per fusion per tumor (with the band of each partner, LINX's frame,
+what the join would encode, the transcripts and exons joined, the break
+positions and the SV events), `events_hc` high-confidence events with a
+protein-coding gene. LINX's gene columns are not the nearest gene: LINX
+attaches genes containing a breakend or starting up to 100 kb after it,
+and none on the 3' side. `docs/SV_REPORT.md` describes the report, the
+flags and the LINX rules in full.
 
 Then collect the SV records of the ORANGE JSON files (seconds):
 

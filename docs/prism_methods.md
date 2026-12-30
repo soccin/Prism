@@ -93,21 +93,17 @@ chrX/chrY rule). The Prism CNV report has no germline copy number
 | Bioconductor | 3.22: GenomicRanges 1.62.1, IRanges 2.44.0, S4Vectors 0.48.1 | same |
 | CRAN | tidyverse 2.0.0 (dplyr 1.2.1, readr 2.2.0, tidyr 1.3.2, stringr 1.6.0, purrr 1.2.2), fs 2.1.0, nanoparquet 0.5.2, openxlsx 4.2.9 (`svReport.R`, `orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R`, `prismSnvReport.R`), jsonlite 2.0.0 (`orangeSvReport.R`, `orangeCnvReport.R`, `orangeSnvReport.R`) | same |
 | Python | 3.10.14, pyarrow 25.0.1 | `python3` on the `PATH` of the job |
-| pysam | 0.24.0 (its own htslib 1.23.1) | same (`scripts/bamEvidence.py`) |
 | bcftools | 1.20 | `/admin/software/bcftools/bcftools-1.20/bin/bcftools` (`BCFTOOLS` in `popSvSites.sh` and `spotCheckSvCohort.R`); first line of the `popSvSites.sh` log |
-| samtools | 1.20 (htslib 1.20) | `samtools` on the `PATH`; used by `spotCheckSvCohort.R` only |
 
-The R and pyarrow versions were read on 2026-11-22, pysam, samtools
-and openxlsx on 2026-11-23, from the `Rscript`, `python3` and `samtools` on the
-`PATH` of the jobs. `postOA.sh` does not log them.
+The R and pyarrow versions were read on 2026-11-22, openxlsx on
+2026-11-23, from the `Rscript` and `python3` on the `PATH` of the jobs.
+`postOA.sh` does not log them.
 To record them for a run, use the same environment as the job and run
 (a few seconds):
 
 ```
 Rscript --vanilla -e "cat(R.version.string, '\n'); for (p in c('BiocVersion', 'GenomicRanges', 'IRanges', 'S4Vectors', 'tidyverse', 'dplyr', 'readr', 'tidyr', 'stringr', 'purrr', 'fs', 'nanoparquet', 'openxlsx', 'jsonlite')) cat(p, as.character(packageVersion(p)), '\n')"
 python3 -c "import sys, pyarrow; print(sys.version.split()[0], 'pyarrow', pyarrow.__version__)"
-python3 -c "import pysam, pysam.version; print('pysam', pysam.__version__, 'htslib', pysam.version.__htslib_version__)"
-samtools --version
 ```
 
 The Prism version of a run is the `PRISM=` line at the top of its log
@@ -138,9 +134,6 @@ steps, all writing to `res/prism/db/` in the folder that holds
 `OUT_DIR`, then the reports (sections 2 to 7):
 
 1. `scripts/postOA.R`: the stacked LINX tables (section 1.1);
-   then `scripts/bamEvidence.py`, once per tumor and normal BAM of the
-   run, one after the other: the read counts at every SV breakend of
-   the cohort (see BAM evidence; it reads `samples.tsv` from step 1);
 2. `scripts/svCohort.R`: the SV event table as text, with its column
    dictionary (section 1.2);
 3. `scripts/tsvToParquet.py`: the typed Parquet copy of that table
@@ -149,13 +142,14 @@ steps, all writing to `res/prism/db/` in the folder that holds
    table and checks the Parquet copy (section 1.4).
 
 A step runs only if the steps it needs succeeded: everything after
-`qcCohort.sh` and `cohortReport.sh` needs step 1; step 2 needs every
-BAM count; steps 3, 4 and `svReport.R` need step 2; `orangeSvReport.R`
-needs `svReport.R`. A failed step (non-zero exit status) does not stop
-the others. The log `postOA.<jobid>.out` ends with one line per step
-(OK, FAILED or SKIPPED); the job exits 1 if any step is not OK. The log
-is moved to `OUT_DIR/logs/other/` only if every step is OK; a failed
-job leaves it in the project folder. A rerun replaces every file.
+`qcCohort.sh` and `cohortReport.sh` needs step 1; steps 3, 4 and
+`svReport.R` need step 2; step 4 also needs step 3; `orangeSvReport.R`
+needs `svReport.R`. No step reads a BAM. A failed step (non-zero exit
+status) does not stop the others. The log `postOA.<jobid>.out` ends with
+one line per step (OK, FAILED or SKIPPED); the job exits 1 if any step
+is not OK. The log is moved to `OUT_DIR/logs/other/` only if every step
+is OK; a failed job leaves it in the project folder. A rerun replaces
+every file.
 
 The status line of a step also gives the number of unexpected warning
 lines in its output, if there are any, for example
@@ -187,11 +181,9 @@ Before the first step, `postOA.sh` stops if `OUT_DIR` does not exist,
 if `MANIFEST` is given and does not exist, if `TRACK_DIR/tracks.tsv`
 does not exist, if `OUT_DIR/pipeline_info/` has no `params_*.json`, if
 the Hartwig resource folder named there (`ref_data_hmf_data_path` of
-the last file in name order) does not exist, if there is no BAM
-(`OUT_DIR/*/alignments/*/*.redux.bam`), if the Prism folder cannot be
-found, if `Rscript` is not on the `PATH`, if the R package
-`nanoparquet` is not installed, or if `python3` cannot import `pyarrow`
-or `pysam`.
+the last file in name order) does not exist, if the Prism folder cannot
+be found, if `Rscript` is not on the `PATH`, if the R package
+`nanoparquet` is not installed, or if `python3` cannot import `pyarrow`.
 
 ### 1.1 Step 1, `scripts/postOA.R`: stacked LINX tables
 
@@ -272,15 +264,14 @@ that file is in the table, whatever its FILTER value.
 | region tracks | `TRACK_DIR/tracks.tsv` and the files it lists |
 | Hartwig regions | `<hmf>/dna/sv/sv_prep_blacklist.38.bed`, `<hmf>/common/unmap_regions.38.tsv` |
 | driver gene panel | `<hmf>/common/DriverGenePanel.38.tsv` (the panel LINX reads; columns `gene`, `likelihoodType`) |
-| BAM read counts | `res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`, one file per tumor and per normal of `samples.tsv` (`scripts/bamEvidence.py`, run by `postOA.sh`; see BAM evidence) |
 | population SV sites | `TRACK_DIR/<source>/sites.tsv.gz` for `gnomad_sv`, `kgp_sv`, `dbvar_nstd166`, `dbvar_nstd200` (`scripts/popSvSites.sh`; see Population SV call sets) |
 
 Every file is read as text (`col_character`, no quote handling, no
 value turned into NA), so values reach the table exactly as written.
 The one exception is the VCF missing value `.`: in QUAL, FILTER, INFO
-and FORMAT it is stored as an empty cell. The BAM read counts and the
-population sites are Prism's own intermediate files: their numbers are
-read as numbers, `NA` (BAM counts) and `.` (sites) as missing.
+and FORMAT it is stored as an empty cell. The population sites are
+Prism's own intermediate files: their numbers are read as numbers, `.`
+as missing.
 
 #### Events (rows)
 
@@ -383,8 +374,6 @@ Per breakend (`start_` or `end_` in front):
 | `gene_role` | one element per element of `linx_bnd_gene`, same order: the gene's `likelihoodType` (ONCO or TSG) in the driver gene panel; empty element for a gene not on the panel (see Joins) |
 | `region_*` | region tracks (see Region tracks) |
 | `xs_*`, `own_germline_*` | the same breakend in other files (see Cross-sample columns) |
-| `bam_tumor_*`, `bam_normal_*` | reads at the breakend recounted in the group's own tumor and normal BAM (see BAM evidence) |
-| `bam_other_normals_*`, `bam_other_tumors_*` | the same counts summarized over the normal and tumor BAMs of the other groups (see BAM evidence) |
 | `<source>_w100_n`, `<source>_w100_max_af` | sites of a population SV call set with a breakpoint within 100 bases (see Population SV call sets) |
 
 Per event: `linx_<column>` (LINX `svs.tsv`), `linx_cluster_<column>`
@@ -634,11 +623,10 @@ Parquet copy it is null. A cell is empty when: the column is an
 `end_*` column of a one-breakend event (except `end_linx_bnd_*` and
 `end_gene_role` where LINX wrote end rows, see Joins); the record has
 no such INFO or FORMAT key, or the VCF has `.`; the group is
-tumor-only (`normal_*`, `own_germline_*`, `bam_normal_*`); the record
+tumor-only (`normal_*`, `own_germline_*`); the record
 is `INFERRED` (`esvee_bnd_*`); the event is not in LINX
 (`linx_*`); there is no source row for a list; there is no interval or
-group to list; a BAM measure is not defined for the breakend (no mate,
-no reads; see BAM evidence); or a population rule does not apply to the
+group to list; or a population rule does not apply to the
 event (`<source>_bp100_*` for one-breakend events, `<source>_ro50_*`
 for events other than DEL, DUP and INV) or no matching site has an AF
 (`*_max_af`). A count is 0, not empty, where the rule applies and
@@ -673,11 +661,9 @@ type is set as follows, in this order:
 5. Region columns: in-track flags boolean; `region_centromere_distance`
    integer; RepeatMasker labels `list<string>`;
    `region_encode_blacklist_reason` string. `xs_*`, `xs_pair_*` counts
-   and `own_germline_*`: integer; group lists `list<string>`. BAM
-   columns: counts integer (`depth`, `clip_n`, `split_n`, `disc_n`, and
-   `n`, `*_samples`, `*_reads` of the other-sample summaries), means and
-   fractions double. Population columns: `_n` and `_n_pass` integer,
-   `_max_af` double, `_ids` `list<string>`.
+   and `own_germline_*`: integer; group lists `list<string>`.
+   Population columns: `_n` and `_n_pass` integer, `_max_af` double,
+   `_ids` `list<string>`.
 6. Any other column (ESVEE and LINX scalars): taken from all of its
    values: boolean if all are `true`/`false`/`TRUE`/`FALSE`, integer if
    all are whole numbers, double if all are numbers, else string. A
@@ -823,105 +809,6 @@ Per two-breakend event, for each set S:
 Both ends must match, and the two matching records must be one SV in
 the other group. `xs_pair_*` is empty for one-breakend events and 0 for
 two-breakend events without such a group.
-
-#### BAM evidence
-
-These columns count the reads at each breakend directly in the BAM
-files, separately from the SV caller, in the group's own tumor and
-normal and in the samples of the other groups. They are counts; they
-do not mark or remove anything.
-
-**Recount, `scripts/bamEvidence.py`.** `postOA.sh` runs it once per
-BAM, one after the other, after step 1: every
-`OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam` (the REDUX
-output, duplicates marked), in sorted path order; in this project 22
-BAMs (14 tumors, 8 normals) on the first run. Each run counts its BAM at
-every breakend of the cohort: every record of every group's
-`purple.sv.vcf.gz`, all FILTER values (45,959 records), not only the
-records of its own group. Output:
-`res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`, one row per
-record: `group_id`, `id` (VCF ID) and the nine measures below, `NA`
-where a measure is not defined, fractions and means to 6 significant
-digits.
-
-A breakend has its POS, its CIPOS (0,0 when absent), its orientation (1
-if ALT starts with REF, -1 if ALT ends with REF) and its mate, the
-record its `MATEID` names (none for single and inferred breakends).
-Orientation 1 keeps the reference up to POS: supporting reads align up
-to POS and continue elsewhere. Orientation -1 keeps the reference from
-POS on.
-
-Reads: unmapped, secondary, duplicate and QC-fail records are skipped.
-Primary records give the depth, the clip fraction and the read pairs;
-primary and supplementary records give the clipped reads. `clip_n`,
-`split_n` and `disc_n` count distinct read names (fragments); `depth`
-and the fractions count primary records. No mapping-quality threshold
-is applied; the mean mapping quality is reported instead. Constants:
-minimum clip 5 bases; clip position tolerance 5 bases; clip-fraction
-window 50 bases; read-pair window 1000 bases; minimum span for read
-pairs 1000 bases.
-
-| Measure | Definition |
-|---|---|
-| `depth` | primary reads whose alignment covers POS |
-| `mapq_mean`, `mapq0_frac` | mean mapping quality of those reads, and the fraction with mapping quality 0; empty when `depth` is 0 |
-| `softclip_frac_w50` | among primary reads that overlap POS - 50 to POS + 50, the fraction with a soft clip of at least 5 bases at either end. The 3' clip of a read in a proper pair whose fragment (\|TLEN\|) is no longer than the read is not counted: that read runs into the adapter. Empty when no read overlaps |
-| `clip_n` | reads (primary or supplementary) clipped, soft or hard, by at least 5 bases on the breakend's side, with the clip between POS + CIPOS lower - 5 and POS + CIPOS upper + 5. Orientation 1: the alignment ends there and its right end is clipped; -1: the alignment starts there and its left end is clipped |
-| `split_n` | of the `clip_n` reads, those with an `SA` alignment on the mate's chromosome whose edge lies in the mate's window, by the same rule at the mate's POS, CIPOS and orientation (orientation 1: the SA alignment's last base; -1: its first base). Empty without a mate |
-| `disc_n` | read pairs with a primary read on the breakend's side (orientation 1: forward strand, alignment start in POS - 1000 to POS; -1: reverse strand, alignment end in POS to POS + 1000) and its mate mapped on the mate breakend's side by the same rule (the mate's end from its `MC` tag, else its start plus the read length). Empty without a mate, and empty when both breakends are on one chromosome less than 1000 bases apart, where normal pairs fit the same geometry |
-| `improper_frac_w1000` | among primary paired reads on the breakend's side (as for `disc_n`), the fraction whose pair the aligner did not flag proper (mate unmapped, on another chromosome, wrong orientation, or insert size outside the library's distribution). A measure of the local background, not of support. Empty when there is no such read |
-| `support_mapq_mean` | mean mapping quality of the reads counted in `clip_n` and `disc_n`, each read once (its first record met); empty when there are none |
-
-This is a recount from the alignments, not a copy of ESVEE's counts.
-ESVEE assembles the reads, so it also counts reads that extend into an
-inserted sequence or a repeat without a clip at POS; `clip_n` and
-`split_n` can be lower than the VCF's `SF`. Measured on the first run
-of this cohort (2026-11-25; not redone on the current run):
-`bam_tumor_split_n` is 0 at both breakends for 4,940 of
-the 10,145 two-breakend PASS events, all of which have `SF` of 1 or
-more (750 have more than 50). A `split_n` of 0 in another BAM is
-therefore not evidence that the event is absent there
-(`SV_REPORT.md` section 6.7).
-
-`bamEvidence.py` stops if the read groups of its BAM do not all name
-the sample (`SM`), if a PURPLE VCF is missing, if a record lacks an ID
-or REF or does not have exactly one ALT, if an ID occurs twice in a
-VCF, if ALT neither starts nor ends with REF, if a `MATEID` names no
-record, or if a breakend's chromosome is not in the BAM. A BAM that
-fails does not stop the others, but the step fails and `svCohort.R`
-does not run. `postOA.sh` stops before any step if there is no BAM
-under `OUT_DIR/*/alignments` or if `python3` cannot import `pysam`;
-the counts run only after step 1 has written `res/prism/db/samples.tsv`.
-`svCohort.R` stops if a tumor or normal has no evidence file.
-
-**In the table.** For each breakend (`start_` or `end_` in front):
-
-| Columns | Definition |
-|---|---|
-| `bam_tumor_<measure>` | the row of this record in the file of the group's tumor (`sample_id`) |
-| `bam_normal_<measure>` | the same in the file of the group's normal (`normal_id`); empty for tumor-only groups |
-| `bam_other_normals_<summary>`, `bam_other_tumors_<summary>` | over the normal BAMs, or the tumor BAMs, of all other groups, at this record: `n` the number of BAMs; `clip_samples`, `split_samples`, `disc_samples` the number of them with `clip_n`, `split_n`, `disc_n` above 0; `split_reads`, `disc_reads` the sums of `split_n` and `disc_n` |
-
-In this cohort `bam_other_tumors_n` is 13 on every breakend, and
-`bam_other_normals_n` is 7 for a matched group and 8 (every normal) for
-a tumor-only group. The `split_*` summaries are empty where the
-breakend has no mate, the `disc_*` summaries where `disc_n` is not
-measured (the geometry is the same in every BAM).
-
-`svCohort.R` stops if `--bam-dir` does not exist, if it holds a file
-for a sample that is not in `samples.tsv`, if a tumor or normal has no
-file, if a file's columns are not `group_id`, `id` and the nine
-measures in that order, or if a file's rows do not match the cohort's
-PURPLE records one to one. The joins to the events are one to one, and
-`bam_tumor_depth` must be non-empty on every breakend.
-
-htslib warns "The index file is older than the data file" for several
-BAMs (and, in the first run of the cohort, one PURPLE SV VCF). In
-`out/` these index files have earlier modification times than their
-data files (first run, for example a 174 GB BAM: index and the other
-files of its folder 13:40:06, BAM 13:56:25, all on 2026-11-18; the
-current run gives the same warning). The warning compares file times
-only; the indexes were not rebuilt or compared with their files.
 
 #### Population SV call sets
 
@@ -1122,15 +1009,10 @@ The table (TSV and Parquet) and the dictionary replace their rows in
     not line up with `linx_bnd_gene`;
 19. a fusion breakend ID has no `breakend.tsv` row, or a fusion name is
     neither `<5' gene>_<3' gene>` nor `@<region>_<3' gene>`;
-20. `--bam-dir` does not exist, holds a file for a sample not in
-    `samples.tsv`, or lacks the file of a tumor or normal; a file's
-    columns are not the expected ones; or a file's rows do not match
-    the cohort's PURPLE records one to one, or, after the join,
-    `bam_tumor_depth` is empty on a breakend (see BAM evidence);
-21. a population site table is missing, has other columns, or has an
+20. a population site table is missing, has other columns, or has an
     AF that is neither one number nor `.` (see Population SV call
     sets);
-22. an input file is missing (the reader's error names it):
+21. an input file is missing (the reader's error names it):
     `samples.tsv` or a stacked LINX table of step 1; a group's PURPLE
     somatic or germline SV VCF, ESVEE `breakend.tsv` or ESVEE
     unfiltered VCF; `tracks.tsv` or a track file of `TRACK_DIR`; or a
@@ -1142,8 +1024,8 @@ in the cross-sample sets; that `sample_id` is unique over groups (which
 `event_key` assumes); that a population site ID or a RepeatMasker
 label contains no `|`.
 
-The computed columns (region tracks, cross-sample counts, BAM evidence,
-population matches) are not recomputed by step 4, which rebuilds the
+The computed columns (region tracks, cross-sample counts, population
+matches) are not recomputed by step 4, which rebuilds the
 source values. Section 1.5 recomputes them for a random sample of
 events by a second method.
 
@@ -1283,7 +1165,8 @@ pipeline run of the cohort (9 groups with a matched normal, 5
 tumor-only), which was later replaced by a second run from FASTQ (8
 with a matched normal, 6 tumor-only). Their numbers are kept as the
 record of how the code was tested. The current table is the build of
-2026-12-05. The last item is a test on several cohorts, not a build.
+2026-12-30 (last item). The item before it is a test on several
+cohorts, not a build.
 
 - 2-group test, 2026-11-22: two groups of this project (one with a
   matched normal, one tumor-only; a reduced track folder of 18 tracks
@@ -1449,8 +1332,8 @@ record of how the code was tested. The current table is the build of
   `postOA.sh` (job 17133318, log `out/logs/other/postOA.17133318.out`).
   Its log has the same counts as job 17123359 and every check TRUE.
   The spot check was run again (job 17138519), with every value equal.
-  This rebuild is the current table, the one the SV report (section 2)
-  reads.
+  This rebuild was the current table, the one the SV report (section 2)
+  reads, until 2026-12-30.
 
   On 2026-12-12, after three description texts changed, `postOA.sh`
   was run again (job 18947840, commit `617fdb5`, region tracks
@@ -1488,6 +1371,22 @@ record of how the code was tested. The current table is the build of
     records in 15 groups have the INFO flag `HOTSPOT`, which is not in
     the reference, so the run stops as intended.
 
+- Build without the BAM recount, 2026-12-30 (branch
+  `fix/remove-bam-recount-01`, commit `3eb10e6` with the removal as
+  uncommitted changes, committed unchanged as `112628c` and `41e1f22`):
+  `postOA.sh` with its 12 steps.
+  - The 14-group cohort (job 2794927, log
+    `out/logs/other/postOA.2794927.out`): every step OK, no unexpected
+    warning line, 9 minutes 16 seconds; 28,782 events, 399 columns,
+    every check of `checkSvCohort.R` TRUE. This is the current table,
+    the one the SV report (section 2) reads. Compared with the
+    459-column table of the test above (job 2773442), every cell of
+    every column other than `bam_*` is equal (job 2794940). The spot
+    check (section 1.5) was run on it in the same job, with every value
+    equal.
+  - A cohort of one tumor/normal pair (job 2794932): every step OK, 2
+    minutes 18 seconds; 70 of 207 PASS events are high confidence.
+
 #### Changes after review
 
 Found while writing this section and fixed in `svCohort.R` on
@@ -1506,27 +1405,70 @@ Found while writing this section and fixed in `svCohort.R` on
   germline file has no records; matched groups are now taken from
   `normal_id` in `samples.tsv`.
 
+#### Removal of the BAM recount (2026-12-30)
+
+User decision of 2026-12-30. Until then `postOA.sh` ran
+`scripts/bamEvidence.py` once per tumor and normal BAM between steps 1
+and 2. It counted the depth and the clipped, split and discordant reads
+at every breakend of the cohort. The counts filled 60 `bam_*` columns
+of the SV event table and two parts of the SV report's flag rule:
+`flag_own_normal` (split reads in the group's own normal) and the split
+reads in other groups' BAMs in `flag_other_patients`. The script, the
+columns, `flag_own_normal` and the BAM part of `flag_other_patients`
+were removed. The table went from 459 to 399 columns; no other row of
+the reference dictionary changed. The script and the definitions of its
+measures are in the git history (commit `3eb10e6`).
+
+Reasons, all measured on existing runs:
+
+- **Run time.** The work grows with the square of the number of groups:
+  every BAM is read at the breakends of every group. In the 14-group
+  cohort (22 BAMs, 45,959 breakends) one BAM took 4 to 16 minutes
+  (array job 17133313, 3 hours 44 minutes in total) and 3 to 14 minutes
+  in a second run (job 2773409, 2 hours 58 minutes in total).
+  The step was limited by the CPU, not the disk. `postOA.sh` ran the
+  BAMs one after the other and could not finish in its 3 hours (job
+  2773536: 9 of 22 BAMs after 1 hour 18 minutes). In a cohort of 66
+  tumors one BAM took 9 to 25 minutes (job 2773600).
+- **Events not seen.** For 7,968 of the 16,397 two-breakend PASS events
+  of the 14-group cohort (49%) it found no split read in the event's
+  own tumor, although ESVEE reports split fragments (`SF`) for every one
+  of them. In three one-group cohorts the share was 67%, 38% and 13%. A
+  count of 0 in another BAM is therefore not evidence that the event is
+  absent there. The spot check (section 1.5) had shown that the script
+  counts what its definition says, not that the definition finds the
+  reads that support an event.
+- **Small effect.** Without it, 8,839 instead of 8,697 of the 20,190
+  PASS events of the 14-group cohort are high confidence (142 more,
+  1.6%), and `flag_other_patients` is set on 3,356 instead of 3,664.
+  Of the 142, 6 had split reads in the own normal and 139 in another
+  group's BAM (3 in both). In the three one-group cohorts 17 of 207, 1
+  of 197 and 0 of 99 PASS events become high confidence.
+
+What remains as evidence from other samples: ESVEE's germline test and
+its count in the normal (`normal_VF`), the SV panel of normals, and the
+matches against other groups' calls (`xs_*`, `xs_pair_*`) and the
+group's own germline calls (`own_germline_*`).
+
 ### 1.5 `docs/scripts/spotCheckSvCohort.R`: spot check of the computed columns
 
 ```
-Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR [N] [N_BAM]
+Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR [N]
 ```
 
-Run it by hand after a build, as a job (about 10 minutes for the
+Run it by hand after a build, as a job (about 9 minutes for the
 defaults); `postOA.sh` does not run it. It needs `bcftools`
-(`BCFTOOLS`, default `/admin/software/bcftools/bcftools-1.20/bin/bcftools`)
-and `samtools` on the `PATH`.
+(`BCFTOOLS`, default `/admin/software/bcftools/bcftools-1.20/bin/bcftools`).
 
 Step 4 rebuilds the source values from the table; it does not
 recompute the columns Prism computes. This script recomputes them for
 a random sample of events by a second method, written separately from
 `svCohort.R` (a plain filter per breakend instead of interval
-overlaps; `bcftools` and `samtools` instead of the R and pysam
-readers), and compares the result with the TSV. It samples N events
-(default 300, any FILTER, fixed seed 20261122), takes their breakends
-(the start, and the end of two-breakend events), and of those N_BAM
-breakends (default 40) for the BAM recount. It exits with status 1 if
-any value differs, and prints the differences.
+overlaps; `bcftools` instead of the R reader), and compares the result
+with the TSV. It samples N events (default 300, any FILTER, fixed seed
+20261122) and takes their breakends (the start, and the end of
+two-breakend events). It exits with status 1 if any value differs, and
+prints the differences.
 
 | Check | Columns | Second method |
 |---|---|---|
@@ -1536,20 +1478,35 @@ any value differs, and prints the differences.
 | `centromere` | `region_centromere_distance` (1) | the bases strictly between POS and the nearest centromere model interval of the chromosome (0 inside or adjacent) |
 | `xs_breakend` | `xs_<set>_groups_exact`, `_w50`, `_group_list_w50`, `own_germline_*` (11) | every record of the three sets, read with `bcftools query` |
 | `xs_pair` | `xs_pair_<set>_*` (6) | every `MATEID`-linked pair of the sets |
-| `bam_own` | `bam_tumor_depth`, `bam_tumor_clip_n`, `bam_tumor_split_n` (3) | `samtools view -F 0x704` of the breakend's region, the SAM text parsed in R |
-| `bam_others` | `bam_other_normals_*`, `bam_other_tumors_*` (12) | recomputed from the per-BAM files |
 | `pop_breakend` | `<source>_w100_n`, `_max_af` (8) | every site of the source table |
 | `pop_event` | `<source>_bp100_*`, `<source>_ro50_*` (32) | every site of the source table |
 
-What it does not cover: of the BAM measures, only `depth`, `clip_n`
-and `split_n` of the own tumor are recounted, on N_BAM breakends;
-`bam_others` and the population checks start from the same per-BAM
-files and site tables as `svCohort.R`, so they check the summaries and
-the matching, not the recount (`bamEvidence.py`) or the reduction to
-sites (`popSvSites.sh`, checked by its record counts). Lists are
+What it does not cover: the population checks start from the same site
+tables as `svCohort.R`, so they check the matching, not the reduction
+to sites (`popSvSites.sh`, checked by its record counts). Lists are
 compared as sets.
 
-**Result.** Job 17138519, 2026-12-05, on the current table of the
+**Result.** Job 2794940, 2026-12-30, on the current table (`postOA.sh`
+job 2794927): 300 events, 480 breakends. Every value was equal: 27,960
+values in 82 columns.
+
+| Check | Columns | Values | Equal |
+|---|---|---|---|
+| `region_bed` | 18 | 8,640 | 8,640 |
+| `region_labels` | 4 | 1,920 | 1,920 |
+| `region_hmf` | 2 | 960 | 960 |
+| `centromere` | 1 | 480 | 480 |
+| `xs_breakend` | 11 | 5,280 | 5,280 |
+| `xs_pair` | 6 | 1,080 | 1,080 |
+| `pop_breakend` | 8 | 3,840 | 3,840 |
+| `pop_event` | 32 | 5,760 | 5,760 |
+
+The earlier results below were made before the BAM recount was removed
+(section 1.4), when the script also checked its columns (`bam_own`:
+recounted with samtools; `bam_others`: recomputed from the per-BAM
+files).
+
+Job 17138519, 2026-12-05, on the table of the 2026-12-05 build of the
 second run of the cohort (`postOA.sh` job 17133318; log
 `out/logs/other/spotCheck.17138519.out`; the same result as job
 17123652 on the first build of that day): 300 events, 480 breakends, 40
@@ -1611,7 +1568,7 @@ confirmed.
 ## 2. `scripts/svReport.R`: the SV report
 
 The SV report is the workbook people read about the somatic SVs:
-one row per PASS event with the genes and fusions LINX gives it, five
+one row per PASS event with the genes and fusions LINX gives it, four
 evidence flags, and a high-confidence set (events with no flag), plus
 a `genes` sheet that counts tumors over high-confidence and over all
 PASS events, a `fusion_events` sheet with one row per LINX fusion per
@@ -1627,7 +1584,7 @@ Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 ```
 
 Its full description is a document of its own, `SV_REPORT.md`: why it
-exists, every sheet and column, the five flags with their exact
+exists, every sheet and column, the four flags with their exact
 definitions and the SV table columns behind them, the LINX rules behind
 the gene and fusion columns (checked in the LINX code at `linx-v2.3.1`),
 the checks, the issues met building it, and the results of this run.
@@ -1675,37 +1632,48 @@ counted once per tumor, and the tumors behind each count; genes with 2
 or more tumors in at least one count (`SV_REPORT.md` section 7).
 
 The high-confidence set follows the project rule: it is a column
-(`high_confidence`, with `n_flags` and the five `flag_*` columns), and
+(`high_confidence`, with `n_flags` and the four `flag_*` columns), and
 the `events_all` sheet keeps every PASS event. The flag rule is the
-user's decision of 2026-11-23.
+user's decision of 2026-11-23, changed on 2026-12-30: `flag_own_normal`
+and the BAM part of `flag_other_patients` were removed with the BAM
+recount (section 1.4).
 
-**Result.** 2026-12-05, on the table of `postOA.sh` job 17133318
-(second run of the cohort; report job 17133323, log
-`out/logs/other/prismReports.17133323.out`; the same counts as job
-17123653 on the first build of that day, and as the current workbook,
-job 18420342 of 2026-12-10): 20,190 PASS events, 8,697
-high confidence (no flag); flags set: region 5,171, LINX ARTIFACT
-5,101, other patients 3,664, population 1,213, own normal 28
-(`SV_REPORT.md` section 6.6). With the protein-coding selection
-(report job 17131458): `events_hc` 6,211 events, `genes` 3,252 genes,
-`fusions_real` 2,034 fusions; checked against the workbook before the
-change, nothing else differs. On 2026-12-07 the fusion sheet was
-renamed `putative_fusions` (user decision; report job 17556318): every
-sheet and the events CSV equal to the workbook before, apart from the
-name and the glossary description of `name` (`SV_REPORT.md` section 9).
-LINX fusions are predicted from the DNA with no reading frame
-requirement (`LINX_FUSION_DEFS.md`). On 2026-12-09 the fusion sheet was
-replaced by `fusion_events` (user decision; report job 18229522): 2,044
-rows, the (tumor, name) pairs of the sheet before; every value checked
-against LINX's `fusion.tsv` and `breakend.tsv` and the `events_all`
-sheet, the other sheets and the events CSV unchanged (`SV_REPORT.md`
-section 9). By `join_type`: 616 coding_in_frame, 757
-coding_exon_skipping, 72 coding_out_of_frame, 449 promoter_swap, 132
-after_5p_stop, 18 enhancer. On 2026-12-10 `recurrent_gene` was added
-(user decision; report job 18420342): 468 genes, 78 of them in 2 or
-more tumors with a coding_in_frame fusion; recomputed with separate
-code, the other sheets and the events CSV unchanged (`SV_REPORT.md`
+**Result.** 2026-12-30, `postOA.sh` job 2794927 (second run of the
+cohort), the first report with four flags: 20,190 PASS events, 8,839
+high confidence (no flag). Flags set, and set alone: region 5,171 and
+2,617, LINX ARTIFACT 5,101 and 3,634, other patients 3,356 and 1,639,
+population 1,213 and 469 (`SV_REPORT.md` section 6.6). `events_hc` has
+6,286 events, `genes` 3,252 genes, `fusion_events` 2,044 fusions and
+`recurrent_gene` 468 genes. Compared with the last report with five
+flags, only the columns that depend on the flags differ (`SV_REPORT.md`
 section 9).
+
+**Earlier results.** 2026-12-05, on the table of `postOA.sh` job
+17133318 (second run of the cohort; report job 17133323, log
+`out/logs/other/prismReports.17133323.out`; the same counts as job
+17123653 on the first build of that day, and as the workbook of job
+18420342 of 2026-12-10), with the five flags of that time: 20,190 PASS
+events, 8,697 high confidence (no flag); flags set: region 5,171, LINX
+ARTIFACT 5,101, other patients 3,664, population 1,213, own normal 28.
+With the protein-coding selection (report job 17131458): `events_hc`
+6,211 events, `genes` 3,252 genes, `fusions_real` 2,034 fusions; checked
+against the workbook before the change, nothing else differs. On
+2026-12-07 the fusion sheet was renamed `putative_fusions` (user
+decision; report job 17556318): every sheet and the events CSV equal to
+the workbook before, apart from the name and the glossary description of
+`name` (`SV_REPORT.md` section 9). LINX fusions are predicted from the
+DNA with no reading frame requirement (`LINX_FUSION_DEFS.md`). On
+2026-12-09 the fusion sheet was replaced by `fusion_events` (user
+decision; report job 18229522): 2,044 rows, the (tumor, name) pairs of
+the sheet before; every value checked against LINX's `fusion.tsv` and
+`breakend.tsv` and the `events_all` sheet, the other sheets and the
+events CSV unchanged (`SV_REPORT.md` section 9). By `join_type`: 616
+coding_in_frame, 757 coding_exon_skipping, 72 coding_out_of_frame, 449
+promoter_swap, 132 after_5p_stop, 18 enhancer. On 2026-12-10
+`recurrent_gene` was added (user decision; report job 18420342): 468
+genes, 78 of them in 2 or more tumors with a coding_in_frame fusion;
+recomputed with separate code, the other sheets and the events CSV
+unchanged (`SV_REPORT.md` section 9).
 
 **Review.** 2026-11-25, on the first run of the cohort (12,216 PASS
 events; not redone on the current run): every sheet recomputed from the
@@ -1747,7 +1715,8 @@ the SV table. Full description: `SV_REPORT.md` section 13.
 (report job 17133323): 13 fusions on 13 PASS events (5 high
 confidence), 281 somatic breakend records on 271 PASS events (154 high
 confidence), 2 germline breakends; no record on an INFERRED or PON
-event.
+event. The same counts on 2026-12-30 with four flags (`postOA.sh` job
+2794927).
 
 ## 4. `scripts/orangeCnvReport.R`: the ORANGE CNV report
 

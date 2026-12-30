@@ -66,10 +66,9 @@ and `sample_class`, for the cohort report.
 sbatch ./Prism/postOA.sh [-m MANIFEST]
 ```
 
-One job does all of it: QC, the cohort report, the cohort tables (with
-the read counts in every BAM) and the six reports. It ends with one
-status line per step and fails if any step failed. Its log is
-`out/logs/other/postOA.<jobid>.out`.
+One job does all of it: QC, the cohort report, the cohort tables and
+the six reports. It ends with one status line per step and fails if any
+step failed. Its log is `out/logs/other/postOA.<jobid>.out`.
 
 What it writes under `res/prism/`:
 
@@ -110,8 +109,8 @@ on the nodes. Remove the work folder once the results are checked.
 - `Rscript` with `tidyverse`, `fs`, `glue`, `openxlsx`, `jsonlite`,
   `nanoparquet` and the Bioconductor packages `GenomicRanges`,
   `IRanges` and `S4Vectors`, for the samplesheet and post-processing
-- `python3` with `pyarrow` and `pysam`, for the cohort tables:
-  `python3 -m pip install --user pyarrow pysam`
+- `python3` with `pyarrow`, for the cohort tables:
+  `python3 -m pip install --user pyarrow`
 - bcftools, for Cluster setup
 
 ## Cluster setup

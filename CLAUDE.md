@@ -33,12 +33,12 @@ sbatch ./Prism/qcCohort.sh [OUT_DIR]                    # QSEE over all groups i
 sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]  # cohort report into res/prism/cohort/: per-sample results, viruses, QC, signatures, HLA; no mutations, copy number or SVs
 ./Prism/scripts/fetchTracks.sh [TRACK_DIR]              # once per cluster: region tracks for postOA.sh (login node, downloads only)
 sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]        # once per cluster, after fetchTracks.sh: reduce the population SV VCFs to sites.tsv.gz
-sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]  # the whole post-processing in one job (qcCohort.sh, cohortReport.sh, cohort tables and BAM read counts into res/prism/db/, SV table checked, the six reports); ends with one status line per step; about 3 minutes for one group
+sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]  # the whole post-processing in one job (qcCohort.sh, cohortReport.sh, cohort tables into res/prism/db/, SV table checked, the six reports); ends with one status line per step; under 3 minutes for one group, about 10 minutes for 14
 sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record counts by FILTER along each calling chain (docs/ACTUAL_METHODS.md)
 Rscript --vanilla Prism/docs/scripts/checkLinx.R [OUT_DIR]  # recheck the LINX rows of docs/ACTUAL_METHODS.md
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]  # rebuild the sources from sv_cohort_filtered and compare; recompute gene roles and fusion genes; check the Parquet copy (postOA.sh step 4)
-Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 10 minutes)
-Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, five flags, high-confidence set; `genes` and `events_hc` protein-coding only, `fusion_events` fusions with at least one protein-coding partner, `recurrent_gene` any biotype, biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; about a minute
+Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 9 minutes)
+Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]  # SV report workbook (PASS events, LINX genes and fusions, four flags, high-confidence set; `genes` and `events_hc` protein-coding only, `fusion_events` fusions with at least one protein-coding partner, `recurrent_gene` any biotype, biotype and band from LINX's Ensembl data found via OA_DIR/logs) into res/prism/sv/; under a minute
 Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]  # after svReport.R: ORANGE JSON SV records (fusions, somatic and germline breakends) of all samples, linked to SV table events and SV report flags, into res/prism/sv/orange_sv_report.xlsx; seconds
 Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # ORANGE JSON copy number records (somatic and germline gains/deletions, arm gains/losses) of all samples, checked against and annotated from the PURPLE files, into res/prism/cnv/orange_cnv_report.xlsx; PAR genes and chrX/chrY of tumors without a normal left out; seconds
 Rscript --vanilla Prism/scripts/prismCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]  # Prism CNV report: somatic copy number events of every gene of cnv.gene.tsv by PURPLE's driver rules applied to all genes, checked against PURPLE's catalog for the panel genes, PAR genes and chrX/chrY of tumors without a normal left out; gene counts and main table of AMP/DEL in protein-coding genes first, every record last; into res/prism/cnv/prism_cnv_report.xlsx and prism_cnv_gene_events.csv; as a job, under a minute
@@ -65,12 +65,13 @@ the generated tables hold only all/some/none and counts, never sample
 names or values.
 
 `postOA.sh` is the whole post-processing in one job. It runs, in
-order: `qcCohort.sh`, `cohortReport.sh`, the four table steps below
-with the BAM read counts between steps 1 and 2, then `svReport.R`,
-`orangeSvReport.R`, the two CNV reports and the two SNV reports. A step
-runs only if the steps it needs succeeded (everything after the two
-shell scripts needs step 1; step 2 needs every BAM count; steps 3, 4
-and `svReport.R` need step 2; `orangeSvReport.R` needs `svReport.R`). A
+order: `qcCohort.sh`, `cohortReport.sh`, the four table steps below,
+then `svReport.R`, `orangeSvReport.R`, the two CNV reports and the two
+SNV reports. A step runs only if the steps it needs succeeded
+(everything after the two shell scripts needs step 1; steps 3, 4 and
+`svReport.R` need step 2; step 4 also needs step 3; `orangeSvReport.R`
+needs `svReport.R`). No step reads a BAM: the BAM recount was removed
+(user decision 2026-12-30; `docs/prism_methods.md` section 1.4). A
 failed step does not stop the others. The job ends with one status
 line per step (OK, FAILED, SKIPPED) and exits 1 if any step is not OK.
 The line also gives the number of unexpected warning lines the step
@@ -114,41 +115,40 @@ rules below.
    per-transcript, fusion, link and driver rows as lists), region
    tracks from `scripts/fetchTracks.sh`, the same breakends in other
    groups' PURPLE somatic, PURPLE germline and ESVEE unfiltered calls,
-   BAM read counts (`scripts/bamEvidence.py`, `--bam-dir`) and population SV
-   sites (`scripts/popSvSites.sh`). It adds `{start,end}_gene_role`
-   (driver gene panel `likelihoodType` of each `linx_bnd_gene`
-   element) and `fusion_gene_5p`/`_3p` (breakend gene of each fusion's
-   5'/3' breakend ID; LINX names enhancer partners `@IGH` etc., so the
-   name is checked as `5p_3p` or `@region_3p`). These carry no
-   `linx_bnd_`/`linx_fusion_` prefix: `checkSvCohort.R` rebuilds the
-   LINX rows from the columns with those prefixes. The table starts
-   with a lead block of key columns (`lead_cols`, user decision; see
+   and population SV sites (`scripts/popSvSites.sh`). It adds
+   `{start,end}_gene_role` (driver gene panel `likelihoodType` of each
+   `linx_bnd_gene` element) and `fusion_gene_5p`/`_3p` (breakend gene of
+   each fusion's 5'/3' breakend ID; LINX names enhancer partners `@IGH`
+   etc., so the name is checked as `5p_3p` or `@region_3p`). These carry
+   no `linx_bnd_`/`linx_fusion_` prefix: `checkSvCohort.R` rebuilds the
+   LINX rows from the columns with those prefixes. The table starts with
+   a lead block of key columns (`lead_cols`, user decision; see
    `docs/prism_methods.md` Layout). The column dictionary must equal
    `docs/sv_cohort_filtered.columns.csv` (`--dict-ref`), or the run
    stops before writing the table and writes
-   `sv_cohort_filtered.columns.new.csv` to review and copy over it.
-   The columns are those of the reference for every cohort: a
-   reference column whose INFO key no record uses, or whose sample
-   does not exist (`normal_*` without a matched normal), is written
-   empty, and a used key outside the reference stops the run.
-   The section "unpack, deduplicate, event-level columns"
-   reshapes it for analysis (user decisions), each rule checked on
-   every row: exact duplicate columns dropped (ESVEE columns repeating
-   VCF fields, StrandBias = FORMAT SB to two decimals, MATEID,
-   `vcf_normal_sample`); `PURPLE_AF`/`CN`/`CN_CHANGE` reduced to each
-   breakend's own value; fixed pairs split (AD ref/alt, CIPOS and
-   IHOMPOS lower/upper, TPR five/three prime span); lists that always
-   hold one value kept as scalars (a row with more stops the run);
-   fields equal on both breakends stored once as unprefixed event-level
-   columns. Lists of 1 to N values stay lists. VCF `.` is stored as
-   empty; the TSV is written without quoting. It writes
-   `sv_cohort_filtered.columns.tsv` (description, type, `list_sep`,
-   `list_count_column`, non-empty count; types from `column_type()`)
-   and adds the table, its Parquet copy and the dictionary to
-   `manifest.tsv`. GenomicRanges is called through its namespace;
-   attaching it masks `fs::path` and dplyr verbs. A new column needs a
-   branch in `describe()` and, if its type is not inferred correctly,
-   in `column_type()`; the run stops on a column without a description.
+   `sv_cohort_filtered.columns.new.csv` to review and copy over it. The
+   columns are those of the reference for every cohort: a reference
+   column whose INFO key no record uses, or whose sample does not exist
+   (`normal_*` without a matched normal), is written empty, and a used
+   key outside the reference stops the run. The section "unpack,
+   deduplicate, event-level columns" reshapes it for analysis (user
+   decisions), each rule checked on every row: exact duplicate columns
+   dropped (ESVEE columns repeating VCF fields, StrandBias = FORMAT SB
+   to two decimals, MATEID, `vcf_normal_sample`);
+   `PURPLE_AF`/`CN`/`CN_CHANGE` reduced to each breakend's own value;
+   fixed pairs split (AD ref/alt, CIPOS and IHOMPOS lower/upper, TPR
+   five/three prime span); lists that always hold one value kept as
+   scalars (a row with more stops the run); fields equal on both
+   breakends stored once as unprefixed event-level columns. Lists of 1
+   to N values stay lists. VCF `.` is stored as empty; the TSV is
+   written without quoting. It writes `sv_cohort_filtered.columns.tsv`
+   (description, type, `list_sep`, `list_count_column`, non-empty count;
+   types from `column_type()`) and adds the table, its Parquet copy and
+   the dictionary to `manifest.tsv`. GenomicRanges is called through its
+   namespace; attaching it masks `fs::path` and dplyr verbs. A new
+   column needs a branch in `describe()` and, if its type is not
+   inferred correctly, in `column_type()`; the run stops on a column
+   without a description.
 3. `scripts/tsvToParquet.py` (python3, pyarrow) writes
    `sv_cohort_filtered.parquet`, typed by the dictionary: int32
    integers, lists as arrays, list lengths checked against the count
@@ -161,67 +161,62 @@ rules below.
 
 `postOA.sh` checks before it starts that the R package `nanoparquet` is
 installed and that `python3` can import `pyarrow` (installed per user:
-`python3 -m pip install --user pyarrow`) and `pysam`.
+`python3 -m pip install --user pyarrow`).
 
-Inputs of step 2: the BAM read counts, made by `postOA.sh` itself
-between steps 1 and 2 (`scripts/bamEvidence.py`, once per tumor and
-normal BAM, one after the other, at every breakend of the cohort into
-`res/prism/db/bam_evidence/`; it needs `samples.tsv` from step 1;
-19 to 44 seconds and up to 8.4 GB per BAM in this cohort), and
-`scripts/popSvSites.sh` (once per cluster; bcftools query of the
-population SV VCFs into `TRACK_DIR/<source>/sites.tsv.gz`).
+Input of step 2 made once per cluster: `scripts/popSvSites.sh`
+(bcftools query of the population SV VCFs into
+`TRACK_DIR/<source>/sites.tsv.gz`).
 
 `docs/prism_methods.md` is the methods record of `postOA.sh` and the
 report scripts (`svReport.R` to `prismSnvReport.R`): exact definitions taken from the code, for the client and for
 papers. When a post-pipeline script changes behavior, update its
 section there, and rerun `docs/scripts/checkSvCohort.R` after a change
 to `svCohort.R`. `checkSvCohort.R` does not recompute the computed
-columns (region, `xs_*`, `bam_*`, population); after a change to them,
+columns (region, `xs_*`, population); after a change to them,
 also run `docs/scripts/spotCheckSvCohort.R` as a job and record the
 result in `prism_methods.md` section 1.5.
 
 `scripts/svReport.R` turns the SV table into the workbook people read
 (`res/prism/sv/prism_sv_report.xlsx`): PASS events only, gene and
 fusion columns from LINX only (no other annotation; user decision),
-five evidence flags, high confidence = no flag (user decision
-2026-11-23), gene and fusion sheets counted in tumors, a `rule` sheet
-and a `glossary` sheet. Same-gene LINX fusions (`gene_5p` = `gene_3p`)
-join two parts of one gene (the user treats them as cryptic splice
-products; LINX calls no splicing), left out of the fusion sheet
+four evidence flags, high confidence = no flag (user decisions
+2026-11-23 and 2026-12-30), gene and fusion sheets counted in tumors, a
+`rule` sheet and a `glossary` sheet. Same-gene LINX fusions (`gene_5p` =
+`gene_3p`) join two parts of one gene (the user treats them as cryptic
+splice products; LINX calls no splicing), left out of the fusion sheet
 (`fusion_events`; before 2026-12-09 a per-name sheet named
-`putative_fusions`, `fusions_real` until 2026-12-07) and the gene
-fusion counts, kept on the events sheets. `fusion_events` (user
-decision 2026-12-09) has one row per LINX fusion per tumor with
-`phased`, `join_type` (from LINX's `codingType` of the two transcripts
-and `phased`), transcripts, fused exons, break positions and the SV
+`putative_fusions`, `fusions_real` until 2026-12-07) and the gene fusion
+counts, kept on the events sheets. `fusion_events` (user decision
+2026-12-09) has one row per LINX fusion per tumor with `phased`,
+`join_type` (from LINX's `codingType` of the two transcripts and
+`phased`), transcripts, fused exons, break positions and the SV
 event(s); a fusion of two SVs has one value per SV joined with `:`
 (event keys with `;`), 5' SV first. First sheet `recurrent_gene` (user
 decision 2026-12-10): per fusion partner gene of `fusion_events` (any
 biotype), tumors with a `coding_in_frame` fusion and with any fusion,
 each gene once per tumor, tumor lists, genes with 2 or more tumors in a
 count; `tumors_all` must equal `genes` `tumors_all_fusion` (the script
-stops otherwise). A LINX fusion is
-predicted from the DNA with no reading frame requirement; the rules
-are in `docs/LINX_FUSION_DEFS.md` (recheck after a LINX upgrade);
-`genes`
-keeps genes with 2 or more tumors in at least one count (user
-decisions). User decisions of 2026-12-05: `genes` lists protein-coding
-genes only, the fusion sheet fusions with at least one protein-coding
-partner (with `band_5p`, `band_3p`), `events_hc` high-confidence events
-with a protein-coding gene in a gene column; protein-coding is the
-Ensembl biotype of the canonical transcript in the Ensembl data cache
-LINX used (`-ensembl_data_dir` in
+stops otherwise). A LINX fusion is predicted from the DNA with no
+reading frame requirement; the rules are in `docs/LINX_FUSION_DEFS.md`
+(recheck after a LINX upgrade); `genes` keeps genes with 2 or more
+tumors in at least one count (user decisions). User decisions of
+2026-12-05: `genes` lists protein-coding genes only, the fusion sheet
+fusions with at least one protein-coding partner (with `band_5p`,
+`band_3p`), `events_hc` high-confidence events with a protein-coding
+gene in a gene column; protein-coding is the Ensembl biotype of the
+canonical transcript in the Ensembl data cache LINX used
+(`-ensembl_data_dir` in
 `OA_DIR/logs/<group>/linx_somatic.<group>.command.*`); a fusion partner
-that LINX's known fusion file defines as a region (C19MC) is allowed
-and has no band; any other gene name not in the Ensembl data stops the
-run. `events_all` and `prism_sv_events.csv` keep every PASS event. It
-stops if an SV table column it reads is missing, if a
-column has no glossary entry or an entry matches no column (all its
-checks: `docs/SV_REPORT.md` section 9; what "no flag" does and does
-not prove: section 6.7). `docs/SV_REPORT.md` describes it in full,
-including the LINX rules behind each gene column; change the two
-together, and rerun the report after every `postOA.sh` build. The SV
-table is the evidence store behind the report, not the deliverable.
+that LINX's known fusion file defines as a region (C19MC) is allowed and
+has no band; any other gene name not in the Ensembl data stops the run.
+`events_all` and `prism_sv_events.csv` keep every PASS event. It stops
+if an SV table column it reads is missing, if a column has no glossary
+entry or an entry matches no column (all its checks: `docs/SV_REPORT.md`
+section 9; what "no flag" does and does not prove: section 6.7).
+`docs/SV_REPORT.md` describes it in full, including the LINX rules
+behind each gene column; change the two together, and rerun the report
+after every `postOA.sh` build. The SV table is the evidence store behind
+the report, not the deliverable.
 
 `scripts/orangeSvReport.R` writes `res/prism/sv/orange_sv_report.xlsx`:
 the SV records of every ORANGE JSON (`linx.fusions`,
@@ -375,7 +370,6 @@ shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh P
 Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/scripts/orangeSnvReport.R', 'Prism/scripts/prismSnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py
-python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/bamEvidence.py
 Prism/bin/nextflow lint Prism/conf/iris.config
 Prism/bin/nextflow -c Prism/conf/iris.config config -flat
 ```

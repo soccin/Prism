@@ -45,6 +45,12 @@ log.
 
 ### Fixed
 
+- `conf/iris.config`: a task that failed for the fourth time with an
+  exit code other than 1 (a memory kill, for example) made Nextflow
+  kill every running task, because `errorStrategy` returned `'retry'`
+  with no retries left. It now returns `'finish'`: the running tasks
+  complete and are cached for the resume. The number of attempts is
+  unchanged (issue #1).
 - Runs no longer stop at VIRUSBREAKEND when the image cache has no
   gridss image. It is the only oncoanalyser 3.0.0 image with no
   ready-made Singularity file to download, and Nextflow ran out of

@@ -23,9 +23,13 @@
 #   data/multisample.qsee.status.<set>.tsv.gz    PASS/WARN/FAIL per metric
 #   data/multisample.qsee.vis.data.<set>.tsv.gz  metric values
 # Logs go to OUT_DIR/logs/other, with the pipeline's own:
-#   qsee_multisample.<set>.log   QSEE log
+#   qsee_multisample.<set>.log   full QSEE output
 #   qcCohort.<jobid>.out         this job's SLURM log, moved there at the
 #                                end of the job (sbatch only)
+# QSEE warns for every feature that Hartwig's cohort percentiles file does
+# not have. The known ones (QSEE_KNOWN_MISSING below) are left out of this
+# script's output, which gives their number instead; every other line is
+# printed as QSEE wrote it.
 # <set> is tumor_normal or tumor_only. QSEE pairs tumors and normals by
 # position in the sample list and needs a normal for every tumor or for
 # none, so groups with and without a normal are run separately. A set
@@ -113,6 +117,27 @@ if [ ! -f "$QSEE_IMG" ]; then
     echo "QSEE image not found: $QSEE_IMG" >&2
     exit 1
 fi
+# The QSEE jar in that image; the path holds the version, so change it with
+# the image. The jar is run directly, not through the image's wrapper
+# /usr/local/bin/qsee: the wrapper sets LC_ALL=en_US.UTF-8, a locale the
+# image does not have, and bash and R then warn. Apart from that the
+# wrapper only passes the -Xm* options and the arguments to java.
+QSEE_JAR=/usr/local/share/hmftools-qsee-1.0-0/qsee.jar
+
+# The features that are known to be missing from the cohort percentiles
+# file (qsee.cohort.percentiles.tsv.gz), as extended regular expressions
+# for the text after "Missing cohort percentiles for " up to the end of the
+# line. The list holds for QSEE 1.0 and the HMF resources 38_v3.0.0--8:
+# review it when either changes. DUPLICATE_FREQ: the file has only some of
+# the high read counts, so which ones are missing depends on the sample.
+QSEE_KNOWN_MISSING=(
+    'sampleType\(TUMOR\) feature\(name\(Gene:(AIP|GREM1|MAPK1|MBD4|RHBDF2|XRCC2)\) type\(MISSED_VARIANT_LIKELIHOOD\)\)'
+    'sampleType\(NORMAL\) feature\(name\(Gene:(AIP|CTNNA1|EGFR|GREM1|KRAS|MBD4|RHBDF2)\) type\(MISSED_VARIANT_LIKELIHOOD\)\)'
+    'sampleType\((TUMOR|NORMAL)\) feature\(name\(GCBucket:6[1-7]\) type\(GC_BIAS\)\)'
+    'sampleType\((TUMOR|NORMAL)\) feature\(name\(ReadCount:[0-9]+\) type\(DUPLICATE_FREQ\)\)'
+)
+# One expression for the whole log line, time stamp included.
+QSEE_KNOWN_RE="^[0-9:.]+ \\[WARN \\] Missing cohort percentiles for ($(IFS='|'; echo "${QSEE_KNOWN_MISSING[*]}"))\$"
 
 shopt -s nullglob
 
@@ -145,6 +170,13 @@ TMP_DIR=$(mktemp -d -p /localscratch/soccin/oncoanalyser qcCohort_XXXXXX)
 export TMPDIR=$TMP_DIR
 export SINGULARITY_TMPDIR=$TMP_DIR
 export APPTAINER_TMPDIR=$TMP_DIR
+
+if ! singularity exec --no-home --cleanenv "$QSEE_IMG" test -f "$QSEE_JAR"; then
+    echo "QSEE jar $QSEE_JAR not found in $QSEE_IMG" >&2
+    echo "(or the image cannot be run). Set QSEE_JAR to the jar of this image." >&2
+    exit 1
+fi
+
 STAGE_DIR=$TMP_DIR/inputs
 mkdir -p "$STAGE_DIR" "$DATA_DIR" "$LOG_DIR"
 
@@ -157,6 +189,7 @@ echo "OUT_DIR=$OUT_DIR"
 echo "QC_DIR=$QC_DIR"
 echo "LOG_DIR=$LOG_DIR"
 echo "QSEE_IMG=$QSEE_IMG"
+echo "QSEE_JAR=$QSEE_JAR"
 echo "HMF_DATA=$HMF_DATA"
 echo "TMPDIR=$TMPDIR"
 
@@ -232,15 +265,20 @@ stage_sample() {
 # run_qsee SET SAMPLE_ID_FILE
 # QSEE writes all its files to one folder and its plot step reads the
 # metric table back from there, so it writes to DATA_DIR; the report is
-# then moved up to QC_DIR.
+# then moved up to QC_DIR. The log file gets the full output; the known
+# missing cohort percentiles are left out of what is printed (grep exits 1
+# if it prints no line, which is not an error) and counted from the log.
+# The status is that of QSEE.
 run_qsee() {
-    local set=$1 ids=$2 f
+    local set=$1 ids=$2 f known rc=0
+    local log=$LOG_DIR/qsee_multisample.$set.log
     echo "Running QSEE: $set"
     singularity exec --no-home --cleanenv \
         --env XDG_CACHE_HOME=/tmp \
+        --env LC_ALL=C.UTF-8 \
         -B "$TMP_DIR:/tmp" -B "$TMP_DIR" -B "$QC_DIR" -B "$HMF_DATA" \
         "$QSEE_IMG" \
-        qsee -Xmx12g \
+        java -Xmx12g -jar "$QSEE_JAR" \
             -sample_id_file "$ids" \
             -sample_data_dir "$STAGE_DIR" \
             -sequencing_type ILLUMINA \
@@ -251,7 +289,16 @@ run_qsee() {
             -threads "$THREADS" \
             -output_id "$set" \
             -output_dir "$DATA_DIR" \
-        2>&1 | tee "$LOG_DIR/qsee_multisample.$set.log"
+        2>&1 \
+        | tee "$log" \
+        | { grep --line-buffered -vE "$QSEE_KNOWN_RE" || [ $? -eq 1 ]; } \
+        || rc=$?
+    known=$(grep -cE "$QSEE_KNOWN_RE" "$log" || true)
+    echo "$known sample features have no HMF cohort percentiles (known; full list in $log)"
+    if [ "$rc" -ne 0 ]; then
+        echo "QSEE failed: $set (exit $rc)" >&2
+        return "$rc"
+    fi
     # The report: multisample.qsee.vis.report.<set>.pdf, or for a set of
     # one sample <tumor>.qsee.vis.report.<set>.pdf and .png.
     for f in "$DATA_DIR"/*.qsee.vis.report."$set".*; do

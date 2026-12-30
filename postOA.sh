@@ -44,7 +44,10 @@
 # tsvToParquet, checkSvCohort and svReport need svCohort; orangeSvReport
 # needs svReport. A failed step does not stop the others, so one job
 # shows every problem. The job ends with one status line per step and
-# exits 1 if any step failed or was skipped.
+# exits 1 if any step failed or was skipped. The status line gives the
+# number of unexpected warning lines the step printed, if there are any
+# (WARNING_RE and EXPECTED_RE below). Warnings change neither the status of
+# the step nor the exit code of the job.
 # Run it from the project directory, as a job or on a compute node:
 #   sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
 #   ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
@@ -257,25 +260,66 @@ echo "HMF_DIR=$HMF_DIR"
 echo "MANIFEST=${MANIFEST:-none}"
 echo "BAMS=${#BAMS[@]}"
 
+# What counts as a warning line in a step's output (extended regular
+# expressions, any match in the line):
+#   [WARN ], [WARN], " WARN "     log level of the Hartwig tools
+#   [W::                          htslib
+#   Warning, warning:             R, Python and bash
+#   There were N warnings         R and dplyr
+# Lines are counted, not warnings: R prints one "Warning messages:" line for
+# several warnings, and dplyr's summary is two lines ("Warning message:" and
+# "There were N warnings in ...").
+WARNING_RE='\[WARN ?\]| WARN |\[W::|Warning|warning:|There were [0-9]+ warnings'
+# Warning lines that are expected and not counted (they stay in the log):
+#   an index older than its data file: a non-issue (user decision
+#   2026-12-30).
+# The known missing QSEE cohort percentiles need no entry: qcCohort.sh
+# prints their number in a line that WARNING_RE does not match.
+EXPECTED_RE='^\[W::[^]]*\] The index file is older than the data file'
+
 # Each step: its status is OK, FAILED (exit code) or SKIPPED (a step it
-# needs did not succeed).
+# needs did not succeed). WARNINGS holds the number of unexpected warning
+# lines of a step that ran.
 declare -A STATUS
+declare -A WARNINGS
 STEPS=()
 ok() {
     [ "${STATUS[$1]:-}" = OK ]
 }
+# run_step NAME COMMAND [ARGS]
+# Run a step. Its output (stdout and stderr) is printed and also saved to
+# TMP_DIR/NAME.log, from which the warnings are counted. The status is that
+# of the command, not of tee.
 run_step() {
-    local name=$1
+    local name=$1 log=$TMP_DIR/$1.log codes
     shift
     STEPS+=("$name")
     echo
     echo "==== $(date +%T) $name"
-    if "$@"; then
+    "$@" 2>&1 | tee "$log"
+    codes=("${PIPESTATUS[@]}")
+    if [ "${codes[0]}" -eq 0 ]; then
         STATUS[$name]=OK
     else
-        STATUS[$name]="FAILED (exit $?)"
+        STATUS[$name]="FAILED (exit ${codes[0]})"
     fi
-    echo "==== $(date +%T) $name: ${STATUS[$name]}"
+    if [ "${codes[1]}" -eq 0 ]; then
+        WARNINGS[$name]=$(grep -aE "$WARNING_RE" "$log" | grep -avcE "$EXPECTED_RE")
+    else
+        WARNINGS[$name]="?"
+        echo "$name: could not write $log; warnings not counted" >&2
+    fi
+    echo "==== $(date +%T) $name: $(status_text "$name")"
+}
+# status_text NAME: the status of a step, with its number of unexpected
+# warning lines if that is not 0.
+status_text() {
+    local n=${WARNINGS[$1]:-0}
+    case $n in
+        0) echo "${STATUS[$1]}" ;;
+        1) echo "${STATUS[$1]} (1 unexpected warning)" ;;
+        *) echo "${STATUS[$1]} ($n unexpected warnings)" ;;
+    esac
 }
 skip_step() {
     STEPS+=("$1")
@@ -378,7 +422,7 @@ echo
 echo "==== summary"
 RC=0
 for name in "${STEPS[@]}"; do
-    printf '%-16s %s\n' "$name" "${STATUS[$name]}"
+    printf '%-16s %s\n' "$name" "$(status_text "$name")"
     ok "$name" || RC=1
 done
 echo "Tables in $RES_DIR"

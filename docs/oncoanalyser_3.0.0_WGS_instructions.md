@@ -552,8 +552,10 @@ needs every BAM count; `tsvToParquet.py`, `checkSvCohort.R` and
 `svReport.R` need `svCohort.R`; `orangeSvReport.R` needs `svReport.R`.
 A failed step does not stop the others, so one job shows every
 problem. The log `postOA.<jobid>.out` ends with one line per step (OK,
-FAILED with its exit code, or SKIPPED with the step it needed); the job
-exits 1 if any step is not OK. The log is moved to
+FAILED with its exit code, or SKIPPED with the step it needed), with
+the number of unexpected warning lines the step printed, if any; the
+job exits 1 if any step is not OK, and warnings do not change that
+(what counts: `prism_methods.md` section 1). The log is moved to
 `OUT_DIR/logs/other/` only if every step is OK (sbatch only; only a
 file with exactly that name is moved); a failed job, or one stopped by
 a check before the first step, leaves it in the project folder, where
@@ -575,7 +577,9 @@ passes one `-tumor` and `-reference`, never `-sample_id_file` or
 `-merge_plots`). `qcCohort.sh` copies each sample's QSEE input files
 from `OUT_DIR` to a temp folder under `/localscratch`, then runs the
 QSEE 1.0 image from the pipeline's Singularity cache with
-`-sample_id_file` and `-merge_plots`. Reference files come from
+`-sample_id_file` and `-merge_plots`. It runs the QSEE jar directly with
+`LC_ALL=C.UTF-8`, not the image's `qsee` wrapper, which sets a locale
+the image does not have. Reference files come from
 `ref_data_hmf_data_path` in the newest
 `OUT_DIR/pipeline_info/params_*.json`. Output in `res/prism/qc/hmf/`:
 
@@ -591,9 +595,13 @@ QSEE 1.0 image from the pipeline's Singularity cache with
 QSEE writes everything to one folder and its plot step reads the
 metric table back from there, so the script points it at `data/` and
 then moves the PDF up. Logs in `OUT_DIR/logs/other/`:
-`qsee_multisample.<set>.log`, and `qcCohort.<jobid>.out`, which the
-job moves there from the submit folder at its end (sbatch only; only a
-file with exactly that name is moved).
+`qsee_multisample.<set>.log` (the full QSEE output), and
+`qcCohort.<jobid>.out`, which the job moves there from the submit
+folder at its end (sbatch only; only a file with exactly that name is
+moved). QSEE warns for each feature that Hartwig's cohort percentiles
+file does not have. The job's log gives only the number of the known
+ones (listed in `prism_methods.md` section 1) and shows every other
+warning in full.
 
 `<set>` is `tumor_normal` or `tumor_only`. QSEE pairs tumors and
 normals by position in the sample list and stops unless every tumor
@@ -603,7 +611,8 @@ group folder with `bamtools/` but not exactly one PURPLE purity file
 is skipped with a message. The script stops if a group has more than
 one normal in `bamtools/`, if no group is found, or if the QSEE image,
 the `params_*.json` or a reference file (driver gene panel, QSEE
-cohort percentiles) is missing. The job asks for 4 CPUs, 16 GB and 1
+cohort percentiles) is missing, or if the QSEE jar is not in the
+image. The job asks for 4 CPUs, 16 GB and 1
 hour (`cpushort,cmobic_short`); one group took about 20 seconds in the
 pipeline.
 

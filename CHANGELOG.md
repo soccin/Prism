@@ -37,6 +37,13 @@ log.
   `qcCohort.sh` and `cohortReport.sh` do. New option `-m MANIFEST` (for
   `cohortReport.sh`). Partition `cmobic_short`, 3 hours, 4 CPUs. The
   first job no longer fails by design, and no array job is needed.
+- The summary of `postOA.sh` gives the number of unexpected warning
+  lines of each step, if there are any. Warnings change neither the
+  status of a step nor the exit code.
+- `qcCohort.sh` prints the number of features known to be missing from
+  Hartwig's cohort percentiles file in one line instead of one warning
+  each. Any other missing feature is still printed, and
+  `qsee_multisample.<set>.log` still holds the full QSEE output.
 - SV table: new event-level column `esvee_bnd_AssemblyInfo`;
   description of `info_ASMINFO` changed; per-breakend INFO and FORMAT
   columns in VCF header order (`docs/sv_cohort_filtered.columns.csv`).
@@ -45,6 +52,12 @@ log.
 
 ### Fixed
 
+- `qcCohort.sh`: QSEE no longer prints `setlocale` and `Setting LC_*
+  failed` warnings. The script runs the QSEE jar directly with
+  `LC_ALL=C.UTF-8`; the image's `qsee` wrapper sets `en_US.UTF-8`,
+  which the image does not have.
+- `scripts/orangeCnvReport.R`: no `min()`/`max()` warnings when no
+  germline gain or loss is REPORTED. The report is unchanged.
 - `conf/iris.config`: a task that failed for the fourth time with an
   exit code other than 1 (a memory kill, for example) made Nextflow
   kill every running task, because `errorStrategy` returned `'retry'`

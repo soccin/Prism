@@ -122,6 +122,10 @@ rules below.
    `docs/sv_cohort_filtered.columns.csv` (`--dict-ref`), or the run
    stops before writing the table and writes
    `sv_cohort_filtered.columns.new.csv` to review and copy over it.
+   The columns are those of the reference for every cohort: a
+   reference column whose INFO key no record uses, or whose sample
+   does not exist (`normal_*` without a matched normal), is written
+   empty, and a used key outside the reference stops the run.
    The section "unpack, deduplicate, event-level columns"
    reshapes it for analysis (user decisions), each rule checked on
    every row: exact duplicate columns dropped (ESVEE columns repeating

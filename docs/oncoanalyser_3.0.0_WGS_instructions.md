@@ -748,8 +748,8 @@ the same table as `sv_cohort_filtered.parquet`, the file to analyze:
   unless the events account for every VCF record.
 - Per event, without a prefix: the VCF, FORMAT and ESVEE fields that
   have the same value on both breakends of every SV (`qual`, `filter`,
-  `info_SVTYPE`, `tumor_VF` and others; 36 listed in the script, 35 of
-  them present in the 2-group test), stored once (checked).
+  `info_SVTYPE`, `tumor_VF` and others; the list is in the script),
+  stored once (checked).
 - Per breakend (`start_*`, `end_*`): the other VCF fields, INFO keys
   (`info_*`) and FORMAT values of tumor and normal (`tumor_*`,
   `normal_*`); the columns of ESVEE's
@@ -807,7 +807,10 @@ separator and count column, and its number of non-empty values. It must
 equal the reviewed copy `docs/sv_cohort_filtered.columns.csv` (without
 the counts); otherwise the build stops before writing the table and
 writes the new dictionary as `sv_cohort_filtered.columns.new.csv` to
-review and copy over the reference.
+review and copy over the reference. The columns are the same for every
+cohort: a reference column whose INFO key no record uses, or the
+`normal_*` columns when no group has a matched normal, are empty; a
+key that a record uses but the reference lacks stops the build.
 `scripts/tsvToParquet.py` converts every cell to that type (32-bit
 integers, so R reads them as integer) and stops on any value that does
 not fit. The last step, `docs/scripts/checkSvCohort.R`, undoes the

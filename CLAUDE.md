@@ -511,8 +511,10 @@ read group IDs from sample, library, lane and flowcell.
 - `errorStrategy` retries every failure once; after that it retries
   every exit code except 1, because the WiGiTS tools exit 1 on real
   failures. Java `OutOfMemoryError` also exits 1, hence the one retry
-  (memory grows with `task.attempt`). Check a new pipeline's exit codes
-  before reusing this.
+  (memory grows with `task.attempt`). The last failure must return
+  `'finish'`, which lets the running tasks complete; a `'retry'` beyond
+  `maxRetries` kills them. Check a new pipeline's exit codes before
+  reusing this.
 - Tasks on `cmobic_cpu` and `cmobic_short` run with QOS `priority`.
   `cpushort` allows only `normal`, and SLURM has
   `EnforcePartLimits=ALL`: a job listed for several partitions must be

@@ -342,7 +342,8 @@ What it sets:
 - SAGE somatic: `24 * task.attempt` CPUs and `144.GB * task.attempt`
   (default 12 CPUs / 72 GB), the pipeline's own attempt-2 size.
 - Retry every failure once; after that, retry any exit code except 1,
-  up to 3 retries in all.
+  up to 3 retries in all. After the last failure no new tasks start,
+  and the running tasks complete.
 - `executor { queueSize = 200; submitRateLimit = '10 sec' }`. At 50,
   alignment used about half of `cmobic_cpu`, which fits about 91
   12-CPU tasks; 200 fills it, and the rest wait in SLURM with QOS
@@ -387,7 +388,9 @@ Notes:
   with memory doubled by `task.attempt`; after that only non-1 exit
   codes (SLURM OOM kill, node issues) are retried. A real tool failure
   therefore runs twice before the pipeline stops. Before this rule, a
-  PURPLE and an ESVEE heap error each stopped a whole run.
+  PURPLE and an ESVEE heap error each stopped a whole run. After a
+  task's last failure, with any exit code, the tasks already running
+  complete and are cached for the resume (`'finish'`).
 - ESVEE memory depends on the number of chimeric reads, not the
   depth. In a run of 15 WGS groups (Nov 2026), on the default 72 GB,
   every group with more than about 300 M chimeric reads (`pctChimeras`

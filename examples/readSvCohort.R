@@ -56,9 +56,6 @@
 #                     RepeatMasker, Hartwig, centromere distance)
 #   {side}_xs_*, {side}_own_germline_*, xs_pair_*
 #                     the same breakend, or the same pair, in other files
-#   {side}_bam_*      reads at the breakend recounted in the BAMs: own
-#                     tumor (bam_tumor_*), own normal (bam_normal_*),
-#                     other groups (bam_other_normals_*, bam_other_tumors_*)
 #   {side}_<source>_w100_*, <source>_bp100_*, <source>_ro50_*
 #                     population SV call sets (gnomad_sv, kgp_sv,
 #                     dbvar_nstd166, dbvar_nstd200): sites near the
@@ -164,10 +161,6 @@ message(
 #
 # Breakends in GIAB low-mappability regions:
 #   sv |> count(start_region_giab_lowmappability, filter)
-#
-# Two-breakend PASS events with split reads in the group's own normal
-# (bam_normal_* is empty for tumor-only groups):
-#   pass |> filter(start_bam_normal_split_n > 0 | end_bam_normal_split_n > 0) |> count(group_id)
 #
 # Events matching a gnomAD-SV site by both breakpoints, with the site IDs:
 #   pass |> filter(gnomad_sv_bp100_n > 0) |> select(event_key, info_SVTYPE, gnomad_sv_bp100_ids, gnomad_sv_bp100_max_af)

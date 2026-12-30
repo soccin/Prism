@@ -350,8 +350,8 @@ Per breakend (`start_` or `end_` in front):
 | `chrom`, `pos`, `ref`, `alt` | the VCF fields |
 | `orient` | derived from ALT (above) |
 | `vcf_order` | record number in the VCF |
-| `info_<KEY>` | one column per INFO key seen in any record of any group (unless the key is event-level or a dropped repeat); the value after `=`, or `true` for a flag; empty where the record has no such key |
-| `tumor_<KEY>`, `normal_<KEY>` | one column per FORMAT key, for the tumor sample (column `sample_id`) and the normal (the other sample column, if any); empty where the record has no value for the key |
+| `info_<KEY>` | one column per INFO key of the reference dictionary (unless the key is event-level or a dropped repeat; see Column dictionary); the value after `=`, or `true` for a flag; empty where the record has no such key |
+| `tumor_<KEY>`, `normal_<KEY>` | one column per FORMAT key, for the tumor sample (column `sample_id`) and the normal (the other sample column, if any); empty where the record has no value for the key or the group has no normal |
 | `esvee_bnd_<column>` | the columns of ESVEE's `breakend.tsv` that no VCF field repeats (see Joins and Unpacking) |
 | `linx_bnd_<column>`, `linx_bnd_n` | LINX `breakend.tsv` rows at this breakend (every column but `svId`, including LINX's `coords`), one list element per row (see Joins and Lists) |
 | `gene_role` | one element per element of `linx_bnd_gene`, same order: the gene's `likelihoodType` (ONCO or TSG) in the driver gene panel; empty element for a gene not on the panel (see Joins) |
@@ -544,7 +544,8 @@ as one value. A row with more than one value stops the run.
 field below, the rule checks that every two-breakend event has the same
 value on both records (or both empty) and that no one-breakend event has
 an end value. The field then becomes one column without a prefix,
-holding the start's value. A field that no record has gets no column.
+holding the start's value. A field that no record has gives an empty
+column (see Column dictionary).
 
 `qual`, `filter`; INFO `SVTYPE`, `PURPLE_JCN`, `SVID`, `ASMID`,
 `ASMINFO`, `ASMLEN`, `AVGLEN`, `SF`, `DF`, `VF`, `MLR`, `INSALN`,
@@ -552,9 +553,9 @@ holding the start's value. A field that no record has gets no column.
 `GT`, `SF`, `DF`, `VF` of the tumor and the normal; ESVEE
 `PhaseGroupId`, `PhaseSetId`, `Length`, `RefSplitFragments`,
 `RefDiscFragments`, `SegmentCount`, `IncompleteFragments`,
-`AvgFragmentLength`, `NonPrimaryFragments`, `AssemblyInfo`. (The
-2-group test had 35 of the 36 fields before `AssemblyInfo` was added;
-it has no `info_TINC_RECOVERED`.)
+`AvgFragmentLength`, `NonPrimaryFragments`, `AssemblyInfo`. (No record
+of the 2-group test has `TINC_RECOVERED`; its table, built before
+2026-12-30, has no `info_TINC_RECOVERED` column.)
 
 #### Lists
 
@@ -1028,9 +1029,16 @@ A reference copy of the dictionary is kept in the repo,
 without `non_empty`, which depends on the cohort. Everything else in
 it is fixed by the code, the ESVEE and PURPLE versions (INFO and FORMAT
 descriptions and types come from the VCF headers) and `tracks.tsv`.
-A different cohort can still add or remove columns: an `info_*`
-column exists only for an INFO key that occurs in the data, and
-`normal_*` columns only if a group has a matched normal.
+The columns are those of the reference for every cohort (user decision
+of 2026-12-30). A reference column that the data cannot fill is
+written empty (`non_empty` 0): an `info_*` column whose INFO key is
+defined in the VCF header but used by no record, and the `normal_*`
+columns of a cohort without a matched normal. An INFO or FORMAT key
+that a record uses and that has no reference column stops the run as
+`added`, unless rule 1 drops it as a repeat. Before 2026-12-30 the
+columns that are now written empty were absent, and a cohort in which
+no record had `TINC_RECOVERED`, or no group had a normal, stopped as
+`removed`.
 `postOA.sh` passes the copy as `--dict-ref`. Before the table is
 written, `svCohort.R` compares the new dictionary with it. Any added,
 removed or reordered column, or any changed description, type,
@@ -1249,7 +1257,7 @@ pipeline run of the cohort (9 groups with a matched normal, 5
 tumor-only), which was later replaced by a second run from FASTQ (8
 with a matched normal, 6 tumor-only). Their numbers are kept as the
 record of how the code was tested. The current table is the build of
-2026-12-05, the last item.
+2026-12-05. The last item is a test on several cohorts, not a build.
 
 - 2-group test, 2026-11-22: two groups of this project (one with a
   matched normal, one tumor-only; a reduced track folder of 18 tracks
@@ -1424,6 +1432,35 @@ record of how the code was tested. The current table is the build of
   `sv_cohort_filtered.tsv.gz`, its Parquet copy and every file in
   `data/` byte-identical to those of job 17133318; only the column
   dictionary and `manifest.tsv` differ, in those texts.
+
+- Test of the fixed column set, 2026-12-30 (branch
+  `fix/svcohort-columns-01`, code of commit `67b2719` against the same
+  code with the change; steps 2 to 4 and the two SV reports, run
+  outside `postOA.sh` with one set of BAM counts for both):
+  - Two cohorts of one tumor/normal pair in which no record has
+    `TINC_RECOVERED` (1,041 and 358 VCF records): before, `svCohort.R`
+    stopped with `removed: info_TINC_RECOVERED` (jobs 2773406,
+    2773403); after, every step succeeded and every check of
+    `checkSvCohort.R` was TRUE (jobs 2773441, 2773440), with
+    `info_TINC_RECOVERED` empty (`non_empty` 0, boolean).
+  - The 14-group cohort of the build above (28,782 events) and a cohort
+    of one tumor/normal pair (3,571 events): every step succeeded
+    before and after, every check was TRUE, and the decompressed
+    `sv_cohort_filtered.tsv.gz` and the column dictionary were
+    byte-identical (jobs 2773410 and 2773442, 2773413 and 2773443).
+  - One tumor-only sample (626 events): `postOA.R` stops when no group
+    has a normal (it stacks the germline LINX tables of no files), and
+    so does `svCohort.R` in the cross-sample step (its germline set
+    has no columns). Neither is fixed. With both lines changed in test
+    copies, the dictionary check reported 22 columns as `removed`
+    before the change (job 2774338); after it the dictionary equaled
+    the reference, the `normal_*` columns were empty and every check
+    was TRUE (job 2774340).
+  - A tumor-only cohort of 66 groups (99,489 VCF records), with the same
+    test copies: 24 differences before (job 2774339), 2 after (job
+    2774341), `added: start_info_HOTSPOT` and `end_info_HOTSPOT`. 30
+    records in 15 groups have the INFO flag `HOTSPOT`, which is not in
+    the reference, so the run stops as intended.
 
 #### Changes after review
 

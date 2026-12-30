@@ -16,7 +16,10 @@
 # new dictionary differs from it in any column, order, description, type
 # or list field; it then writes the new one as
 # DB/sv_cohort_filtered.columns.new.csv to review and copy over REF, and
-# writes no table.
+# writes no table. The columns are those of REF for every cohort: a REF
+# column whose INFO key no record uses, or that describes the normal of a
+# cohort without one, is written empty; a key that is used but has no REF
+# column stops the build.
 #
 # Rows: every record of PURPLE's purple.sv.vcf.gz of every group (FILTER
 # PASS, PON, INFERRED; nothing is left out), one row per event. The two
@@ -205,6 +208,37 @@ collapse_rows <- function(df, by, prefix) {
 
 coords_key <- function(chrom, pos, orient) str_c(chrom, ":", pos, ":", orient)
 
+# ---- reference columns -------------------------------------------------
+
+# Fields that always hold two values, each split into two columns
+# <field>_<part> (see "unpack").
+PAIRS <- tribble(
+  ~field, ~part1, ~part2,
+  "info_CIPOS", "lower", "upper",
+  "info_IHOMPOS", "lower", "upper",
+  "info_TPR", "five_prime_span", "three_prime_span",
+  "tumor_AD", "ref", "alt",
+  "normal_AD", "ref", "alt"
+)
+
+# The table has the columns of the reference dictionary for every cohort.
+# REF_FIELDS: the VCF fields (info_<KEY>, normal_<KEY>) the reference
+# columns are made from: the column name without start_/end_ and, for a
+# fixed pair, without the part. build_group() adds those a VCF has no value
+# for as empty columns.
+dict_ref <- read_csv(
+  dict_ref_file, col_types = cols(.default = col_character()), na = character(),
+  show_col_types = FALSE, lazy = FALSE, trim_ws = FALSE
+)
+pair_parts <- PAIRS |>
+  pivot_longer(c(part1, part2), values_to = "part") |>
+  transmute(field, column = str_c(field, "_", part))
+REF_FIELDS <- tibble(column = str_remove(dict_ref$column, "^(start|end)_")) |>
+  left_join(pair_parts, by = "column", relationship = "many-to-one") |>
+  transmute(field = coalesce(field, column)) |>
+  distinct() |>
+  pull(field)
+
 # ---- samples -----------------------------------------------------------
 
 samples <- read_chr(path(db_dir, "samples.tsv"))
@@ -242,11 +276,24 @@ build_group <- function(group_id, sample_id, normal_id, run_mode, ...) {
       format_wide(body$FORMAT, body[[sample_id]], "tumor_"),
       if (length(other_cols) == 1) format_wide(body$FORMAT, body[[other_cols]], "normal_")
     )
+  # Fields of reference columns that this VCF defines but has no value for:
+  # an INFO key that no record uses, or every FORMAT key of the normal in a
+  # tumor-only group. Added empty, so the columns do not depend on the data.
+  # A key without a reference column is not added.
+  info_keys <- header_fields(vcf$header, "INFO")$key
+  format_keys <- header_fields(vcf$header, "FORMAT")$key
+  fillable <- c(
+    str_c("info_", info_keys),
+    if (length(other_cols) == 0) str_c("normal_", format_keys)
+  )
+  empty_cols <- fillable |> intersect(REF_FIELDS) |> setdiff(names(bnd))
+  bnd[empty_cols] <- NA_character_
+  if (length(empty_cols) > 0) {
+    log_msg("{group_id}: no value for {str_c(empty_cols, collapse = ', ')}: empty columns")
+  }
   # INFO and FORMAT columns in the order of the VCF header. pivot_wider orders
   # them by the first record holding each key, which depends on the data and
   # made the column order differ between cohorts.
-  info_keys <- header_fields(vcf$header, "INFO")$key
-  format_keys <- header_fields(vcf$header, "FORMAT")$key
   bnd <- bnd |>
     relocate(any_of(c(str_c("info_", info_keys), str_c("tumor_", format_keys), str_c("normal_", format_keys))),
              .after = vcf_order)
@@ -1073,15 +1120,7 @@ for (k in c("PURPLE_AF", "PURPLE_CN", "PURPLE_CN_CHANGE")) {
   if (has_col(e_col)) events[[e_col]] <- nth_value(ev, ",", 1)
 }
 
-# 3. Fixed pairs: split into two columns.
-PAIRS <- tribble(
-  ~field, ~part1, ~part2,
-  "info_CIPOS", "lower", "upper",
-  "info_IHOMPOS", "lower", "upper",
-  "info_TPR", "five_prime_span", "three_prime_span",
-  "tumor_AD", "ref", "alt",
-  "normal_AD", "ref", "alt"
-)
+# 3. Fixed pairs (PAIRS, above): split into two columns.
 for (s in c("start", "end")) {
   for (i in seq_len(nrow(PAIRS))) {
     col <- str_c(s, "_", PAIRS$field[i])
@@ -1598,10 +1637,6 @@ dict_differences <- function(new, ref) {
     str_glue_data(changed, "changed {field} of {column}: '{ref}' -> '{new}'")
   )
 }
-dict_ref <- read_csv(
-  dict_ref_file, col_types = cols(.default = col_character()), na = character(),
-  show_col_types = FALSE, lazy = FALSE, trim_ws = FALSE
-)
 dict_new <- dict |> select(-non_empty) |> mutate(across(everything(), as.character))
 differences <- dict_differences(dict_new, dict_ref)
 if (length(differences) > 0) {

@@ -73,6 +73,11 @@ shell scripts needs step 1; step 2 needs every BAM count; steps 3, 4
 and `svReport.R` need step 2; `orangeSvReport.R` needs `svReport.R`). A
 failed step does not stop the others. The job ends with one status
 line per step (OK, FAILED, SKIPPED) and exits 1 if any step is not OK.
+The line also gives the number of unexpected warning lines the step
+printed, if any; warnings change neither the status nor the exit code.
+What counts is defined once, in `WARNING_RE` and `EXPECTED_RE` of
+`postOA.sh` (htslib's "index file is older than the data file" is not
+counted, user decision 2026-12-30).
 Its SLURM log is moved to `out/logs/other/` only if every step is OK;
 a failed job leaves it in the project folder so the failure is seen
 (user decision 2026-12-14; `qcCohort.sh` and `cohortReport.sh` do the
@@ -442,7 +447,12 @@ Values that must stay in agreement across files:
   and in the reference path in `conf/genome_GRCh38_hmf.config`.
 - `qcCohort.sh` uses the QSEE image of oncoanalyser 3.0.0
   (`hmftools-qsee:1.0--hdfd78af_0`, from `modules/local/qsee/main.nf`)
-  and the QSEE 1.0 input file list. Check both on a pipeline upgrade.
+  and the QSEE 1.0 input file list. Check both on a pipeline upgrade,
+  and with them `QSEE_JAR` (the jar path in the image, which holds the
+  version; the script does not use the image's `qsee` wrapper because
+  it sets a locale the image lacks) and `QSEE_KNOWN_MISSING` (the
+  features the HMF cohort percentiles file is known to lack; also
+  review it when the HMF resources, now `38_v3.0.0--8`, change).
 - The PAR1 and PAR2 coordinates (`par_regions` in
   `scripts/orangeCnvReport.R` and `scripts/prismCnvReport.R`)
   and the docs that state them (`docs/CNV_REPORT.md` 3.6,

@@ -157,6 +157,32 @@ the others. The log `postOA.<jobid>.out` ends with one line per step
 is moved to `OUT_DIR/logs/other/` only if every step is OK; a failed
 job leaves it in the project folder. A rerun replaces every file.
 
+The status line of a step also gives the number of unexpected warning
+lines in its output, if there are any, for example
+`qcCohort         OK (2 unexpected warnings)`. Warnings change neither
+the status of the step nor the exit code of the job. A line counts if
+it holds the log level `WARN`, htslib's `[W::`, `Warning` or `warning:`
+(R, Python, bash), or `There were N warnings`; lines are counted, so
+one R message can give one line for several warnings or two lines for
+one. Not counted: htslib's `The index file is older than the data file`
+(user decision 2026-12-30; it stays in the log).
+
+`qcCohort.sh` leaves the warnings for features known to be missing from
+Hartwig's cohort percentiles file (QSEE 1.0, HMF resources
+`38_v3.0.0--8`) out of its output and prints their number, counted per
+sample, in one line per set. The full QSEE output is in
+`OUT_DIR/logs/other/qsee_multisample.<set>.log`. The known features are:
+
+| Feature type | Tumor | Normal |
+|---|---|---|
+| `MISSED_VARIANT_LIKELIHOOD` | AIP, GREM1, MAPK1, MBD4, RHBDF2, XRCC2 | AIP, CTNNA1, EGFR, GREM1, KRAS, MBD4, RHBDF2 |
+| `GC_BIAS` | GC buckets 61 to 67 | GC buckets 61 to 67 |
+| `DUPLICATE_FREQ` | any read count | any read count |
+
+These features have no Hartwig reference range; the sample's own values
+are in the QSEE data table. A warning for any other feature is printed
+in full.
+
 Before the first step, `postOA.sh` stops if `OUT_DIR` does not exist,
 if `MANIFEST` is given and does not exist, if `TRACK_DIR/tracks.tsv`
 does not exist, if `OUT_DIR/pipeline_info/` has no `params_*.json`, if

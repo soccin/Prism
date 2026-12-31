@@ -18,9 +18,9 @@
 # folder to -resume a previous run; otherwise conf/ENV.sh makes a new one.
 # Outputs (./out, oncoanalyser.<jobid>.out, .nextflow.log) go to the
 # directory the script is started from, not to the Prism folder.
-# One samplesheet per project directory: the first run saves a copy of
-# INPUT.csv as oncoanalyser_input.run.csv, and a later run whose
-# INPUT.csv differs from that copy stops before Nextflow starts.
+# The first run in a project directory saves a copy of INPUT.csv as
+# oncoanalyser_input.run.csv. A later run whose INPUT.csv differs from
+# that copy prints a warning and proceeds; the copy is never replaced.
 
 set -eu
 
@@ -37,10 +37,10 @@ the current shell. Start it from the project directory.
              folder to -resume; omit to start a new run in a new folder
   -h         show this help
 
-One samplesheet per project directory. The first run saves a copy of
-INPUT.csv as oncoanalyser_input.run.csv; a later run stops if its
-INPUT.csv differs from that copy in any way. Start a new cohort in a
-new project directory.
+The first run in a project directory saves a copy of INPUT.csv as
+oncoanalyser_input.run.csv. A later run whose INPUT.csv differs from
+that copy prints a warning and proceeds; its groups go to the same out/.
+Start a new cohort in a new project directory.
 EOF
 }
 
@@ -104,11 +104,10 @@ if [ -n "${2:-}" ]; then
     export NXF_WORK=$2
 fi
 
-# One samplesheet per project directory. With a second one, ./out would
-# hold two cohorts, and every post-processing step reads all of ./out.
-# The content is compared, not the path. This comes after all other
-# checks, so a run that they stop does not save a copy, and before the
-# temp folder is made, so a run refused here creates nothing.
+# Save the first samplesheet of the project directory. Later ones are
+# compared with it (below). The saved copy is never replaced or removed.
+# This comes after all other checks, so a run that they stop does not
+# save a copy.
 OUT_DIR=$PWD/out    # outdir in conf/params.yaml
 SAVED_INPUT=$PWD/oncoanalyser_input.run.csv
 SAVED_NOTE=""       # printed below, after the PRISM= to TMPDIR= lines
@@ -117,7 +116,6 @@ if [ ! -e "$SAVED_INPUT" ]; then
     if [ -e "$OUT_DIR" ]; then
         SAVED_NOTE="NOTE: $OUT_DIR exists, but there was no saved samplesheet.
   Cannot check that the earlier run used the same samplesheet.
-  Saved the current one; later runs are compared with it.
 "
     fi
     # Write under another name, then link: the saved copy is never
@@ -127,53 +125,14 @@ if [ ! -e "$SAVED_INPUT" ]; then
     SAVED_TMP=$SAVED_INPUT.tmp.$$
     cp "$INPUT" "$SAVED_TMP"
     chmod a-w "$SAVED_TMP"
-    if ln "$SAVED_TMP" "$SAVED_INPUT"; then
-        SAVED_NOTE="${SAVED_NOTE}Saved the samplesheet as $SAVED_INPUT"
+    if LN_ERROR=$(ln "$SAVED_TMP" "$SAVED_INPUT" 2>&1); then
+        SAVED_NOTE="${SAVED_NOTE}Saved the samplesheet as $SAVED_INPUT
+  Later runs are compared with it."
+    else
+        SAVED_NOTE="${SAVED_NOTE}Did not save this samplesheet; another run may have saved its own first:
+  $LN_ERROR"
     fi
     rm -f "$SAVED_TMP"
-fi
-
-CMP_STATUS=0
-cmp -s "$INPUT" "$SAVED_INPUT" || CMP_STATUS=$?
-if [ "$CMP_STATUS" -gt 1 ]; then
-    echo "ERROR: cannot compare the samplesheet with the saved copy." >&2
-    echo "Nextflow was not started." >&2
-    echo "  given: $INPUT" >&2
-    echo "  saved: $SAVED_INPUT" >&2
-    exit 1
-fi
-if [ "$CMP_STATUS" -eq 1 ]; then
-    cat >&2 <<EOF
-ERROR: this project folder was already run with another samplesheet.
-Nextflow was not started.
-
-  given: $INPUT
-  saved: $SAVED_INPUT
-
-A project folder holds one cohort; groups cannot be added to it later.
-To see what differs:
-  diff "$SAVED_INPUT" "$INPUT"
-
-Do one of these:
-  - Resume the earlier run with the saved samplesheet, from this
-    project folder. WORK_DIR is on the NXF_WORK= line of that run's log:
-      sbatch "$PDIR/runOncoanalyser.sh" "$SAVED_INPUT" WORK_DIR
-  - Run the new samplesheet in a new project folder, with its own clone
-    of Prism.
-EOF
-    # The pipeline writes out/pipeline_info before it reads the
-    # samplesheet, so that folder alone is not a result.
-    RESULTS=$(find "$OUT_DIR" -mindepth 1 -maxdepth 1 \
-        ! -name pipeline_info 2>/dev/null || true)
-    if [ -z "$RESULTS" ]; then
-        cat >&2 <<EOF
-  - The earlier run left no results in out/. If it has stopped (for
-    example on an error in its samplesheet) and you do not want to
-    resume it, remove the saved copy and submit again:
-      rm -f "$SAVED_INPUT"
-EOF
-    fi
-    exit 1
 fi
 
 # Never write to the node's /tmp: head job temp files (Nextflow JVM,
@@ -197,6 +156,37 @@ echo "NXF_WORK=$NXF_WORK"
 echo "TMPDIR=$TMPDIR"
 if [ -n "$SAVED_NOTE" ]; then
     echo "$SAVED_NOTE"
+fi
+
+# A samplesheet that differs from the saved copy gives a warning, not an
+# error (user decision 2026-12-31). The content is compared, not the path.
+CMP_STATUS=0
+cmp -s "$INPUT" "$SAVED_INPUT" || CMP_STATUS=$?
+if [ "$CMP_STATUS" -eq 1 ]; then
+    cat >&2 <<EOF
+WARNING: this samplesheet differs from the one saved in this project folder.
+The run continues with the given samplesheet.
+  given: $INPUT
+  saved: $SAVED_INPUT
+To see what differs:
+  diff "$SAVED_INPUT" "$INPUT"
+The groups of this samplesheet go to the same out/ as those of earlier
+runs, and postOA.sh and the other post-processing scripts read every
+group in out/. If you do not want that, stop this run and run the new
+samplesheet in a new project folder.
+
+EOF
+elif [ "$CMP_STATUS" -gt 1 ]; then
+    cat >&2 <<EOF
+WARNING: cannot compare the samplesheet with the saved copy.
+The run continues with the given samplesheet.
+  given: $INPUT
+  saved: $SAVED_INPUT
+If the two differ, the groups of this samplesheet go to the same out/ as
+those of earlier runs, and postOA.sh and the other post-processing
+scripts read every group in out/.
+
+EOF
 fi
 
 "$PDIR/bin/nextflow" run nf-core/oncoanalyser \

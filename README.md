@@ -166,6 +166,6 @@ another cluster or user, change:
 
 ## Version
 
-1.1.0. A run logs the Prism version (`git describe`) on the `PRISM=`
+1.2.0. A run logs the Prism version (`git describe`) on the `PRISM=`
 line of its log. Changes and known limits of each release are in
 `CHANGELOG.md`; open work is in `ISSUES.md`.

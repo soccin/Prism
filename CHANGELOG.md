@@ -4,18 +4,40 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
-## Unreleased
+## v1.2.0 (2026-12-31)
+
+Runs the whole post-processing in one job, `postOA.sh`, on any cohort:
+one group or many, with or without matched normals, with or without
+fusions. Removes the BAM read counts and the columns and flag built on
+them. Fixes the stops at VIRUSBREAKEND, the loss of running tasks after
+a last failure, and SLURM's `TMPDIR` errors. The pipeline and the pinned
+versions are unchanged from v1.1.0.
+
+### Upgrade from v1.1.0
+
+- Run `00.SETUP.sh` again: it now checks the image cache for the gridss
+  image and builds it if it is missing.
+- Run `postOA.sh` again on existing projects before comparing them with
+  new ones: the SV table has other columns and the SV report counts more
+  events as high confidence (see Removed).
+- `postOA.sh` replaces the separate runs of `qcCohort.sh`,
+  `cohortReport.sh`, `bamEvidence.sh` and the six report scripts. The
+  Python package `pysam` is no longer needed.
+- Code that reads the SV table or the SV report must not expect the
+  `bam_*` columns, `flag_own_normal` or `normal_split_reads`, and must
+  accept empty `xs_*` counts and an empty `flag_other_patients`.
+- `res/prism/db/bam_evidence/` of earlier builds is not used. No script
+  removes it.
 
 ### Added
 
 - `runOncoanalyser.sh` warns about a second samplesheet in a project
   folder. The first run saves a copy as `oncoanalyser_input.run.csv`; a
   later run whose samplesheet differs from it in any way prints a
-  warning and proceeds (user decision 2026-12-31, supersedes the
-  decision of 2026-12-30 to stop such a run, which was in no release).
-  Its groups go to the same `out/`, as before. In a folder with `out/`
-  from an earlier Prism version there is no copy to compare with: the
-  script says so, saves the current samplesheet and runs.
+  warning and proceeds (user decision 2026-12-31). Its groups go to the
+  same `out/`, as before. In a folder with `out/` from an earlier Prism
+  version there is no copy to compare with: the script says so, saves
+  the current samplesheet and runs.
 - `scripts/buildSifImage.sh`: SLURM job that builds a Singularity image
   from a Docker image and puts it in the image cache. `00.SETUP.sh`
   submits it for the gridss image (see Fixed).
@@ -26,44 +48,38 @@ log.
 
 ### Changed
 
+- `postOA.sh` runs the whole post-processing in one job of 12 steps:
+  `qcCohort.sh`, `cohortReport.sh`, `postOA.R`, `svCohort.R`,
+  `tsvToParquet.py`, `checkSvCohort.R` and the six reports. A step runs
+  if the steps it needs succeeded; a failed step does not stop the
+  others. The job ends with one status line per step, with the number of
+  unexpected warning lines if there are any, then the last 10 lines of
+  output of each failed step, and fails if any step failed or was
+  skipped. Warnings change neither the status of a step nor the exit
+  code. New option `-m MANIFEST` (for `cohortReport.sh`). It asks for
+  `cpushort,cmobic_short`, 2 hours, 4 CPUs and 16 GB; the longest run so
+  far (66 groups) took 22 minutes, and the most memory used was 6.3 GB.
+- The SLURM logs of `postOA.sh`, `qcCohort.sh` and `cohortReport.sh` are
+  moved to `out/logs/other/` only if the job succeeded. A failed job
+  leaves its log in the project folder, where it shows the failure.
+- `scripts/cohortReport.R` stops, and writes no report, if a sample has
+  no Virus Interpreter file (user decision 2026-12-31). Before, such a
+  sample was skipped without a message and got `ebv` FALSE, as if no
+  virus had been found. `res/prism/cohort/cohort_report.FIX.txt` names
+  the groups and the files and gives the commands to fix it.
 - `scripts/makeOncoanalyserInput.R` accepts FASTQ folders whose name
   has no IGO id, such as hSieve output: the library ID is then the
   `sample_id`, and the flowcell is read from the first read name in
   the R1 file. It also accepts any three-digit FASTQ chunk number
   (`*_R1_NNN.fastq.gz`), not only `001`. Folders with an IGO id are
   read as before.
-- `README.md` is cut to install and how-to. The detail on each step is
-  in `docs/oncoanalyser_3.0.0_WGS_instructions.md` section 7 and
-  `docs/prism_methods.md`.
-- `postOA.sh` runs the whole post-processing in one job: `qcCohort.sh`,
-  `cohortReport.sh`, `postOA.R`, the BAM read counts
-  (`scripts/bamEvidence.py`, one BAM after the other), `svCohort.R`,
-  `tsvToParquet.py`, `checkSvCohort.R` and the six reports. A step runs
-  if the steps it needs succeeded; a failed step does not stop the
-  others. The job ends with one status line per step and fails if any
-  step failed or was skipped. Its SLURM log is moved to
-  `out/logs/other/` only if every step is OK; a failed job leaves it
-  in the project folder, where it shows the failure, as
-  `qcCohort.sh` and `cohortReport.sh` do. New option `-m MANIFEST` (for
-  `cohortReport.sh`). It asks for `cpushort,cmobic_short`, 2 hours, 4
-  CPUs and 16 GB; the longest run so far (66 groups) took 22 minutes,
-  and the most memory used was 6.2 GB. The first job no longer fails by
-  design, and no array job is needed.
-- The summary of `postOA.sh` gives the number of unexpected warning
-  lines of each step, if there are any. Warnings change neither the
-  status of a step nor the exit code.
-- `qcCohort.sh` prints the number of features known to be missing from
-  Hartwig's cohort percentiles file in one line instead of one warning
-  each. Any other missing feature is still printed, and
-  `qsee_multisample.<set>.log` still holds the full QSEE output.
-- SV table: new event-level column `esvee_bnd_AssemblyInfo`;
-  description of `info_ASMINFO` changed; per-breakend INFO and FORMAT
-  columns in VCF header order (`docs/sv_cohort_filtered.columns.csv`).
-  `docs/scripts/checkSvCohort.R` compares the stored column with
-  ESVEE's instead of rebuilding it from `info_ASMINFO`.
-- SV table: new columns `start_info_HOTSPOT` and `end_info_HOTSPOT`
-  (401 columns), the INFO flag `HOTSPOT` of PURPLE's SV VCF, empty
-  where no record has it. A cohort with the flag stopped `svCohort.R`.
+- SV table: 401 columns (458 in v1.1.0). 60 `bam_*` columns are gone
+  (see Removed) and three are new:
+  - `esvee_bnd_AssemblyInfo`, one value per event (see Fixed); the
+    description of `info_ASMINFO` changed with it;
+  - `start_info_HOTSPOT` and `end_info_HOTSPOT`, the INFO flag
+    `HOTSPOT` of PURPLE's SV VCF, empty where no record has it. A cohort
+    with the flag stopped `svCohort.R`.
 - SV table: a count of other groups (`xs_*`, `xs_pair_*`) is empty when
   there was no other group to search, and 0 only when a search found
   nothing. In a cohort of one group every such count was 0 and is now
@@ -71,22 +87,40 @@ log.
 - SV report: in a cohort of one group `flag_other_patients` is not
   defined. It is empty instead of FALSE, is not counted in `n_flags`,
   and has no counts on the `rule` sheet; high confidence rests on the
-  other three flags. The high-confidence events do not change. The
-  `rule` sheet gives the number of groups and normals compared.
+  other three flags. The `rule` sheet gives the number of groups and
+  normals compared.
 - `svCohort.R` explains a column difference: a short error message
   points to `res/prism/db/sv_cohort_filtered.columns.FIX.txt`, which
-  says what differs and why and has the commands to fix it. A new
-  column is written into the new list at its place in the VCF header
-  order; before, the next run stopped again on the order. For a VCF key
-  without a column the file names both possible causes (a key first used
-  by this cohort, a new tool version) and what to check before accepting
-  it. If these files are left from an earlier run, a run that completes
-  prints a NOTE that they can be removed.
-- `postOA.sh` prints the last 10 lines of each failed step's output
-  after the summary.
+  says what differs and why and has the commands to fix it. For a VCF
+  key without a column the file names both possible causes (a key first
+  used by this cohort, a new tool version) and what to check before
+  accepting it. A run that completes prints a NOTE if these files are
+  left from an earlier run.
+- `qcCohort.sh` prints the number of features known to be missing from
+  Hartwig's cohort percentiles file in one line instead of one warning
+  each. Any other missing feature is still printed, and
+  `qsee_multisample.<set>.log` still holds the full QSEE output.
+- `README.md` is cut to install and how-to. The detail on each step is
+  in `docs/oncoanalyser_3.0.0_WGS_instructions.md` section 7 and
+  `docs/prism_methods.md`.
 
 ### Fixed
 
+Running the pipeline:
+
+- Runs no longer stop at VIRUSBREAKEND when the image cache has no
+  gridss image. It is the only oncoanalyser 3.0.0 image with no
+  ready-made Singularity file to download, and Nextflow ran out of
+  memory converting it in the 8 GB head job. `00.SETUP.sh` now checks
+  the cache for the image and, if it is missing, submits the build job
+  (32 GB) and waits for it. Rerun `00.SETUP.sh` if the image cache was
+  emptied.
+- `conf/iris.config`: a task that failed for the fourth time with an
+  exit code other than 1 (a memory kill, for example) made Nextflow
+  kill every running task, because `errorStrategy` returned `'retry'`
+  with no retries left. It now returns `'finish'`: the running tasks
+  complete and are cached for the resume. The number of attempts is
+  unchanged (issue #1).
 - `runOncoanalyser.sh`: task logs no longer get SLURM's `error: Unable
   to create TMPDIR [...]` and `error: Setting TMPDIR to /tmp`. The head
   job exported its own temp folder as `TMPDIR`, every task job inherited
@@ -95,114 +129,107 @@ log.
   Nextflow and Singularity through `NXF_TEMP`, `-Djava.io.tmpdir`,
   `SINGULARITY_TMPDIR` and `APPTAINER_TMPDIR`. The `TMPDIR=` line of the
   job log gives both. Tasks used their own folder before and still do.
-- Cohorts in which no group has a matched normal: `scripts/postOA.R`
-  and `scripts/svCohort.R` stopped on them, so they got no SV table and
-  no reports. `postOA.R` now writes no germline LINX tables for such a
-  cohort (`manifest.tsv` says so), and `scripts/orangeSvReport.R` does
-  not need them. `scripts/orangeCnvReport.R` stopped on such a cohort
-  for the same reason; it now reads no germline files there, and its
-  germline counts are empty.
+
+Cohorts that stopped the post-processing:
+
+- No group with a matched normal: `scripts/postOA.R`,
+  `scripts/svCohort.R` and `scripts/orangeCnvReport.R` stopped. Such a
+  cohort now gets no germline LINX tables (`manifest.tsv` says so), and
+  its germline counts are empty.
+- No LINX fusion, no LINX link or no SV in a gene. Four causes:
+  - `scripts/svCohort.R` took the types of the ESVEE and LINX columns
+    from the values of the cohort, so an empty column changed type and
+    failed the reference check. The types are now a static list in the
+    script; a column that is not in it, or a value that does not fit its
+    type, stops the run with a message that names the column.
+  - R crashed (segmentation fault) reading the Parquet file:
+    `nanoparquet` 0.5.2 cannot read a dictionary-encoded list of numbers
+    with no value in any row. `scripts/tsvToParquet.py` writes such
+    columns without dictionary encoding.
+  - `docs/scripts/checkSvCohort.R` stopped in the check of the fusion
+    genes, and crashed (`Column ... is NULL`) when a LINX list column
+    was empty in every row.
+  - `scripts/svReport.R` stopped. `fusion_events` and `recurrent_gene`
+    then have their header and no rows, and the fusion counts of `genes`
+    are 0.
+- An ORANGE list empty in every sample: `scripts/orangeCnvReport.R`
+  crashed (`anti_join`) and `scripts/orangeSvReport.R` stopped. Such a
+  list now gives a sheet with its columns and no rows, and every check
+  runs.
+- An SV whose assembly alignment has more than 10 junctions:
+  `scripts/svCohort.R` stopped (`values differ from
+  start_info_ASMINFO`). ESVEE writes INFO `ASMINFO` as the first 10
+  junctions and `breakend.tsv` `AssemblyInfo` as all of them
+  (`VcfWriter.addBreakend`, `BreakendWriter.writeBreakends` at
+  `esvee-v2.0.1`). Both are kept, and every row is checked that
+  `info_ASMINFO` is the first 10 entries of `esvee_bnd_AssemblyInfo`.
+- Columns that depended on the cohort's data: the INFO and FORMAT
+  columns are now in the order of the VCF header (they were in the order
+  of the first record holding each key); `linx_link_chainIndex` is
+  always `list<string>`; a FORMAT key that no record uses gives empty
+  columns instead of a stop.
+- A variant with more than one effect on a transcript:
+  `scripts/orangeSnvReport.R` stopped when PAVE's order differs from
+  ORANGE's (`canonicalImpact_effects`; for example PAVE
+  `frameshift_variant&stop_gained`, ORANGE `STOP_GAINED;FRAMESHIFT`).
+  ORANGE holds the effects as a set of its `PurpleVariantEffect` enum,
+  so the JSON lists each effect once, in the enum's order. The expected
+  value is now built the same way.
+
+Other:
+
+- `scripts/svCohort.R` stops on a record whose ALT is not a breakend (a
+  symbolic allele such as `<DEL>`, for example) and names the group, the
+  record ID and the file. Before, any ALT that does not start with a
+  base got orientation -1, without a message in the cross-sample sets.
 - `qcCohort.sh`: QSEE no longer prints `setlocale` and `Setting LC_*
   failed` warnings. The script runs the QSEE jar directly with
   `LC_ALL=C.UTF-8`; the image's `qsee` wrapper sets `en_US.UTF-8`,
   which the image does not have.
 - `scripts/orangeCnvReport.R`: no `min()`/`max()` warnings when no
   germline gain or loss is REPORTED. The report is unchanged.
-- `conf/iris.config`: a task that failed for the fourth time with an
-  exit code other than 1 (a memory kill, for example) made Nextflow
-  kill every running task, because `errorStrategy` returned `'retry'`
-  with no retries left. It now returns `'finish'`: the running tasks
-  complete and are cached for the resume. The number of attempts is
-  unchanged (issue #1).
-- Runs no longer stop at VIRUSBREAKEND when the image cache has no
-  gridss image. It is the only oncoanalyser 3.0.0 image with no
-  ready-made Singularity file to download, and Nextflow ran out of
-  memory converting it in the 8 GB head job. `00.SETUP.sh` now checks
-  the cache for the image and, if it is missing, submits the build job
-  (32 GB) and waits for it. Rerun `00.SETUP.sh` if the image cache was
-  emptied.
-- `scripts/svCohort.R` stopped on an SV whose assembly alignment has
-  more than 10 junctions (`values differ from start_info_ASMINFO`).
-  ESVEE writes INFO `ASMINFO` as the first 10 junctions and
-  `breakend.tsv` `AssemblyInfo` as all of them (`VcfWriter.addBreakend`,
-  `BreakendWriter.writeBreakends` at `esvee-v2.0.1`), so `AssemblyInfo`
-  is no longer dropped as a repeat. Both are kept, and every row is
-  checked that `info_ASMINFO` is the first 10 entries of
-  `esvee_bnd_AssemblyInfo`.
-- `scripts/svCohort.R`: the column dictionary depended on the cohort's
-  data, so the reference check failed on a new cohort with unchanged
-  code. The INFO and FORMAT columns are now in the order of the VCF
-  header (they were in the order of the first record holding each
-  key), and `linx_link_chainIndex` is always `list<string>` (LINX
-  writes it as text, several indices joined with `;` for a repeated
-  link; `SampleAnalyser` at `linx-v2.3.1`); it was typed from its
-  values.
-- `scripts/svCohort.R`: the types of the ESVEE and LINX columns were
-  taken from the values of the cohort, so a cohort without LINX fusions,
-  for example, stopped at the reference check with changed types. They
-  are now a static list in the script, with the types of
-  `docs/sv_cohort_filtered.columns.csv` (unchanged). A column that is
-  not in the list, or a value that does not fit its type, stops the run
-  with a message that names the column.
-- `scripts/svCohort.R`: a FORMAT key of the column list that no record
-  of a cohort uses stopped the run with `removed` columns. Its `tumor_*`
-  and `normal_*` columns are now written empty, as for an unused INFO
-  key.
-- `scripts/svCohort.R` stops on a record whose ALT is not a breakend (a
-  symbolic allele such as `<DEL>`, for example) and names the group, the
-  record ID and the file. Before, any ALT that does not start with a
-  base got orientation -1, without a message in the cross-sample sets.
-- A cohort with no LINX fusion, no LINX link or no SV in a gene now gets
-  through the SV steps of `postOA.sh`. Three causes:
-  - R crashed (segmentation fault) reading the Parquet file:
-    `nanoparquet` 0.5.2 cannot read a dictionary-encoded list of numbers
-    with no value in any row. `scripts/tsvToParquet.py` writes such
-    columns without dictionary encoding. The Parquet file of a cohort
-    without such a column does not change.
-  - `docs/scripts/checkSvCohort.R` stopped in the check of the fusion
-    genes when there was no fusion.
-  - `scripts/svReport.R` stopped when there was no fusion, or no SV in a
-    gene. `fusion_events` and `recurrent_gene` then have their header
-    and no rows, and the fusion counts of `genes` are 0.
-- `scripts/orangeSnvReport.R` stopped on a variant with more than one
-  effect on a transcript when PAVE's order differs from ORANGE's
-  (`canonicalImpact_effects`; for example PAVE
-  `frameshift_variant&stop_gained`, ORANGE `STOP_GAINED;FRAMESHIFT`).
-  ORANGE holds the effects as a set of its `PurpleVariantEffect` enum,
-  so the JSON lists each effect once, in the enum's order. The
-  expected value is now built the same way, for the canonical impact
-  and `otherImpacts`. The ORANGE values in the report are unchanged.
-- `scripts/orangeCnvReport.R` crashed (`anti_join`) when a JSON list was
-  empty in every sample: its guard tested for NULL, but `list_rbind()`
-  returns an empty table. Such a list now gives a sheet with no rows,
-  and the `somatic_<type>` count columns of sheet `samples` always
-  exist.
-- `docs/scripts/checkSvCohort.R` crashed (`Column ... is NULL`) when a
-  LINX list column was empty in every row, for example a cohort with no
-  LINX cluster driver.
-- `scripts/orangeSvReport.R` stopped (by design, "not handled") when no
-  sample had an ORANGE fusion or a somatic breakend, and gave a
-  germline sheet with two columns when no sample had a germline
-  breakend. Such a list now gives a sheet with the ORANGE 5.0.1 fields
-  and no rows, and every check runs.
+- `docs/scripts/checkSvCohort.R`: the last table of its log gives NA,
+  not 0, for a count of other groups that is empty in every row.
+- `docs/scripts/spotCheckSvCohort.R` takes the IUPAC codes as ALT bases,
+  as `svCohort.R` does. No ALT of the cohorts built so far starts with
+  one of the added codes.
 
 ### Removed
 
-- `bamEvidence.sh`: `postOA.sh` counts the reads in every BAM itself.
-- The BAM read counts (2026-12-30): `scripts/bamEvidence.py`, its step
-  in `postOA.sh` (now 12 steps, none reads a BAM; `pysam` is no longer
-  needed), option `--bam-dir` of `scripts/svCohort.R`, the 60 `bam_*`
-  columns of the SV table (then 399 columns) and the BAM checks of
-  `docs/scripts/spotCheckSvCohort.R`. The counts took about 3 hours for
-  a 14-group cohort, so `postOA.sh` could not finish in its 3 hours,
-  and found no split read in the event's own tumor for 49% of its
-  two-breakend PASS events (`docs/prism_methods.md` section 1.4). The
-  folder `res/prism/db/bam_evidence/` of earlier builds is not used and
-  not removed by any script.
+- The BAM read counts (user decision 2026-12-30): `bamEvidence.sh`,
+  `scripts/bamEvidence.py`, option `--bam-dir` of `scripts/svCohort.R`,
+  the 60 `bam_*` columns of the SV table and the BAM checks of
+  `docs/scripts/spotCheckSvCohort.R`. No step of the post-processing
+  reads a BAM. The counts took about 3 hours for a 14-group cohort and
+  found no split read in the event's own tumor for 49% of its
+  two-breakend PASS events (`docs/prism_methods.md` section 1.4).
 - SV report: `flag_own_normal`, column `normal_split_reads` and the BAM
   part of `flag_other_patients`. Four flags remain. In the 14-group
   cohort 8,839 instead of 8,697 events are high confidence. The ORANGE
   SV report loses `flag_own_normal` too.
+
+### Known limits
+
+- A group that did not get as far as PURPLE is left out of every table
+  and report of `postOA.sh` without an error, also in earlier versions.
+  At most, `qcCohort.sh` prints a `Skipped` line in the job log. Compare the number of groups in `res/prism/db/samples.tsv` with the
+  samplesheet.
+- The samplesheet warning was tested with a stub Nextflow and the
+  `TMPDIR` change with a small test workflow, neither yet with a full
+  oncoanalyser run.
+- `flag_population` is FALSE, not empty, for events with one breakend,
+  which its test does not cover.
+- Cluster-specific: paths, partitions and QOS are for IRIS and user
+  `soccin` (README, "Cluster setup").
+- The Prism CNV report counts copy number per gene; copy number
+  segments are not yet events of their own, so one large event puts
+  every gene it covers in sheet `genes` (`docs/SV_CNV_ISSUES.md` 1.4,
+  1.5).
+- No report combines SV, copy number and small variants per gene
+  (`ISSUES.md` 1).
+- `deliverLocal.sh` is to be redesigned around `res/prism/`.
+- The resource settings of `conf/iris.config` are not yet checked
+  against the trace of the second full run (`ISSUES.md` 2).
 
 ## v1.1.0 (2026-12-12)
 

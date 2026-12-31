@@ -979,6 +979,16 @@ another cause (a change to `scripts/svCohort.R`, a new tool version or
 new region tracks), accept the change only if it is intended. The two
 files stay in `res/prism/db/` until you remove them.
 
+**The run stopped at a column type.** The message says `columns without
+a declared type` (a tool wrote a column that Prism does not know) or
+`values that do not fit the type of their column`, and names the
+columns. No SV table was written. The type of every ESVEE and LINX
+column is declared in `SOURCE_TYPE` and `LIST_ELEMENT_TYPE` in
+`scripts/svCohort.R`; the message says which list to change. Do that
+only if the tool now writes this (a new tool version, for example); set
+the type from the tool's source. The next run then stops once at the
+column list, as above.
+
 ## 8. Optional controls
 
 - Skip tools: `--processes_exclude virusinterpreter,orange`

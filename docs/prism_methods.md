@@ -658,8 +658,8 @@ type is set as follows, in this order:
    `linx_cluster_driver_*`, with `{start,end}_gene_role` counted by
    `{start,end}_linx_bnd_n` and `fusion_gene_5p`/`_3p` by
    `linx_fusion_n`): the count column is integer; the element
-   type of each list is taken from all of its values, except VCF ID
-   columns (`vcfId`, `*VcfId`), which are string.
+   type of each list is declared in `LIST_ELEMENT_TYPE` in
+   `svCohort.R`.
 4. VCF fields follow the header's `Number` and `Type`: `Number=0` is
    boolean; `Number=1`, a split part, `PURPLE_AF`/`CN`/`CN_CHANGE` and
    the rule 4 fields are one value; any other `Number` is a list on `,`.
@@ -675,11 +675,29 @@ type is set as follows, in this order:
    and `own_germline_*`: integer; group lists `list<string>`.
    Population columns: `_n` and `_n_pass` integer, `_max_af` double,
    `_ids` `list<string>`.
-6. Any other column (ESVEE and LINX scalars): taken from all of its
-   values: boolean if all are `true`/`false`/`TRUE`/`FALSE`, integer if
-   all are whole numbers, double if all are numbers, else string. A
-   column with no values is string. Because this rule reads the values,
-   such a column can get a different type in another cohort.
+6. Any other column (ESVEE and LINX scalars): declared in `SOURCE_TYPE`
+   in `svCohort.R`.
+
+No type depends on the values of the cohort (user decision of
+2026-12-31: a static list, made from the cohorts seen so far). The types
+in `SOURCE_TYPE` and `LIST_ELEMENT_TYPE` are those of the reference copy
+of the dictionary (see Column dictionary), which were the same in the
+six cohorts built until then (84 groups); each was set from real values
+in at least one of them. Before, these columns were typed from the
+values of the cohort, so a column with no value became string and a
+double column with only whole numbers became integer, and the run
+stopped at the dictionary check. The six cohorts, built
+again with the static list, give the same table and dictionary, byte for
+byte.
+
+An ESVEE or LINX column that is in neither list stops the run, and the
+message names it. The values of the columns in the two lists are checked
+against the declared type before the table is written: every non-empty
+value (every element, for a list) must be `true`/`false`/`TRUE`/`FALSE`
+for boolean, a whole number for integer and a number for double; any
+value is allowed for string. Any other value stops the run; the message
+gives the column, its type, the number of values that do not fit and an
+example.
 
 Step 3 converts every cell to its type and stops on any value that does
 not fit, so a type in the dictionary is a checked statement about every
@@ -1029,8 +1047,9 @@ The table (TSV and Parquet) and the dictionary replace their rows in
 12. a value to be joined with `|` already contains `|`;
 13. a row breaks the assumption of an unpacking rule (rules 1 to 5);
 14. the number of columns changes when they are put in order;
-15. a column has no description, or a VCF column has no header
-    definition;
+15. a column has no description, a VCF column has no header
+    definition, an ESVEE or LINX column has no declared type, or a
+    value of such a column does not fit its declared type (see Types);
 16. a value contains a tab, a newline or a double quote;
 17. the column dictionary differs from its reference copy
     `docs/sv_cohort_filtered.columns.csv` (see above);

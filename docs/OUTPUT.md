@@ -64,6 +64,9 @@ From `cohortReport.sh`.
   counts over the cohort, and the virus, QC, signature and HLA tables.
   No mutations, copy number events or structural variants.
 - `data/<table>.csv`: the same tables as CSV
+- `cohort_report.FIX.txt`: only after a run that stopped because a
+  sample has no Virus Interpreter file; it names the groups and says
+  how to fix it. No script removes it
 
 Described in `oncoanalyser_3.0.0_WGS_instructions.md` section 7.
 

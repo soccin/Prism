@@ -1105,6 +1105,16 @@ After writing, it reads the file back and checks the number of rows,
 the column names and, for every scalar column, the number of nulls. It
 exits with status 1 on any error.
 
+A `list<integer>` or `list<double>` column with no value in any row is
+written without dictionary encoding (`dictionary_columns()`); every
+other column has pyarrow's default, dictionary encoding. Reason: the R
+package `nanoparquet` 0.5.2, which `checkSvCohort.R`, `svReport.R`,
+`orangeSvReport.R` and `examples/readSvCohort.R` read the file with,
+crashes with a segmentation fault on such a column if it is
+dictionary-encoded. Examples are `linx_fusion_chainLength` in a cohort
+without LINX fusions and `linx_link_length` in one without LINX links.
+The encoding does not change a value or a type.
+
 **Reading the table.** Use the Parquet file; it carries the types and
 the lists. In R, start from `Prism/examples/readSvCohort.R`: source it
 from the project folder (or set `SV_DB_DIR` first) and it loads the

@@ -800,6 +800,17 @@ into `SvVarData`, genes searched there in
 `BreakendGenePrep.setSvGeneData`). In this run 12 rows are single
 breakends: 7 have the 5' side placed this way, 5 the 3' side.
 
+In a cohort without LINX fusions, `fusion_events` and `recurrent_gene`
+have their header and no rows, the fusion counts in `genes` and in the
+`rule` sheet are 0, and `fusions` and `reported_fusions` are empty on
+the events sheets. 0 is the correct count: LINX ran on every tumor and
+found no fusion. In a cohort in which every fusion is within one gene
+the two sheets are also empty; the events sheets list those fusions and
+the `rule` sheet counts them (`same_gene_fusions`).
+Every check of section 9 still runs. `recurrent_gene` and `genes` need 2
+or more tumors, so they have no rows in a cohort of one tumor, with or
+without fusions.
+
 ## 8. How the SV table (Parquet) is built
 
 The report's only input is `res/prism/db/sv_cohort_filtered.parquet`,

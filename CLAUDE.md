@@ -171,7 +171,11 @@ rules below.
 3. `scripts/tsvToParquet.py` (python3, pyarrow) writes
    `sv_cohort_filtered.parquet`, typed by the dictionary: int32
    integers, lists as arrays, list lengths checked against the count
-   column. Any value that does not fit its type stops it (exit 1).
+   column. Any value that does not fit its type stops it (exit 1). A
+   list-of-number column with no value in any row (`linx_fusion_*` in a
+   cohort without fusions, for example) is written without dictionary
+   encoding, because `nanoparquet` 0.5.2 crashes on it otherwise
+   (`dictionary_columns()`).
 4. `docs/scripts/checkSvCohort.R` undoes every unpacking rule, rebuilds
    every VCF record and ESVEE row, compares them with the source files,
    recomputes the gene roles and fusion genes,

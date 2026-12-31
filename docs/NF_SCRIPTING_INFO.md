@@ -107,15 +107,32 @@ from defaults:
 
 Assume every new pipeline needs the setup below.
 
-### Head process (in the run script and in 00.SETUP.sh)
+### Head process (in the run script)
 ```bash
 mkdir -p /localscratch/soccin/<pipeline>
 NXF_LOCAL_TMP=$(mktemp -d -p /localscratch/soccin/<pipeline> head_XXXXXX)
-export TMPDIR=$NXF_LOCAL_TMP
+export TMPDIR=/localscratch
+export NXF_TEMP=$NXF_LOCAL_TMP
 export SINGULARITY_TMPDIR=$NXF_LOCAL_TMP
 export APPTAINER_TMPDIR=$NXF_LOCAL_TMP
 export NXF_OPTS="${NXF_OPTS:-} -Djava.io.tmpdir=$NXF_LOCAL_TMP"
 ```
+- **`TMPDIR` is `/localscratch` itself, not the `mktemp` folder.**
+  - Every job the script submits inherits `TMPDIR` (sbatch's default
+    `--export=ALL`). SLURM tries to create it on the job's node before
+    the job script starts.
+  - A folder under `/localscratch/soccin` does not exist on that node.
+    Where its parent is also missing, SLURM prints `error: Unable to
+    create TMPDIR [...]` and `error: Setting TMPDIR to /tmp`. Where the
+    parent exists, SLURM creates an empty `head_XXXXXX` folder there.
+  - `/localscratch` exists on every node, so neither happens.
+  - The first version exported the `mktemp` folder. The oncoanalyser
+    runs of 2026-11 and 2026-12 have the two error lines in 68 of the
+    task logs of one run and 32 of another, all first tasks on a node.
+    Toy workflow, 2026-12-31: 1 of 16 task logs with the old block, 0
+    of 16 with this one.
+  - `00.SETUP.sh` still exports its `mktemp` folder and submits its one
+    job with `env -u TMPDIR sbatch`.
 - **Use `mktemp`, not `$SLURM_JOB_ID`.** The user runs the script with
   `sbatch` and also directly (`./Prism/runX.sh`) for tests.
   - Run directly inside the interactive allocation, `SLURM_JOB_ID` is
@@ -126,8 +143,9 @@ export NXF_OPTS="${NXF_OPTS:-} -Djava.io.tmpdir=$NXF_LOCAL_TMP"
   - The first version used `$SLURM_JOB_ID` and had to be redone.
 - **Java ignores `TMPDIR`** and needs `-Djava.io.tmpdir`.
   - `bin/nextflow` sets `NXF_TEMP=${NXF_TEMP:-$TMPDIR}` and passes
-    `-Djava.io.tmpdir=$NXF_TEMP`, so `TMPDIR` already covers the launcher.
-  - Set `-Djava.io.tmpdir` explicitly anyway.
+    `-Djava.io.tmpdir=$NXF_TEMP`, after `NXF_OPTS`. Without `NXF_TEMP`
+    the JVM would use `TMPDIR`, which is `/localscratch` itself, so
+    export `NXF_TEMP` as well as `-Djava.io.tmpdir`.
 
 ### Task jobs (in conf/iris.config)
 ```groovy
@@ -152,8 +170,8 @@ singularity {
   container starts, so the folder exists when it is mounted.
 - **The exports are required.**
   - Nextflow submits tasks with sbatch's default `--export=ALL`, so each
-    task inherits the head's `TMPDIR`. That folder is on the head's node
-    and does not exist on the task's node.
+    task inherits the head's `TMPDIR` (`/localscratch`). The task must
+    not write there directly: files of all tasks and users would mix.
   - `.command.run` passes `TMPDIR` (and `TMP`, if set) into the container
     as `SINGULARITYENV_TMPDIR`. The exports replace the inherited value.
   - The first version had only the `mkdir` and had to be redone.
@@ -189,7 +207,8 @@ singularity {
 ### Check on the first test run
 1. `Prism/bin/nextflow -c Prism/conf/iris.config config -flat`:
    `beforeScript` and `runOptions` show `$SLURM_JOB_ID` literally.
-2. The run prints `TMPDIR=/localscratch/soccin/<pipeline>/head_...`.
+2. The run prints `TMPDIR=/localscratch (head job temp folder:
+   /localscratch/soccin/<pipeline>/head_...)`.
 3. In `.nextflow.log`, `grep localscratch` shows the `nxf-*` collector
    folders there.
 4. In the first task's `.command.run`:

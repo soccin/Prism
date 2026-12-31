@@ -135,15 +135,22 @@ if [ ! -e "$SAVED_INPUT" ]; then
     rm -f "$SAVED_TMP"
 fi
 
-# Never write to the node's /tmp: head job temp files (Nextflow JVM,
-# Singularity image pulls) go to node-local /localscratch.
-# A new folder per run (mktemp), so this works both via sbatch and
-# when run directly (./runOncoanalyser.sh), where SLURM_JOB_ID is
+# Never write to the node's /tmp: it is too small. Temp files go to
+# node-local /localscratch.
+# TMPDIR is /localscratch itself, not a folder under it: sbatch passes
+# the head job's environment to every task, and SLURM logs an error and
+# sets TMPDIR to /tmp if the folder does not exist on the task's node.
+# /localscratch exists on every node. Each task then gets its own
+# folder from beforeScript in conf/iris.config.
+# The Nextflow JVM (NXF_TEMP, -Djava.io.tmpdir) and Singularity image
+# pulls use a new folder per run (mktemp), so this works both via sbatch
+# and when run directly (./runOncoanalyser.sh), where SLURM_JOB_ID is
 # unset or belongs to the interactive session.
 # No automatic cleanup; the folder is left for manual removal.
 mkdir -p /localscratch/soccin/oncoanalyser
 NXF_LOCAL_TMP=$(mktemp -d -p /localscratch/soccin/oncoanalyser head_XXXXXX)
-export TMPDIR=$NXF_LOCAL_TMP
+export TMPDIR=/localscratch
+export NXF_TEMP=$NXF_LOCAL_TMP
 export SINGULARITY_TMPDIR=$NXF_LOCAL_TMP
 export APPTAINER_TMPDIR=$NXF_LOCAL_TMP
 export NXF_OPTS="$NXF_OPTS -Djava.io.tmpdir=$NXF_LOCAL_TMP"
@@ -153,7 +160,7 @@ PRISM_VERSION=$(git -C "$PDIR" describe --always --dirty 2>/dev/null || echo unk
 echo "PRISM=$PDIR ($PRISM_VERSION)"
 echo "INPUT=$INPUT"
 echo "NXF_WORK=$NXF_WORK"
-echo "TMPDIR=$TMPDIR"
+echo "TMPDIR=$TMPDIR (head job temp folder: $NXF_LOCAL_TMP)"
 if [ -n "$SAVED_NOTE" ]; then
     echo "$SAVED_NOTE"
 fi

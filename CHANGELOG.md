@@ -87,6 +87,14 @@ log.
 
 ### Fixed
 
+- `runOncoanalyser.sh`: task logs no longer get SLURM's `error: Unable
+  to create TMPDIR [...]` and `error: Setting TMPDIR to /tmp`. The head
+  job exported its own temp folder as `TMPDIR`, every task job inherited
+  it, and the folder did not exist on the task's node. `TMPDIR` is now
+  `/localscratch`; the head job's temp folder is unchanged and goes to
+  Nextflow and Singularity through `NXF_TEMP`, `-Djava.io.tmpdir`,
+  `SINGULARITY_TMPDIR` and `APPTAINER_TMPDIR`. The `TMPDIR=` line of the
+  job log gives both. Tasks used their own folder before and still do.
 - Cohorts in which no group has a matched normal: `scripts/postOA.R`
   and `scripts/svCohort.R` stopped on them, so they got no SV table and
   no reports. `postOA.R` now writes no germline LINX tables for such a

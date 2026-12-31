@@ -451,8 +451,13 @@ Do not start a pipeline run or submit a job unless the user asks.
    the run proceeds. If the copy cannot be saved (of two runs started
    together only one can save), the script says so and gives the error.
 4. Makes a temp folder with `mktemp` under
-   `/localscratch/soccin/oncoanalyser` and points `TMPDIR`,
+   `/localscratch/soccin/oncoanalyser` and points `NXF_TEMP`,
    `SINGULARITY_TMPDIR`, `APPTAINER_TMPDIR` and `-Djava.io.tmpdir` at it.
+   `TMPDIR` is `/localscratch` itself (user decision 2026-12-31): every
+   task job inherits it, and SLURM logs an error and sets `/tmp` for a
+   `TMPDIR` that does not exist on the task's node. Do not export a
+   folder under `/localscratch/soccin` as `TMPDIR` in a script that
+   submits jobs.
 5. Runs `$PDIR/bin/nextflow run nf-core/oncoanalyser -revision 3.0.0`
    with `conf/genome_GRCh38_hmf.config`, `conf/iris.config` and
    `conf/params.yaml`, always with `-resume`.

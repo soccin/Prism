@@ -96,6 +96,7 @@ if [ ! -x "$PDIR/bin/nextflow" ]; then
 fi
 
 source "$PDIR/conf/ENV.sh"
+export PRISM_DIR=$PDIR    # used in conf/iris.config
 if [ -n "${2:-}" ]; then
     if [ ! -d "$2" ]; then
         echo "WORK_DIR not found: $2" >&2

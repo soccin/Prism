@@ -153,6 +153,12 @@ log. The log is moved to `OUT_DIR/logs/other/` only if every step is
 OK; a failed job leaves it in the project folder. A rerun replaces
 every file it writes.
 
+`cohortReport.sh` stops, and writes no report, if a sample has no Virus
+Interpreter file (user decision 2026-12-31); the pipeline writes that
+file for every tumor, also when it finds no virus.
+`res/prism/cohort/cohort_report.FIX.txt` names the groups and gives the
+steps.
+
 The status line of a step also gives the number of unexpected warning
 lines in its output, if there are any, for example
 `qcCohort         OK (2 unexpected warnings)`. Warnings change neither

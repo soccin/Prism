@@ -90,7 +90,9 @@
 # docs/sv_cohort_filtered.columns.csv (svCohort then writes the new one as
 # sv_cohort_filtered.columns.new.csv, and what differs and how to fix it
 # as sv_cohort_filtered.columns.FIX.txt), if a value does not fit its
-# column's type, if a check of checkSvCohort fails, or if a
+# column's type, if a check of checkSvCohort fails, if a sample has no
+# Virus Interpreter file (cohortReport then writes what to do to
+# ROOT/res/prism/cohort/cohort_report.FIX.txt), or if a
 # report's own checks fail.
 # The Hartwig resource folder (sv_prep_blacklist, unmap_regions,
 # DriverGenePanel) is read from ref_data_hmf_data_path in the newest

@@ -173,8 +173,9 @@ query <- function(vcf, group_id) {
   if (!is.null(attr(out, "status"))) stop("bcftools failed on ", vcf, call. = FALSE)
   if (length(out) == 0) return(NO_RECORDS)
   m <- str_split_fixed(out, "\t", 6)
+  # The bases must stay equal to ALT_BASES in scripts/svCohort.R.
   tibble(group = group_id, id = m[, 1], chrom = m[, 2], pos = as.integer(m[, 3]),
-         orient = if_else(str_detect(m[, 4], "^[ACGTNacgtn]"), "1", "-1"), filter = m[, 5],
+         orient = if_else(str_detect(m[, 4], "^[ACGTNRYSWKMBDHVacgtnryswkmbdhv]"), "1", "-1"), filter = m[, 5],
          mate = na_if(m[, 6], "."))
 }
 has_normal <- !is.na(samples$normal_id) & samples$normal_id != ""

@@ -21,6 +21,8 @@ log.
   submits it for the gridss image (see Fixed).
 - `docs/OUTPUT.md`: every output file of the pipeline and of
   post-processing, what it holds and where it is described.
+- `docs/scripts/testSamplesheetWarning.sh`: tests the samplesheet
+  warning of `runOncoanalyser.sh` with a stub Nextflow.
 
 ### Changed
 
@@ -43,8 +45,10 @@ log.
   `out/logs/other/` only if every step is OK; a failed job leaves it
   in the project folder, where it shows the failure, as
   `qcCohort.sh` and `cohortReport.sh` do. New option `-m MANIFEST` (for
-  `cohortReport.sh`). Partition `cmobic_short`, 3 hours, 4 CPUs. The
-  first job no longer fails by design, and no array job is needed.
+  `cohortReport.sh`). It asks for `cpushort,cmobic_short`, 2 hours, 4
+  CPUs and 16 GB; the longest run so far (66 groups) took 22 minutes,
+  and the most memory used was 6.2 GB. The first job no longer fails by
+  design, and no array job is needed.
 - The summary of `postOA.sh` gives the number of unexpected warning
   lines of each step, if there are any. Warnings change neither the
   status of a step nor the exit code.
@@ -73,7 +77,11 @@ log.
   points to `res/prism/db/sv_cohort_filtered.columns.FIX.txt`, which
   says what differs and why and has the commands to fix it. A new
   column is written into the new list at its place in the VCF header
-  order; before, the next run stopped again on the order.
+  order; before, the next run stopped again on the order. For a VCF key
+  without a column the file names both possible causes (a key first used
+  by this cohort, a new tool version) and what to check before accepting
+  it. If these files are left from an earlier run, a run that completes
+  prints a NOTE that they can be removed.
 - `postOA.sh` prints the last 10 lines of each failed step's output
   after the summary.
 
@@ -130,6 +138,14 @@ log.
   with a message that names the column.
   `checkSvCohort.R` and `svReport.R` still fail on a cohort without
   LINX fusions.
+- `scripts/svCohort.R`: a FORMAT key of the column list that no record
+  of a cohort uses stopped the run with `removed` columns. Its `tumor_*`
+  and `normal_*` columns are now written empty, as for an unused INFO
+  key.
+- `scripts/svCohort.R` stops on a record whose ALT is not a breakend (a
+  symbolic allele such as `<DEL>`, for example) and names the group, the
+  record ID and the file. Before, any ALT that does not start with a
+  base got orientation -1, without a message in the cross-sample sets.
 - `scripts/orangeSnvReport.R` stopped on a variant with more than one
   effect on a transcript when PAVE's order differs from ORANGE's
   (`canonicalImpact_effects`; for example PAVE
@@ -162,7 +178,9 @@ log.
   `docs/scripts/spotCheckSvCohort.R`. The counts took about 3 hours for
   a 14-group cohort, so `postOA.sh` could not finish in its 3 hours,
   and found no split read in the event's own tumor for 49% of its
-  two-breakend PASS events (`docs/prism_methods.md` section 1.4).
+  two-breakend PASS events (`docs/prism_methods.md` section 1.4). The
+  folder `res/prism/db/bam_evidence/` of earlier builds is not used and
+  not removed by any script.
 - SV report: `flag_own_normal`, column `normal_split_reads` and the BAM
   part of `flag_other_patients`. Four flags remain. In the 14-group
   cohort 8,839 instead of 8,697 events are high confidence. The ORANGE

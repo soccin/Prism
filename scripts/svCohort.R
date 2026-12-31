@@ -16,10 +16,11 @@
 # or list field; it then writes the new one as
 # DB/sv_cohort_filtered.columns.new.csv and what differs, why and how to
 # fix it as DB/sv_cohort_filtered.columns.FIX.txt, and writes no table.
-# Neither file is removed by a later run. The columns are those of REF for
-# every cohort: a REF column whose INFO key no record uses, or that
-# describes the normal of a cohort without one, is written empty; a key
-# that is used but has no REF column stops the build.
+# Neither file is removed by a later run; one that completes prints a NOTE
+# if they are still there. The columns are those of REF for every cohort: a
+# REF column whose INFO or FORMAT key no record uses, or that describes the
+# normal of a cohort without one, is written empty; a key that is used but
+# has no REF column stops the build.
 #
 # Rows: every record of PURPLE's purple.sv.vcf.gz of every group (FILTER
 # PASS, PON, INFERRED; nothing is left out), one row per event. The two
@@ -153,11 +154,29 @@ header_fields <- function(header, kind) {
   tibble(key = m[, 2], number = m[, 3], type = m[, 4], description = m[, 5]) |> filter(!is.na(key))
 }
 
-# Breakend orientation from the VCF ALT (breakend notation): 1 if the ALT
-# starts with the reference base (sequence kept on the left), else -1. The
-# same as ESVEE's and LINX's orientation (checked against both).
-alt_orientation <- function(alt) {
-  if_else(str_detect(alt, "^[ACGTNacgtn]"), 1L, -1L)
+# The forms of a breakend ALT: N[chr:pos[, N]chr:pos], ]chr:pos]N and
+# [chr:pos[N for a breakend with a mate, N. and .N for one without. N is
+# one or more bases (the reference base and inserted sequence), IUPAC codes
+# included: a real record has an R in its inserted sequence.
+ALT_BASES <- "[ACGTNRYSWKMBDHVacgtnryswkmbdhv]+"
+ALT_MATE <- "(\\[[^\\[\\]]+:[0-9]+\\[|\\][^\\[\\]]+:[0-9]+\\]|\\.)"
+ALT_RE <- str_glue("^({ALT_BASES}{ALT_MATE}|{ALT_MATE}{ALT_BASES})$")
+
+# Breakend orientation from the VCF ALT: 1 if the ALT starts with a base
+# (sequence kept on the left), else -1. The same as ESVEE's and LINX's
+# orientation (build_group() and the LINX join check it for the events;
+# nothing checks it for the cross-sample sets). An ALT of any other form has
+# no orientation and stops the run. FILE, GROUP_ID and ID are for the message.
+alt_orientation <- function(alt, id, group_id, file) {
+  bad <- which(!coalesce(str_detect(alt, ALT_RE), FALSE))
+  if (length(bad) > 0) {
+    stop(
+      str_glue("{group_id}: {length(bad)} records whose ALT is not a breakend, e.g. record ID {id[bad[1]]}, ",
+               "ALT '{str_trunc(coalesce(alt[bad[1]], ''), 60)}', in {file}"),
+      call. = FALSE
+    )
+  }
+  if_else(str_detect(alt, str_glue("^{ALT_BASES}")), 1L, -1L)
 }
 
 # INFO strings to one column per key (info_<KEY>); flags get "true".
@@ -225,10 +244,10 @@ PAIRS <- tribble(
 )
 
 # The table has the columns of the reference dictionary for every cohort.
-# REF_FIELDS: the VCF fields (info_<KEY>, normal_<KEY>) the reference
-# columns are made from: the column name without start_/end_ and, for a
-# fixed pair, without the part. build_group() adds those a VCF has no value
-# for as empty columns.
+# REF_FIELDS: the VCF fields (info_<KEY>, tumor_<KEY>, normal_<KEY>) the
+# reference columns are made from: the column name without start_/end_ and,
+# for a fixed pair, without the part. build_group() adds those a VCF has no
+# value for as empty columns.
 dict_ref <- read_csv(
   dict_ref_file, col_types = cols(.default = col_character()), na = character(),
   show_col_types = FALSE, lazy = FALSE, trim_ws = FALSE
@@ -257,7 +276,8 @@ linx <- c("svs", "clusters", "links", "breakend", "fusion", "drivers") |>
 # VCF header.
 build_group <- function(group_id, sample_id, normal_id, run_mode, ...) {
   g_dir <- path(out_dir, group_id)
-  vcf <- read_vcf(path(g_dir, "purple", str_c(sample_id, ".purple.sv.vcf.gz")))
+  vcf_file <- path(g_dir, "purple", str_c(sample_id, ".purple.sv.vcf.gz"))
+  vcf <- read_vcf(vcf_file)
 
   body <- vcf$body
   sample_cols <- setdiff(names(body), c("CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT"))
@@ -269,9 +289,10 @@ build_group <- function(group_id, sample_id, normal_id, run_mode, ...) {
     stop(str_glue("{group_id}: more than two samples in the PURPLE SV VCF"), call. = FALSE)
   }
 
+  orient <- as.character(alt_orientation(body$ALT, body$ID, group_id, vcf_file))
   bnd <- body |>
     transmute(
-      id = ID, chrom = CHROM, pos = POS, orient = as.character(alt_orientation(ALT)),
+      id = ID, chrom = CHROM, pos = POS, orient = .env$orient,
       ref = REF, alt = ALT, qual = QUAL, filter = FILTER, vcf_order = as.character(row_number())
     ) |>
     bind_cols(
@@ -280,15 +301,12 @@ build_group <- function(group_id, sample_id, normal_id, run_mode, ...) {
       if (length(other_cols) == 1) format_wide(body$FORMAT, body[[other_cols]], "normal_")
     )
   # Fields of reference columns that this VCF defines but has no value for:
-  # an INFO key that no record uses, or every FORMAT key of the normal in a
-  # tumor-only group. Added empty, so the columns do not depend on the data.
-  # A key without a reference column is not added.
+  # an INFO or FORMAT key that no record uses, or every FORMAT key of the
+  # normal in a tumor-only group. Added empty, so the columns do not depend
+  # on the data. A key without a reference column is not added.
   info_keys <- header_fields(vcf$header, "INFO")$key
   format_keys <- header_fields(vcf$header, "FORMAT")$key
-  fillable <- c(
-    str_c("info_", info_keys),
-    if (length(other_cols) == 0) str_c("normal_", format_keys)
-  )
+  fillable <- c(str_c("info_", info_keys), str_c("tumor_", format_keys), str_c("normal_", format_keys))
   empty_cols <- fillable |> intersect(REF_FIELDS) |> setdiff(names(bnd))
   bnd[empty_cols] <- NA_character_
   if (length(empty_cols) > 0) {
@@ -656,9 +674,11 @@ events <- add_point_cols(events, region)
 log_msg("cross-sample sets")
 read_breakends <- function(file, group_id) {
   b <- read_vcf(file)$body
+  # Not inside tibble(): there group_id is a column, one value per record.
+  orient <- as.character(alt_orientation(b$ALT, b$ID, group_id, file))
   tibble(
     group_id = group_id, id = b$ID, chrom = b$CHROM, pos = as.integer(b$POS),
-    orient = as.character(alt_orientation(b$ALT)), filter = b$FILTER,
+    orient = orient, filter = b$FILTER,
     mate = str_match(b$INFO, "(?:^|;)MATEID=([^;]+)")[, 2]
   )
 }
@@ -1698,9 +1718,18 @@ fix_text <- function() {
     ),
     if (data_cause) {
       c(
-        "Cause: records of this cohort use a VCF key that no cohort used",
-        "before. Nothing is wrong with the data or the run. A new column must",
-        "be accepted once, by hand."
+        "Cause: the only differences are VCF keys that records of this cohort",
+        "use and that have no column in the list. Either this is the first",
+        "cohort to use them, or a new version of PURPLE or ESVEE writes them.",
+        "The script cannot tell which. Check before you accept them:",
+        "  - The tool versions of this run, in",
+        str_glue("      {path(out_dir, 'pipeline_info')}/*_versions.yml"),
+        "    against those the list was made with, in the section Software of",
+        str_glue("      {path(prism_dir, 'docs', 'prism_methods.md')}"),
+        "  - The type and list_sep of the new rows in",
+        str_glue("      {new_ref_file}"),
+        "    They follow Type and Number of the key in the VCF header. Check",
+        "    that the values in the VCF have that form."
       )
     } else if (order_only) {
       c(
@@ -1737,7 +1766,10 @@ fix_text <- function() {
     "  4. Submit postOA.sh again, with the same arguments as before:",
     str_glue("       cd {path_dir(out_dir)}"),
     str_glue("       sbatch {prism_dir}/postOA.sh"),
-    if (data_cause) c("", "Other cohorts are not affected; they get the new columns, empty.")
+    if (data_cause) {
+      c("", "Other cohorts whose VCF headers define these keys get the new columns too,",
+        "empty if no record uses them.")
+    }
   )
 }
 
@@ -1759,6 +1791,11 @@ if (length(differences) > 0) {
   )
 }
 log_msg("  column dictionary equals the reference {dict_ref_file}")
+old_files <- c(fix_file, new_ref_file) |> keep(file_exists)
+if (length(old_files) > 0) {
+  log_msg("  NOTE: from an earlier run that stopped at the column list, not used and can be removed: ",
+          "{str_c(old_files, collapse = ', ')}")
+}
 
 # Written without quoting, so every reader sees the values as they are; a
 # value with a tab, newline or double quote would need quoting: stop.

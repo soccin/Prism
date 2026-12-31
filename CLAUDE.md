@@ -35,6 +35,7 @@ sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]  # cohort report into res
 sbatch ./Prism/scripts/popSvSites.sh [TRACK_DIR]        # once per cluster, after fetchTracks.sh: reduce the population SV VCFs to sites.tsv.gz
 sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]  # the whole post-processing in one job (qcCohort.sh, cohortReport.sh, cohort tables into res/prism/db/, SV table checked, the six reports); ends with one status line per step; under 3 minutes for one group, about 10 minutes for 14
 sbatch ./Prism/docs/scripts/countVcfFilters.sh OUT_DIR RESULT_DIR  # VCF record counts by FILTER along each calling chain (docs/ACTUAL_METHODS.md)
+./Prism/docs/scripts/testSamplesheetWarning.sh PRISM_DIR TEST_ROOT  # test the samplesheet warning of runOncoanalyser.sh with a stub Nextflow, after a change to it; TEST_ROOT must not exist and lies outside the repo; about 12 seconds
 Rscript --vanilla Prism/docs/scripts/checkLinx.R [OUT_DIR]  # recheck the LINX rows of docs/ACTUAL_METHODS.md
 Rscript --vanilla Prism/docs/scripts/checkSvCohort.R [OUT_DIR] [DB_DIR] [HMF_DIR]  # rebuild the sources from sv_cohort_filtered and compare; recompute gene roles and fusion genes; check the Parquet copy (postOA.sh step 4)
 Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR  # recompute the derived columns of a random sample by a second method (as a job: about 9 minutes)
@@ -139,9 +140,10 @@ rules below.
    `sv_cohort_filtered.columns.FIX.txt` with the differences, the cause
    and the commands; the error message only points to it. The
    columns are those of the reference for every cohort: a reference
-   column whose INFO key no record uses, or whose sample does not exist
-   (`normal_*` without a matched normal), is written empty, and a used
-   key outside the reference stops the run. The section "unpack,
+   column whose INFO or FORMAT key no record uses, or whose sample does
+   not exist (`normal_*` without a matched normal), is written empty, and
+   a used key outside the reference stops the run. An ALT that is not a
+   breakend also stops it. The section "unpack,
    deduplicate, event-level columns" reshapes it for analysis (user
    decisions), each rule checked on every row: exact duplicate columns
    dropped (ESVEE columns repeating VCF fields, StrandBias = FORMAT SB
@@ -389,7 +391,8 @@ bash -n Prism/postOA.sh
 bash -n Prism/scripts/fetchTracks.sh
 bash -n Prism/scripts/popSvSites.sh
 bash -n Prism/docs/scripts/countVcfFilters.sh
-shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/scripts/buildSifImage.sh Prism/docs/scripts/countVcfFilters.sh
+bash -n Prism/docs/scripts/testSamplesheetWarning.sh
+shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh Prism/qcCohort.sh Prism/cohortReport.sh Prism/postOA.sh Prism/scripts/fetchTracks.sh Prism/scripts/popSvSites.sh Prism/scripts/buildSifImage.sh Prism/docs/scripts/countVcfFilters.sh Prism/docs/scripts/testSamplesheetWarning.sh
 Rscript --vanilla -e "for (f in c('Prism/scripts/makeOncoanalyserInput.R', 'Prism/scripts/cohortReport.R', 'Prism/scripts/postOA.R', 'Prism/scripts/svCohort.R', 'Prism/docs/scripts/checkLinx.R', 'Prism/docs/scripts/checkSvCohort.R', 'Prism/docs/scripts/spotCheckSvCohort.R', 'Prism/scripts/svReport.R', 'Prism/scripts/orangeSvReport.R', 'Prism/scripts/orangeCnvReport.R', 'Prism/scripts/prismCnvReport.R', 'Prism/scripts/orangeSnvReport.R', 'Prism/scripts/prismSnvReport.R', 'Prism/examples/readSvCohort.R')) invisible(parse(f))"
 Rscript --vanilla -e "for (f in Sys.glob('Prism/docs/dbScheme/scripts/*.R')) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py

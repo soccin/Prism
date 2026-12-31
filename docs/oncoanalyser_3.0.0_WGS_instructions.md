@@ -684,6 +684,10 @@ at most 50 characters); `manifest` and `glossary` have fixed widths
   is missing from the manifest or listed twice, or if a `sample_class`
   is empty. Manifest rows of samples that are not in the run are
   dropped without a message.
+- The run also stops, and writes no report, if a sample has no Virus
+  Interpreter file (`virusinterpreter/<sample>.virus.annotated.tsv`).
+  `res/prism/cohort/cohort_report.FIX.txt` then names the groups and
+  gives the steps.
 - `matched_normal` is PURPLE's `runMode` (`TUMOR_GERMLINE`).
 - `qc` lists the QSEE measures with status WARN or FAIL.
 - DPYD status is from PEACH, which needs the normal; samples without

@@ -65,10 +65,11 @@ So there are two files, with two jobs:
 
 | File | Job | Who reads it |
 |---|---|---|
-| `res/prism/db/sv_cohort_filtered.parquet` (the SV table, 399 columns, `postOA.sh`) | Evidence store: every PURPLE SV record with everything PURPLE, ESVEE and LINX wrote for it, plus the evidence Prism computes (other patients, population sets, region tracks) | Analysts; this script |
+| `res/prism/db/sv_cohort_filtered.parquet` (the SV table, 401 columns, `postOA.sh`) | Evidence store: every PURPLE SV record with everything PURPLE, ESVEE and LINX wrote for it, plus the evidence Prism computes (other patients, population sets, region tracks) | Analysts; this script |
 | `res/prism/sv/prism_sv_report.xlsx` (this report) | The answer: events, genes, fusions, with a stated confidence rule | Biologists, clinicians |
 
-The report reads only the SV table. Its gene and fusion columns could
+The report reads the SV table and, for the number of groups and
+normals, `samples.tsv` next to it. Its gene and fusion columns could
 have been taken from the LINX files directly; its flags could not,
 because three of the four flags use evidence that only Prism computes.
 
@@ -442,8 +443,11 @@ and a protein-coding gene in a gene column (section 3).
 | `flag_linx_artifact` | LINX puts the event in a cluster of category ARTIFACT | `linx_cluster_category` = ARTIFACT | LINX |
 | `flag_region` | a breakend in a low-mappability or blacklisted region | `{start,end}_region_{giab_lowmappability,encode_blacklist,hmf_sv_prep_blacklist,hmf_unmap}` TRUE | Prism region tracks (`svCohort.R`, `fetchTracks.sh`) |
 
-An empty value (for example the population match of a one-breakend
-event) counts as not set. The exact
+An empty value of an SV table column (for example the population match
+of a one-breakend event) counts as not found. One flag can itself be
+empty: in a cohort of one group `flag_other_patients` is not defined
+(6.2). `n_flags` then counts the other three flags, and an event is
+high confidence when none of those three is set. The exact
 definitions of the SV table columns are in `prism_methods.md`
 section 1.2; the essentials follow.
 
@@ -472,6 +476,25 @@ Positions only are compared: no confidence interval, homology or
 inserted sequence. A real event that occurs at the same position in
 several tumors is flagged as well. `other_patients_with_event` lists
 the groups found by the two-breakend match only. Set on 3,356 events.
+
+What the flag can say depends on the cohort (user decisions of
+2026-12-30):
+
+- **One group.** There is no other patient, so the flag is not defined.
+  It is empty for every event, neither TRUE nor FALSE; it does not
+  count in `n_flags` and is not used for `high_confidence`. Its row on
+  the `rule` sheet says so and has no counts, and the high-confidence
+  definition there names the three tests that ran. The same events are
+  high confidence as before this change, when the flag was FALSE.
+- **Several groups, none with a normal.** The flag is TRUE or FALSE
+  from the other groups' somatic calls alone; there are no germline
+  calls. FALSE does not say that the event is absent from other
+  patients' normal samples.
+- **Several groups, one with a normal.** The same holds for the events
+  of the group with the normal: no other group has germline calls.
+
+The `rule` sheet gives the number of groups and of groups with a normal
+that were compared.
 
 ### 6.3 `flag_population`
 
@@ -584,6 +607,10 @@ events as now.
   `flag_population`. These events face fewer tests, so "no flag" means
   less for them: high confidence is 7,131 of 14,961 events in
   tumor-only groups and 1,708 of 5,229 in matched groups.
+- In a cohort of one group no test compares an event with another
+  patient (6.2), so "no flag" rests on three tests and a recurrent
+  artifact is not caught. In a cohort without a normal, or for the
+  only group with one, the comparison is with somatic calls only.
 - Until 2026-12-30 Prism counted reads in every BAM at every breakend
   (the BAM recount). It was removed because it took 3 to 16 minutes per
   BAM and found no split read in the event's own tumor for about half of
@@ -805,7 +832,8 @@ reports) runs four steps into `res/prism/db/`:
    fields equal on both breakends stored once per event), checking each
    step on every row. It compares the column dictionary with the
    reviewed copy `docs/sv_cohort_filtered.columns.csv`; if they differ
-   it writes the new one as `sv_cohort_filtered.columns.new.csv` and
+   it writes the new one as `sv_cohort_filtered.columns.new.csv`, and
+   the cause and the remedy as `sv_cohort_filtered.columns.FIX.txt`, and
    stops, writing neither the table nor `sv_cohort_filtered.columns.tsv`
    (both are written only after the check passes).
 3. **`scripts/tsvToParquet.py`** writes the typed Parquet copy, types
@@ -832,6 +860,9 @@ the list columns (`sv_flatten()` joins every list with `|`).
 - if a column it reads is missing from the SV table (in the region
   test a missing column would otherwise count as "not in the track"),
   or an event has no FILTER value;
+- if a group of the SV table is not in `samples.tsv`, or
+  `flag_other_patients` is empty for an event of a cohort with other
+  groups, or not empty in a cohort of one group;
 - if a PASS event is not in LINX, or `event_key` is not unique;
 - if the LINX transcript lists do not unpack to one row per
   `breakend.tsv` row, or hold a missing `gene`, `canonical`,
@@ -975,7 +1006,7 @@ gene (`events_hc` 6,286 instead of 6,211).
 ## 10. Issues we had making it
 
 1. **The SV table was taken for the deliverable.** It had 458 columns
-   (399 since 2026-12-30) and nothing said which ones answer which
+   (401 since 2026-12-30) and nothing said which ones answer which
    question. This report and this document state the purpose: the table
    is the evidence store, the report the answer.
 2. **No "closest gene".** The first request was the nearest gene to
@@ -1170,7 +1201,8 @@ In the data sheets the ORANGE fields come first, as ORANGE wrote them
 
 - `somatic_breakends`: `event_key`, `vcf_filter`, `breakend_side`
   (start or end of the event), `in_sv_report`, and from the SV report
-  `high_confidence`, `n_flags` and the four `flag_*` columns.
+  `high_confidence`, `n_flags` and the four `flag_*` columns
+  (`flag_other_patients` is empty in a cohort of one group; 6.2).
 - `fusions`: the LINX `fivePrimeCoords` and `threePrimeCoords`, then for
   each end the event (`event_key_5p`, `_3p`), its FILTER, whether it is
   in the SV report, `high_confidence` and the flags set (`flags_5p`,
@@ -1220,6 +1252,13 @@ The run stops, naming the problem, if:
 A record list that is empty in every sample (no fusion, somatic
 breakend or germline breakend in the cohort) gives a sheet with the
 ORANGE 5.0.1 fields and no rows; every check still runs.
+
+In a cohort without a matched normal there are no stacked germline LINX
+tables (`postOA.R` writes none), so the script reads none. Sheet
+`germline_breakends` has its columns and no rows, and the
+`germline_breakends` count of every sample is empty, as is `records` of
+the `about` row `germline_breakends`. With at least one matched group a
+missing germline table stops the run.
 
 These checks also test, on every run, the reading of the ORANGE code
 in 13.1.

@@ -9,7 +9,9 @@
 # the tool wrote them: no row is left out and no value is changed or
 # reformatted. A table is written only if every file it needs is there,
 # has the same header as the others and has as many fields on each line
-# as in its header; otherwise the script stops. So far: LINX.
+# as in its header; otherwise the script stops. The germline tables need
+# the files of the groups with a matched normal; in a cohort without one
+# they are not written. So far: LINX.
 
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -249,9 +251,15 @@ if (nrow(missing) > 0) {
   stop(nrow(missing), " LINX files missing (listed above)", call. = FALSE)
 }
 
+# A germline table of a cohort without a matched normal has no input file,
+# so not even a header: it is not written (user decision 2026-12-30).
 row_counts <- linx_tables |>
   pmap(\(mode, table, name, file, ...) {
     files <- linx_files |> filter(.data$mode == .env$mode, .data$table == .env$table)
+    if (nrow(files) == 0) {
+      log_msg("LINX {mode} {table}: no group with a matched normal: not written")
+      return(tibble(group_id = character(), name = character(), rows = integer()))
+    }
     counts <- stack_table(files, path(res_dir, file))
     log_msg("LINX {mode} {table}: {nrow(files)} groups, {sum(counts$rows)} rows -> {file}")
     counts |> transmute(group_id, name = .env$name, rows)
@@ -267,7 +275,10 @@ samples |>
 samples |>
   select(group_id, sample_id, run_mode) |>
   left_join(
-    row_counts |> pivot_wider(names_from = name, values_from = rows),
+    # Every table has its column, also one that was not written.
+    row_counts |>
+      mutate(name = factor(name, levels = linx_tables$name)) |>
+      pivot_wider(names_from = name, values_from = rows, names_expand = TRUE),
     by = "group_id"
   ) |>
   write_tsv(path(res_dir, "rows_per_sample.tsv"), na = "")
@@ -293,10 +304,16 @@ manifest <- bind_rows(
   ),
   linx_tables |>
     left_join(table_totals, by = "name") |>
+    mutate(
+      # A table that was not written has 0 groups, and no number of rows:
+      # empty, not 0 (user decision 2026-12-30).
+      not_written = if_else(is.na(groups), "Not written: no group has a matched normal. ", ""),
+      groups = replace_na(groups, 0L)
+    ) |>
     transmute(
       file, tool = "LINX", mode, groups, rows, source,
       description = str_c(
-        description, " Columns: group_id, sample_id, then those of the ",
+        not_written, description, " Columns: group_id, sample_id, then those of the ",
         "LINX file (see the LINX README)."
       )
     )
@@ -304,4 +321,4 @@ manifest <- bind_rows(
   relocate(file, tool, mode, groups, rows, source, description)
 write_tsv(manifest, path(res_dir, "manifest.tsv"), na = "")
 
-log_msg("Done: {nrow(linx_tables)} LINX tables in {data_dir}")
+log_msg("Done: {nrow(table_totals)} LINX tables in {data_dir}")

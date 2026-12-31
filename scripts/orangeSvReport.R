@@ -107,8 +107,23 @@ germline <- pick_or_empty("germline", EMPTY_BREAKENDS)
 
 lx_fusion <- read_tab("linx_somatic_fusion.tsv.gz")
 lx_bnd <- read_tab("linx_somatic_breakend.tsv.gz")
-lx_gbnd <- read_tab("linx_germline_breakend.tsv.gz")
-lx_gdis <- read_tab("linx_germline_disruption.tsv.gz")
+# Without a matched normal in the cohort postOA.R writes no germline tables:
+# tables with no rows and the columns read below. With one, a missing file
+# stops the run.
+no_rows <- \(cols) map(set_names(cols), \(x) character()) |> as_tibble()
+if (any(samples$has_normal)) {
+  lx_gbnd <- read_tab("linx_germline_breakend.tsv.gz")
+  lx_gdis <- read_tab("linx_germline_disruption.tsv.gz")
+} else {
+  message("no group with a matched normal: no germline tables to read")
+  lx_gbnd <- no_rows(c("sample_id", "id", "svId", "gene", "transcriptId", "reportedStatus"))
+  lx_gdis <- no_rows(c(
+    "sample_id", "svId", "gene", "chromosomeStart", "positionStart", "orientStart", "chromosomeEnd",
+    "positionEnd", "orientEnd", "filter", "qualScore", "germlineFragments", "germlineReferenceFragmentsStart",
+    "germlineReferenceFragmentsEnd", "tumorFragments", "tumorReferenceFragmentsStart",
+    "tumorReferenceFragmentsEnd"
+  ))
+}
 
 # Each ORANGE breakend is the REPORTED breakend.tsv row with its id, and
 # no REPORTED row is left out.
@@ -165,10 +180,12 @@ events <- read_csv(path(sv_dir, "prism_sv_events.csv"), show_col_types = FALSE, 
 if (!setequal(events$event_key, sv$event_key[sv$filter == "PASS"])) {
   fail(path(sv_dir, "prism_sv_events.csv"), " does not hold the PASS events of the SV table: rerun svReport.R")
 }
+# flag_other_patients is empty (not defined) in a cohort of one group; flags
+# names the flags that are TRUE.
 flag_cols <- c("flag_other_patients", "flag_population", "flag_linx_artifact", "flag_region")
 report_cols <- events |>
   transmute(event_key, in_sv_report = TRUE, high_confidence, n_flags, across(all_of(flag_cols)),
-            flags = pmap_chr(pick(all_of(flag_cols)), \(...) join_set(str_remove(flag_cols[c(...)], "^flag_"))))
+            flags = pmap_chr(pick(all_of(flag_cols)), \(...) join_set(str_remove(flag_cols[c(...) %in% TRUE], "^flag_"))))
 
 to_event <- \(df, svid) {
   df |>
@@ -248,7 +265,7 @@ about <- tribble(
   "source", "ORANGE 5.0.1 JSON, OUT_DIR/<group>/orange/<sample>.orange.json, section linx. One row per record, with the fields as ORANGE wrote them; the columns after them are added by this report (see glossary). Source code read at tag orange-v5.0.1.", NA, NA, NA, NA,
   "fusions", "LINX somatic fusion.tsv rows with reported true (LinxDataLoader.loadFusions). The run checks that the JSON holds exactly these rows.", nrow(fusions_out), nrow(fus_ev), sum(fus_ev$in_sv_report), sum(fus_ev$high_confidence %in% TRUE),
   "somatic_breakends", "LINX somatic breakend.tsv rows with reportedStatus REPORTED (LinxBreakendInterpreter.buildSomaticBreakends). LINX sets REPORTED only on a disruptive breakend in a driver gene panel gene with disruption reporting on, on its canonical or listed transcript. The run checks that the JSON holds exactly these rows.", nrow(somatic_out), nrow(som_ev), sum(som_ev$in_sv_report), sum(som_ev$high_confidence %in% TRUE),
-  "germline_breakends", "LINX germline breakend.tsv rows with reportedStatus REPORTED (LinxBreakendInterpreter.buildGermlineBreakends). Null in the JSON of tumor-only groups, which have no germline LINX run. Germline SVs are not in the SV table or the SV report.", nrow(germline_out), NA, NA, NA,
+  "germline_breakends", "LINX germline breakend.tsv rows with reportedStatus REPORTED (LinxBreakendInterpreter.buildGermlineBreakends). Null in the JSON of tumor-only groups, which have no germline LINX run. Germline SVs are not in the SV table or the SV report.", if (any(samples$has_normal)) nrow(germline_out) else NA_integer_, NA, NA, NA,
   "vcf_filter", as.character(str_glue("ORANGE tests no SV FILTER value: its SVs are those LINX analyzed, somatic FILTER PASS or INFERRED (PON records are not analyzed) and germline PASS or PON. LINX never marks a breakend of an inferred SV disruptive, so it is never REPORTED. This run: events of somatic breakends and fusions with a FILTER other than PASS: {n_distinct(c(som_ev$event_key[som_ev$vcf_filter != 'PASS'], fus_ev$event_key[fus_ev$vcf_filter != 'PASS']))}.")), NA, NA, NA, NA,
   "link", "Somatic breakends and fusion ends are placed on SV table events by sample and LINX svId (each SV table event analyzed by LINX has one svId per sample). Fusions are matched to their LINX fusion.tsv row on sample, transcripts, fused exons, reported type, phase and chain links; the 5' and 3' breakends of that row give the two events (the same event if one SV makes the fusion). Germline breakends are matched to the LINX germline disruption.tsv row on sample, svId and gene.", NA, NA, NA, NA
 )
@@ -294,7 +311,7 @@ glossary_text <- c(
   event_key_5p = "Added: event_key of the SV table event (sample_id:VCF ID of its start breakend) holding the fusion's 5' breakend.",
   vcf_filter_5p = "Added: PURPLE somatic SV VCF FILTER of that event (SV table filter).",
   in_sv_report_5p = "Added: TRUE if that event is in the SV report (prism_sv_report.xlsx, PASS events only).",
-  high_confidence_5p = "Added: SV report high_confidence of that event (no flag set); empty if not in the SV report.",
+  high_confidence_5p = "Added: SV report high_confidence of that event (no flag set, among the flags that are defined); empty if not in the SV report.",
   flags_5p = "Added: SV report flags set on that event, without the flag_ prefix, joined with ;. Empty: no flag, or not in the SV report.",
   event_key_3p = "Added: as event_key_5p, for the 3' breakend.",
   vcf_filter_3p = "Added: as vcf_filter_5p, for the 3' breakend's event.",
@@ -328,9 +345,9 @@ glossary_text <- c(
   vcf_filter = "Added. somatic_breakends: PURPLE somatic SV VCF FILTER of the event (SV table filter). germline_breakends: LINX germline disruption.tsv filter of the SV.",
   breakend_side = "Added: which end of the SV table event the breakend is (start or end), by chromosome, position and orientation.",
   in_sv_report = "Added: TRUE if the event is in the SV report (prism_sv_report.xlsx, PASS events only).",
-  high_confidence = "Added: SV report high_confidence (no flag set); empty if not in the SV report.",
-  n_flags = "Added: SV report n_flags (0 to 4); empty if not in the SV report.",
-  flag_other_patients = "Added: SV report flag_other_patients (definition: prism_sv_report.xlsx sheet rule).",
+  high_confidence = "Added: SV report high_confidence (no flag set, among the flags that are defined); empty if not in the SV report.",
+  n_flags = "Added: SV report n_flags, the number of flags set (0 to 4; 0 to 3 where flag_other_patients is not defined); empty if not in the SV report.",
+  flag_other_patients = "Added: SV report flag_other_patients (definition: prism_sv_report.xlsx sheet rule). Empty if not in the SV report, and for every event of a cohort of one group, where the flag is not defined.",
   flag_population = "Added: SV report flag_population (definition: prism_sv_report.xlsx sheet rule).",
   flag_linx_artifact = "Added: SV report flag_linx_artifact (definition: prism_sv_report.xlsx sheet rule).",
   flag_region = "Added: SV report flag_region (definition: prism_sv_report.xlsx sheet rule).",
@@ -359,7 +376,8 @@ glossary_text <- c(
   # about
   item = "Record type or term described on that row.",
   definition = "Definition of the item.",
-  records = "Number of ORANGE records of that type, all samples.",
+  records = str_c("Number of ORANGE records of that type, all samples.",
+                  if (any(samples$has_normal)) "" else " Empty for germline_breakends: no group has a matched normal."),
   events = "Number of distinct SV table events behind them.",
   events_in_sv_report = "Number of those events in the SV report.",
   events_high_confidence = "Number of those events that are high confidence in the SV report.",

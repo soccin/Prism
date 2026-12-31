@@ -44,6 +44,8 @@
 # The status line gives the number of unexpected warning lines the step
 # printed, if there are any (WARNING_RE and EXPECTED_RE below). Warnings
 # change neither the status of the step nor the exit code of the job.
+# After the status lines the last 10 lines of the output of each failed
+# step are printed again, so the end of the job log shows the errors.
 # Run it from the project directory, as a job or on a compute node:
 #   sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
 #   ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
@@ -72,7 +74,8 @@
 #                        fusion, drivers, driver_catalog
 #   data/linx_germline_<table>.tsv.gz
 #                        groups with a matched normal: svs, breakend,
-#                        disruption, clusters, links, driver_catalog
+#                        disruption, clusters, links, driver_catalog.
+#                        Not written if no group has one
 # Each data table has the columns group_id and sample_id, then the
 # columns of the LINX file (see the LINX README). LINX's neoepitope and
 # vis_* files are not aggregated. A step fails if a file is missing, if
@@ -85,9 +88,10 @@
 # @<region>_<3' gene>, if an unpacking step finds a row that breaks its
 # assumption, if the column dictionary differs from its reference copy
 # docs/sv_cohort_filtered.columns.csv (svCohort then writes the new one as
-# sv_cohort_filtered.columns.new.csv to review and copy over the
-# reference), if a value does not fit its column's type, if a check of
-# checkSvCohort fails, or if a report's own checks fail.
+# sv_cohort_filtered.columns.new.csv, and what differs and how to fix it
+# as sv_cohort_filtered.columns.FIX.txt), if a value does not fit its
+# column's type, if a check of checkSvCohort fails, or if a
+# report's own checks fail.
 # The Hartwig resource folder (sv_prep_blacklist, unmap_regions,
 # DriverGenePanel) is read from ref_data_hmf_data_path in the newest
 # OUT_DIR/pipeline_info/params_*.json.
@@ -382,6 +386,15 @@ for name in "${STEPS[@]}"; do
 done
 echo "Tables in $RES_DIR"
 echo "Logs in $LOG_DIR"
+
+# The end of each failed step's output, so the error is at the end of the
+# job log and not only in the middle of it.
+for name in "${STEPS[@]}"; do
+    [[ ${STATUS[$name]} == FAILED* ]] || continue
+    echo
+    echo "==== $name: ${STATUS[$name]}, the last 10 lines of its output"
+    tail -n 10 "$TMP_DIR/$name.log"
+done
 
 # Move this job's SLURM log (#SBATCH -o, in the submit folder) to LOG_DIR
 # only if every step is OK. A failed job, or one stopped by a check above,

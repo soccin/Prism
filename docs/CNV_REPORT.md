@@ -244,6 +244,15 @@ A JSON list that is empty in every sample (a cohort with no somatic or
 germline gain or deletion, or no arm gain or loss) gives a sheet with
 no rows; every check still runs, on 0 records.
 
+In a cohort without a matched normal there are no
+`driver.catalog.germline.tsv` and `germline_amp_del.tsv` files, so the
+script reads none. Sheet `germline_gains_dels` has its columns and no
+rows. Nothing was counted, so the germline counts are empty, not 0: in
+sheet `samples` for every sample, and `records` of the `about` row
+`germline_gains_dels`; the `about` texts say that no group has a
+matched normal. With at least one matched group a missing germline file
+stops the run.
+
 The run stops, naming the problem, if:
 
 - a sample's JSON is missing, or its `sampleId` differs from

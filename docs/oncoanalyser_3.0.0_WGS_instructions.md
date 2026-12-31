@@ -719,7 +719,8 @@ covers the LINX tables:
   (`linx/somatic_annotations/<sample_id>.linx.<table>.tsv`)
 - germline, groups with a matched normal: `svs`, `breakend`,
   `disruption`, `clusters`, `links`, `driver_catalog`
-  (`linx/germline_annotations/<sample_id>.linx.germline.<table>.tsv`)
+  (`linx/germline_annotations/<sample_id>.linx.germline.<table>.tsv`);
+  not written if no group has a matched normal
 
 LINX's `neoepitope` (input to NEO) and `vis_*` (input to the LINX
 plots) files are not aggregated. Which SVs LINX reads from PURPLE, and
@@ -761,8 +762,10 @@ the same table as `sv_cohort_filtered.parquet`, the file to analyze:
   `sv_prep_blacklist` and `unmap_regions`); the number and list of
   other groups with a breakend at the same position, or within 50 bases,
   with the same orientation, in their PURPLE somatic, PURPLE germline
-  and ESVEE unfiltered calls (`xs_*`), and the number of such
-  breakends in the group's own germline file (`own_germline_*`); the
+  and ESVEE unfiltered calls (`xs_*`; a count is 0 if a search found
+  nothing and empty if there was no other group to search), and the
+  number of such breakends in the group's own germline file
+  (`own_germline_*`); the
   driver gene panel role (ONCO, TSG) of each LINX breakend gene
   (`gene_role`, a list aligned with `linx_bnd_gene`); and the number of
   population SV sites with a breakpoint within 100 bases, with their
@@ -801,9 +804,9 @@ the same table as `sv_cohort_filtered.parquet`, the file to analyze:
 description (from the VCF header where it has one), type, list
 separator and count column, and its number of non-empty values. It must
 equal the reviewed copy `docs/sv_cohort_filtered.columns.csv` (without
-the counts); otherwise the build stops before writing the table and
-writes the new dictionary as `sv_cohort_filtered.columns.new.csv` to
-review and copy over the reference. The columns are the same for every
+the counts); otherwise the build stops before writing the table (see
+"The run stopped at the column list" at the end of this section). The
+columns are the same for every
 cohort: a reference column whose INFO key no record uses, or the
 `normal_*` columns when no group has a matched normal, are empty; a
 key that a record uses but the reference lacks stops the build.
@@ -842,7 +845,8 @@ fusions come from LINX; four flags mark evidence that an event may not
 be a real tumor event (the same event in another group's calls, a
 population SV site matching both breakpoints, a LINX ARTIFACT cluster,
 a low-mappability or blacklisted region), and events with no flag are
-the high-confidence set. `recurrent_gene` counts, for each fusion
+the high-confidence set. In a cohort of one group the first flag is not
+defined (empty), and the other three decide. `recurrent_gene` counts, for each fusion
 partner gene (any biotype), the tumors with an in-frame coding fusion of
 it and with any fusion of it, each gene once per tumor. The other
 summary sheets keep protein-coding genes only (by the Ensembl biotype of
@@ -934,6 +938,27 @@ protein-coding gene, with PURPLE's REPORTED flag as the column
 `driver` instead of a filter. It stops unless PURPLE's REPORTED flags
 and catalog MUTATION rows are what PURPLE's rules give. No germline
 variants in either. `docs/SNV_REPORT.md` describes both.
+
+**The run stopped at the column list.** The summary of `postOA.sh`
+shows `svCohort FAILED`, and below it `the SV table's columns differ
+from the column list`. No SV table was written. Usually a record of the
+cohort uses a VCF key that no cohort used before; then nothing is wrong
+with the data or the run, and the new column must be accepted once, by
+hand. The file the message names,
+`res/prism/db/sv_cohort_filtered.columns.FIX.txt`, says what differs
+and why, and has these commands with the paths filled in:
+
+1. See what differs:
+   `diff Prism/docs/sv_cohort_filtered.columns.csv res/prism/db/sv_cohort_filtered.columns.new.csv`
+2. Accept it:
+   `cp res/prism/db/sv_cohort_filtered.columns.new.csv Prism/docs/sv_cohort_filtered.columns.csv`
+3. Commit it: `git -C Prism commit docs/sv_cohort_filtered.columns.csv`
+4. Submit `postOA.sh` again with the same arguments.
+
+Other cohorts then get the new column too, empty. If the file names
+another cause (a change to `scripts/svCohort.R`, a new tool version or
+new region tracks), accept the change only if it is intended. The two
+files stay in `res/prism/db/` until you remove them.
 
 ## 8. Optional controls
 

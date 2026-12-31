@@ -74,6 +74,8 @@ needs `svReport.R`). No step reads a BAM: the BAM recount was removed
 (user decision 2026-12-30; `docs/prism_methods.md` section 1.4). A
 failed step does not stop the others. The job ends with one status
 line per step (OK, FAILED, SKIPPED) and exits 1 if any step is not OK.
+After the status lines the last 10 lines of the output of each FAILED
+step are printed again.
 The line also gives the number of unexpected warning lines the step
 printed, if any; warnings change neither the status nor the exit code.
 What counts is defined once, in `WARNING_RE` and `EXPECTED_RE` of
@@ -103,7 +105,11 @@ rules below.
    in front. It copies lines as the tool wrote them (no parsing, no
    filtering, no reformatting) and stops on a missing file, a header
    that differs between samples, or a line with a different number of
-   fields than its header. Each table has a row in `linx_tables`
+   fields than its header. A cohort without a matched normal gets no
+   germline tables; `manifest.tsv` keeps their rows with 0 groups and
+   `rows` empty, and `orangeSvReport.R` uses empty tables (user
+   decision 2026-12-30).
+   Each table has a row in `linx_tables`
    (description, source path), from which `manifest.tsv` is written;
    change the description there when a table or its checked behavior
    changes.
@@ -115,7 +121,10 @@ rules below.
    per-transcript, fusion, link and driver rows as lists), region
    tracks from `scripts/fetchTracks.sh`, the same breakends in other
    groups' PURPLE somatic, PURPLE germline and ESVEE unfiltered calls,
-   and population SV sites (`scripts/popSvSites.sh`). It adds
+   and population SV sites (`scripts/popSvSites.sh`). A count of other
+   groups (`xs_*`) is 0 only if a search found nothing, and empty if
+   there was no other group to search (user decision 2026-12-30: never
+   write 0 for NA or NA for 0). It adds
    `{start,end}_gene_role` (driver gene panel `likelihoodType` of each
    `linx_bnd_gene` element) and `fusion_gene_5p`/`_3p` (breakend gene of
    each fusion's 5'/3' breakend ID; LINX names enhancer partners `@IGH`
@@ -126,7 +135,9 @@ rules below.
    `docs/prism_methods.md` Layout). The column dictionary must equal
    `docs/sv_cohort_filtered.columns.csv` (`--dict-ref`), or the run
    stops before writing the table and writes
-   `sv_cohort_filtered.columns.new.csv` to review and copy over it. The
+   `sv_cohort_filtered.columns.new.csv` to review and copy over it, and
+   `sv_cohort_filtered.columns.FIX.txt` with the differences, the cause
+   and the commands; the error message only points to it. The
    columns are those of the reference for every cohort: a reference
    column whose INFO key no record uses, or whose sample does not exist
    (`normal_*` without a matched normal), is written empty, and a used
@@ -179,7 +190,8 @@ result in `prism_methods.md` section 1.5.
 `scripts/svReport.R` turns the SV table into the workbook people read
 (`res/prism/sv/prism_sv_report.xlsx`): PASS events only, gene and
 fusion columns from LINX only (no other annotation; user decision),
-four evidence flags, high confidence = no flag (user decisions
+four evidence flags (`flag_other_patients` is empty, not defined, in a
+cohort of one group), high confidence = no flag set (user decisions
 2026-11-23 and 2026-12-30), gene and fusion sheets counted in tumors, a
 `rule` sheet and a `glossary` sheet. Same-gene LINX fusions (`gene_5p` =
 `gene_3p`) join two parts of one gene (the user treats them as cryptic
@@ -239,7 +251,9 @@ gene panel PURPLE used (path read from
 oncoanalyser's `driver_gene_panel` parameter). It recomputes every
 ORANGE value except the expression fields (`tpm`, `tpmPercentile`,
 `tpmFoldChange`) and `plotFilename` from the PURPLE files by ORANGE
-5.0.1's rules and stops on any difference. Its somatic records are the rows of the Prism CNV
+5.0.1's rules and stops on any difference. Without a matched normal in
+the cohort it reads no germline files and leaves the germline counts
+empty. Its somatic records are the rows of the Prism CNV
 report with `in_orange_report` TRUE. Described in `docs/CNV_REPORT.md`, with
 PURPLE's copy number driver rules (checked at `purple-v4.4`). PURPLE
 4.4 types germline amplifications GERMLINE_DELETION in its germline

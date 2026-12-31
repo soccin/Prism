@@ -76,7 +76,12 @@ From `postOA.sh`.
 - `data/linx_somatic_<table>.tsv.gz`,
   `data/linx_germline_<table>.tsv.gz`: each per-sample LINX table of
   every group stacked into one, with `group_id` and `sample_id` in
-  front
+  front. The germline tables hold the groups with a matched normal
+  and are not written if no group has one
+- `sv_cohort_filtered.columns.FIX.txt` and
+  `sv_cohort_filtered.columns.new.csv`: only after a run that stopped
+  because the table's columns differ from the column list; the first
+  says what differs and how to fix it
 - `manifest.tsv`: what each file holds, where it comes from, and its
   groups and rows
 - `samples.tsv`: tumor, normal, run mode and LINX version per group

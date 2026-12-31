@@ -21,8 +21,10 @@
 #                     model interval (0 inside or adjacent)
 #   xs_breakend       xs_<set>_groups_exact, _w50, _group_list_w50 and
 #                     own_germline_*: brute force over every breakend of
-#                     the sets (bcftools query of the VCFs)
-#   xs_pair           xs_pair_<set>_*: brute force over MATEID-linked pairs
+#                     the sets (bcftools query of the VCFs). A count is
+#                     empty where no other group supplies a file to the set
+#   xs_pair           xs_pair_<set>_*: brute force over MATEID-linked pairs;
+#                     the same rule for an empty count
 #   pop_breakend      <source>_w100_n and _max_af: brute force over sites
 #   pop_event         <source>_bp100_* and _ro50_*: brute force over sites
 # The run fails if any value differs; the differences are printed.
@@ -163,11 +165,13 @@ record("centromere", "region_centromere_distance", num_eq(got, want), tibble(pts
 # ---- cross-sample sets ---------------------------------------------------
 log_msg("cross-sample sets")
 
+NO_RECORDS <- tibble(group = character(), id = character(), chrom = character(), pos = integer(),
+                     orient = character(), filter = character(), mate = character())
 query <- function(vcf, group_id) {
   out <- system2(BCFTOOLS, c("query", "-f", shQuote("%ID\\t%CHROM\\t%POS\\t%ALT\\t%FILTER\\t%INFO/MATEID\\n"), vcf),
                  stdout = TRUE)
   if (!is.null(attr(out, "status"))) stop("bcftools failed on ", vcf, call. = FALSE)
-  if (length(out) == 0) return(tibble())
+  if (length(out) == 0) return(NO_RECORDS)
   m <- str_split_fixed(out, "\t", 6)
   tibble(group = group_id, id = m[, 1], chrom = m[, 2], pos = as.integer(m[, 3]),
          orient = if_else(str_detect(m[, 4], "^[ACGTNacgtn]"), "1", "-1"), filter = m[, 5],
@@ -180,11 +184,19 @@ sets <- list(
   }) |> list_rbind() |> filter(filter != "INFERRED"),
   germline = map2(samples$group_id[has_normal], samples$sample_id[has_normal], \(g, s) {
     query(path(out_dir, g, "purple", str_c(s, ".purple.sv.germline.vcf.gz")), g)
-  }) |> list_rbind(),
+  }) |> list_rbind(ptype = NO_RECORDS),
   unfiltered = map2(samples$group_id, samples$sample_id, \(g, s) {
     query(path(out_dir, g, "esvee", str_c(s, ".esvee.unfiltered.vcf.gz")), g)
   }) |> list_rbind()
 )
+# The groups whose files were searched for each set. A count of group G is 0
+# if other groups were searched and none has the breakend, and empty if
+# there is no other group to search.
+searched <- list(somatic = samples$group_id, germline = samples$group_id[has_normal],
+                 unfiltered = samples$group_id)
+or_empty <- function(count, set, group) {
+  map2_int(count, group, \(k, g) if (any(searched[[set]] != g)) k else NA_integer_)
+}
 near_hits <- function(set, i) {
   set |> filter(chrom == pts$chrom[i], orient == pts$orient[i], abs(pos - pts$pos[i]) <= XS_WINDOW)
 }
@@ -192,8 +204,9 @@ for (n in names(sets)) {
   s <- sets[[n]]
   h <- map(seq_len(nrow(pts)), \(i) near_hits(s, i))
   oth <- map2(h, pts$group_id, \(x, g) x |> filter(group != g))
-  got_exact <- map2_int(oth, seq_len(nrow(pts)), \(x, i) n_distinct(x$group[x$pos == pts$pos[i]]))
-  got_near <- map_int(oth, \(x) n_distinct(x$group))
+  got_exact <- map2_int(oth, seq_len(nrow(pts)), \(x, i) n_distinct(x$group[x$pos == pts$pos[i]])) |>
+    or_empty(n, pts$group_id)
+  got_near <- map_int(oth, \(x) n_distinct(x$group)) |> or_empty(n, pts$group_id)
   got_list <- map_chr(oth, \(x) str_c(sort(unique(x$group)), collapse = SEP))
   record("xs_breakend", str_c("xs_", n, "_groups_exact"), num_eq(got_exact, tab_val(str_c("xs_", n, "_groups_exact"))),
          tibble(pts, got_exact, want = tab_val(str_c("xs_", n, "_groups_exact"))))
@@ -223,7 +236,7 @@ for (n in names(sets)) {
   })
   pn <- str_c("xs_pair_", n, "_groups_w", XS_WINDOW)
   pl <- str_c("xs_pair_", n, "_group_list_w", XS_WINDOW)
-  got_pn <- map_int(str_split(got_pair, fixed(SEP)), \(v) sum(v != ""))
+  got_pn <- map_int(str_split(got_pair, fixed(SEP)), \(v) sum(v != "")) |> or_empty(n, pe$group_id)
   record("xs_pair", pn, num_eq(got_pn, pe[[pn]]), tibble(pe |> select(event_key), got_pn, want = pe[[pn]]))
   record("xs_pair", pl, got_pair == set_str(pe[[pl]]), tibble(pe |> select(event_key), got_pair, want = pe[[pl]]))
 }

@@ -16,7 +16,8 @@ From `runOncoanalyser.sh`:
   - `PRISM=`: the Prism folder and its git version (`git describe`)
   - `INPUT=`: the samplesheet, as an absolute path
   - `NXF_WORK=`: the work folder
-  - `TMPDIR=`: the head job temp folder
+  - `TMPDIR=`: `/localscratch` (the value task jobs inherit), then
+    the head job temp folder
 - `oncoanalyser_input.run.csv`: read-only copy of the samplesheet of
   the first run, never replaced. A later run whose samplesheet has
   other content prints a warning in its log and proceeds

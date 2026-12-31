@@ -525,7 +525,9 @@ and in `.nextflow.log`. Results go to `./out` in the project directory.
 The head job writes its temporary files (Nextflow JVM, Singularity image
 pulls) to a new `/localscratch/soccin/oncoanalyser/head_XXXXXX` folder (made by
 `mktemp`, so it works with `sbatch` or run directly) on its node, never
-`/tmp`; the path is printed as `TMPDIR=...` in the job log. No automatic
+`/tmp`; the path is printed on the `TMPDIR=` line of the job log. `TMPDIR`
+itself is `/localscratch`: every task job inherits it, and SLURM logs an
+error for a `TMPDIR` that does not exist on the task's node. No automatic
 cleanup.
 
 `-t 7-00:00:00` is the `cmobic_cpu` walltime limit; the head job

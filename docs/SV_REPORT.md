@@ -2,12 +2,12 @@
 
 The SV report is the workbook people read about the somatic structural
 variants (SVs) of a cohort: the events, the genes LINX puts at their
-breakends, the fusions of two genes LINX calls, and for each event five flags of
-evidence that it may not be a real tumor event. Events with no flag are
-the high-confidence set. The gene sheet counts tumors over the
-high-confidence events and over all PASS events side by side; the
-fusion sheet lists each fusion in each tumor, and the first sheet
-counts the tumors in which each fusion partner gene is in a fusion.
+breakends, the fusions of two genes LINX calls, and for each event four
+flags of evidence that it may not be a real tumor event. Events with no
+flag are the high-confidence set. The gene sheet counts tumors over the
+high-confidence events and over all PASS events side by side; the fusion
+sheet lists each fusion in each tumor, and the first sheet counts the
+tumors in which each fusion partner gene is in a fusion.
 
 Every statement about a Hartwig tool below was checked in its source
 code at the tag the run used (LINX `linx-v2.3.1`, hmftools repository)
@@ -16,10 +16,15 @@ says something else, this is marked **README differs**. Interpretations
 that are the user's, not the tool's, are marked as user decisions.
 This document was checked against the code by an independent review on
 2026-11-23 and corrected where it differed. Numbers are from the second
-pipeline run of the cohort (SV table of `postOA.sh` job 17133318,
-report of 2026-12-05), except where a passage says it is from the first
-run (SV table of job 13376226, 2026-11-23 to 2026-11-25): those
-measurements were made by hand and were not redone.
+pipeline run of the cohort (SV table and report of `postOA.sh` job
+2794927, 2026-12-30), except where a passage names an earlier job or
+date, or says it is from the first run (SV table of job 13376226,
+2026-11-23 to 2026-11-25): those measurements were made by hand and
+were not redone.
+
+Until 2026-12-30 the report had a fifth flag, `flag_own_normal`, and a
+BAM part in `flag_other_patients`, both from Prism's BAM recount (6.7).
+Records of earlier reports (section 9) have the numbers of that time.
 
 Contents:
 
@@ -28,7 +33,7 @@ Contents:
 3. The workbook
 4. Which events
 5. Genes and fusions: what LINX provides
-6. High-confidence events: the five flags
+6. High-confidence events: the four flags
 7. The recurrent_gene, genes and fusion_events sheets
 8. How the SV table (Parquet) is built
 9. Checks
@@ -60,12 +65,13 @@ So there are two files, with two jobs:
 
 | File | Job | Who reads it |
 |---|---|---|
-| `res/prism/db/sv_cohort_filtered.parquet` (the SV table, 458 columns, `postOA.sh`) | Evidence store: every PURPLE SV record with everything PURPLE, ESVEE and LINX wrote for it, plus the evidence Prism computes (other patients, BAM recount, population sets, region tracks) | Analysts; this script |
+| `res/prism/db/sv_cohort_filtered.parquet` (the SV table, 401 columns, `postOA.sh`) | Evidence store: every PURPLE SV record with everything PURPLE, ESVEE and LINX wrote for it, plus the evidence Prism computes (other patients, population sets, region tracks) | Analysts; this script |
 | `res/prism/sv/prism_sv_report.xlsx` (this report) | The answer: events, genes, fusions, with a stated confidence rule | Biologists, clinicians |
 
-The report reads only the SV table. Its gene and fusion columns could
+The report reads the SV table and, for the number of groups and
+normals, `samples.tsv` next to it. Its gene and fusion columns could
 have been taken from the LINX files directly; its flags could not,
-because four of the five flags use evidence that only Prism computes.
+because three of the four flags use evidence that only Prism computes.
 
 ## 2. Running it
 
@@ -80,7 +86,7 @@ oncoanalyser output) to `out`. From `OA_DIR/logs/<group>/` it reads
 LINX's task scripts (`linx_somatic.<group>.command.sh` and `.run`) to
 find the Ensembl data cache and known fusion file LINX used
 (`-ensembl_data_dir`, `-known_fusion_file`), for gene biotypes and
-bands (section 3). It takes about a minute and little memory. A rerun
+bands (section 3). It takes under a minute and little memory. A rerun
 replaces both outputs. Rerun it after every rebuild of the SV table
 outside `postOA.sh`.
 
@@ -101,10 +107,10 @@ data sheets.
 | `recurrent_gene` | a gene that is a fusion partner in `fusion_events` (any biotype), in 2 or more tumors by at least one count | 468 |
 | `fusion_events` | a LINX fusion in one tumor (a fusion predicted from the DNA, reading frame not required; 5.6), fusions of two different genes with at least one protein-coding partner | 2,044 |
 | `genes` | a protein-coding gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 3,252 |
-| `events_hc` | a high-confidence event (no flag) with a protein-coding gene in a gene column | 6,211 |
+| `events_hc` | a high-confidence event (no flag) with a protein-coding gene in a gene column | 6,286 |
 | `events_all` | a PASS somatic SV event, with its flags | 20,190 |
-| `rule` | a flag, term or exclusion, with its definition and count | 12 |
-| `glossary` | a column name, the sheets that have it, and what it holds | 70 |
+| `rule` | a flag, term or exclusion, with its definition and count | 11 |
+| `glossary` | a column name, the sheets that have it, and what it holds | 68 |
 
 The fusion sheet was named `fusions_real` until 2026-12-07, when the
 user renamed it `putative_fusions` (user decision). "real" meant only
@@ -206,11 +212,11 @@ breakend (SGL, only one side mapped). `sv_type` is LINX's type.
 
 | sv_type | PASS events | High confidence |
 |---|---|---|
-| BND (translocation) | 11,480 | 5,349 |
-| DEL | 2,347 | 1,048 |
-| DUP | 1,555 | 607 |
-| INS | 134 | 28 |
-| INV | 881 | 615 |
+| BND (translocation) | 11,480 | 5,365 |
+| DEL | 2,347 | 1,118 |
+| DUP | 1,555 | 634 |
+| INS | 134 | 29 |
+| INV | 881 | 643 |
 | SGL | 3,793 | 1,050 |
 
 `event_key` (`sample_id:VCF ID of the start breakend`) is unique over
@@ -421,41 +427,35 @@ transcript of a gene whose coding start is in exon 1. 13 are reported, all
 PROMISCUOUS_5 or PROMISCUOUS_3: 8 coding_in_frame, 4 promoter_swap, 1
 coding_exon_skipping.
 
-## 6. High-confidence events: the five flags
+## 6. High-confidence events: the four flags
 
-An event is **high confidence when none of the five flags is set**
-(user decision, 2026-11-23). A flag is evidence that the event may not
-be a real tumor event; it is not proof, and a real event can carry one.
-No event is removed: `events_all` holds every PASS event with its
-flags, and `events_hc` is the subset with `n_flags` = 0 and a
-protein-coding gene in a gene column (section 3).
+An event is **high confidence when none of the four flags is set**
+(user decisions of 2026-11-23 and 2026-12-30). A flag is evidence that
+the event may not be a real tumor event; it is not proof, and a real
+event can carry one. No event is removed: `events_all` holds every PASS
+event with its flags, and `events_hc` is the subset with `n_flags` = 0
+and a protein-coding gene in a gene column (section 3).
 
 | Flag | Set when | SV table columns | Computed by |
 |---|---|---|---|
-| `flag_own_normal` | split reads for the break in the group's own normal BAM, either end | `{start,end}_bam_normal_split_n` > 0 | Prism BAM recount (`bamEvidence.py`) |
-| `flag_other_patients` | the same event in another group's calls, or split reads for it in another group's BAM | `xs_pair_somatic_groups_w50`, `xs_pair_germline_groups_w50` (two-breakend events); `start_xs_somatic_groups_w50`, `start_xs_germline_groups_w50` (one-breakend events); `{start,end}_bam_other_{normals,tumors}_split_samples` (any event) > 0 | Prism cross-sample matching (`svCohort.R`), BAM recount |
+| `flag_other_patients` | the same event in another group's calls | `xs_pair_somatic_groups_w50`, `xs_pair_germline_groups_w50` (two-breakend events); `start_xs_somatic_groups_w50`, `start_xs_germline_groups_w50` (one-breakend events) > 0 | Prism cross-sample matching (`svCohort.R`) |
 | `flag_population` | a population SV site matches both breakpoints | `{gnomad_sv,kgp_sv,dbvar_nstd166,dbvar_nstd200}_bp100_n` > 0 | Prism population matching (`svCohort.R`, `popSvSites.sh`) |
 | `flag_linx_artifact` | LINX puts the event in a cluster of category ARTIFACT | `linx_cluster_category` = ARTIFACT | LINX |
 | `flag_region` | a breakend in a low-mappability or blacklisted region | `{start,end}_region_{giab_lowmappability,encode_blacklist,hmf_sv_prep_blacklist,hmf_unmap}` TRUE | Prism region tracks (`svCohort.R`, `fetchTracks.sh`) |
 
-An empty value (for example no normal) counts as not set. The exact
+An empty value of an SV table column (for example the population match
+of a one-breakend event) counts as not found. One flag can itself be
+empty: in a cohort of one group `flag_other_patients` is not defined
+(6.2). `n_flags` then counts the other three flags, and an event is
+high confidence when none of those three is set. The exact
 definitions of the SV table columns are in `prism_methods.md`
 section 1.2; the essentials follow.
 
-### 6.1 `flag_own_normal`
+### 6.1 Removed
 
-`bam_normal_split_n` is a recount in the group's own normal BAM: reads
-clipped by at least 5 bases at the breakend (within its confidence
-interval plus 5 bases, on the breakend's side) whose supplementary
-alignment (`SA` tag) ends at the mate breakend by the same rule.
-Duplicate, secondary, QC-fail and unmapped reads are skipped; no
-mapping-quality threshold. It is empty for tumor-only groups and for
-single breakends (no mate), so the flag can only be set for
-two-breakend events of the 8 groups with a matched normal
-(`has_normal`). Set on 28 events. On the first run of the cohort the
-recount found no split read in the event's own tumor for about half of
-the two-breakend PASS events, so for those a count of 0 in the normal
-is not informative (6.7).
+`flag_own_normal` (split reads for the break in the group's own normal
+BAM) was removed on 2026-12-30 with the BAM recount (6.7). The numbers
+of the other sections are kept.
 
 ### 6.2 `flag_other_patients`
 
@@ -471,15 +471,30 @@ ESVEE calls, which this flag does not use.
   its somatic or germline set.
 - One-breakend events: another group has a record within 50 bases of
   the breakend, with the same orientation, in those sets.
-- Any event: another group's normal or tumor BAM has at least one split
-  read for the break (as in 6.1), at either end. This part is empty,
-  so never set, for single breakends.
 
 Positions only are compared: no confidence interval, homology or
 inserted sequence. A real event that occurs at the same position in
 several tumors is flagged as well. `other_patients_with_event` lists
-the groups found by the two-breakend call match only. Set on 3,664
-events.
+the groups found by the two-breakend match only. Set on 3,356 events.
+
+What the flag can say depends on the cohort (user decisions of
+2026-12-30):
+
+- **One group.** There is no other patient, so the flag is not defined.
+  It is empty for every event, neither TRUE nor FALSE; it does not
+  count in `n_flags` and is not used for `high_confidence`. Its row on
+  the `rule` sheet says so and has no counts, and the high-confidence
+  definition there names the three tests that ran. The same events are
+  high confidence as before this change, when the flag was FALSE.
+- **Several groups, none with a normal.** The flag is TRUE or FALSE
+  from the other groups' somatic calls alone; there are no germline
+  calls. FALSE does not say that the event is absent from other
+  patients' normal samples.
+- **Several groups, one with a normal.** The same holds for the events
+  of the group with the normal: no other group has germline calls.
+
+The `rule` sheet gives the number of groups and of groups with a normal
+that were compared.
 
 ### 6.3 `flag_population`
 
@@ -570,60 +585,53 @@ region tracks. Set on 5,171 events.
 
 | Flag | Events flagged | Flagged by this flag only |
 |---|---|---|
-| `flag_region` | 5,171 | 2,571 |
-| `flag_linx_artifact` | 5,101 | 3,603 |
-| `flag_other_patients` | 3,664 | 1,774 |
-| `flag_population` | 1,213 | 405 |
-| `flag_own_normal` | 28 | 3 |
-| no flag (high confidence) | 8,697 of 20,190 | |
+| `flag_region` | 5,171 | 2,617 |
+| `flag_linx_artifact` | 5,101 | 3,634 |
+| `flag_other_patients` | 3,356 | 1,639 |
+| `flag_population` | 1,213 | 469 |
+| no flag (high confidence) | 8,839 of 20,190 | |
 
-Number of flags per event: 0 for 8,697; 1 for 8,356; 2 for 2,597; 3 for
-533; 4 for 7.
+Number of flags per event: 0 for 8,839; 1 for 8,359; 2 for 2,498; 3 for
+490; 4 for 4.
+
+With the recount (reports before 2026-12-30) 8,697 events were high
+confidence, `flag_other_patients` was set on 3,664 events and
+`flag_own_normal` on 28; the other three flags were set on the same
+events as now.
 
 ### 6.7 Limits of the rule
 
-- Not every event can get every flag. Tumor-only groups (6 of 14) have
-  no own-normal test. Single breakends cannot get `flag_own_normal` or
-  `flag_population`, and their `flag_other_patients` uses the call
-  match only. These events face fewer tests, so "no flag" means less
-  for them: high confidence is 7,015 of 14,961 events in tumor-only
-  groups and 1,682 of 5,229 in matched groups.
+- No flag tests the patient's own normal. In matched groups ESVEE's
+  germline test did that before the report (section 12); tumor-only
+  groups (6 of 14) have no such test. Single breakends cannot get
+  `flag_population`. These events face fewer tests, so "no flag" means
+  less for them: high confidence is 7,131 of 14,961 events in
+  tumor-only groups and 1,708 of 5,229 in matched groups.
+- In a cohort of one group no test compares an event with another
+  patient (6.2), so "no flag" rests on three tests and a recurrent
+  artifact is not caught. In a cohort without a normal, or for the
+  only group with one, the comparison is with somatic calls only.
+- Until 2026-12-30 Prism counted reads in every BAM at every breakend
+  (the BAM recount). It was removed because it took 3 to 16 minutes per
+  BAM and found no split read in the event's own tumor for about half of
+  the two-breakend PASS events, so a count of 0 in another BAM said
+  nothing (`prism_methods.md` section 1.4, Removal of the BAM recount).
 - The other-patient and population tests compare positions within 50 or
   100 bases; they do not compare sequence.
 - Only the LINX test uses the event's own tumor evidence (copy number
   change and tumor fragment count, through `jcnMax`, and only for
-  isolated BND, SGL and short INV events). The other four flags look at
-  the normal, other samples, population sets and the reference. The
-  report shows `tumor_fragments`, `start_af` and `end_af` but sets no
-  threshold on them.
+  isolated BND, SGL and short INV events). The other three flags look
+  at other samples, population sets and the reference. The report shows
+  `tumor_fragments`, `start_af` and `end_af` but sets no threshold on
+  them.
 
-The next five limits were measured in the review of 2026-11-25, on the
+The next four limits were measured in the review of 2026-11-25, on the
 first run of the cohort (SV table of job 13376226, 12,216 PASS events,
-9 groups with a matched normal), and were not redone on the current
-run; group names are left out of this document. They do
-not change what the script does; they say how much "no flag" proves.
+9 groups with a matched normal) with the five flags of that time, and
+were not redone on the current run; group names are left out of this
+document. They do not change what the script does; they say how much
+"no flag" proves.
 
-- **The BAM recount cannot see about half of the events it tests.**
-  For 4,940 of the 10,145 two-breakend PASS events the recount finds no
-  split read at either breakend in the event's own tumor BAM
-  (`bam_tumor_split_n` 0), although ESVEE counts split fragments for
-  every one of them (`SF` 1 or more; more than 50 for 750). What goes
-  with it in the counts: inserted sequence at the junction (events over
-  1,000 bases or between chromosomes: 34% without a split read when no
-  base is inserted, 70% with more than 20 inserted bases); short events
-  (81% of DUP and 66% of DEL under 50 bases, 73% of INS); and low
-  mapping quality at a breakend (82% where the mean is 20 or less, 27%
-  where it is above 55; long events without inserted bases). In one
-  event read by hand (`SF` 207) 96 reads were clipped at one breakend
-  and none at the mate, a segment ESVEE's assembly placed with mapping
-  quality 9 and a second possible location (`ALTALN`): the recount
-  needs the aligner to have put the read's other part at ESVEE's mate
-  position. For such an event a count of 0 in
-  the normal, or in another group's BAM, says nothing. Of the 1,834
-  high-confidence two-breakend events in matched groups, 797 have no
-  split read in their own tumor, so their own-normal test could not
-  have seen them. `flag_own_normal` not set means "the recount found no
-  split read in the normal", not "the normal has no support".
 - **ESVEE's own count in the normal is not read.** The PURPLE SV VCF
   has the normal's fragment counts (SV table `normal_VF`), made by the
   same assembly as the tumor's. 282 PASS events of matched groups have
@@ -632,9 +640,9 @@ not change what the script does; they say how much "no flag" proves.
   those 86 carry PURPLE's `TINC_RECOVERED` ("Variant recovered from
   germline filters by TINC detection": PURPLE kept them as somatic and
   put the normal's fragments down to tumor DNA in the normal; 4 groups
-  have such events). Of the 34 events with `flag_own_normal`, 15 have
-  `normal_VF` above 0 and 19 do not: the two counts see different
-  events.
+  have such events). Of the 34 events with a split read in the own
+  normal by the BAM recount, 15 have `normal_VF` above 0 and 19 do not:
+  the two counts see different events.
 - **A two-breakend event that shares one breakend with another group is
   not flagged.** The call match needs the pair for a two-breakend event
   and one breakend for a single breakend (6.2). 1,051 of the 3,632
@@ -665,7 +673,8 @@ not change what the script does; they say how much "no flag" proves.
   a median of 0.16 (0.14 at its other events), not the 0.5 of an
   inherited heterozygous variant.
 
-  What the patient's own normal shows (matched groups; "clipped" here:
+  What the patient's own normal shows (matched groups; from the BAM
+  recount, whose columns the table no longer has; "clipped" here:
   `bam_normal_clip_n` of 3 or more and at least 10% of
   `bam_normal_depth`, a threshold set for this check): the shared
   breakend is clipped in the own normal in 265 of 506 cases (52%), the
@@ -676,8 +685,8 @@ not change what the script does; they say how much "no flag" proves.
   measure in 87% and the other breakend of the same events in 20%. So
   the direct evidence is in the patient's own normal, not in the other
   patients: reads end at that base in the normal too, without a split
-  read to the tumor's mate breakend (the event would otherwise carry
-  `flag_own_normal`). The report does not read `bam_normal_clip_n`.
+  read to the tumor's mate breakend (the event would otherwise have
+  carried `flag_own_normal`).
 - **Insertions called as a translocation or a single breakend cannot
   match a population site.** The population rule pairs BND events with
   BND or CTX sites and does not test single breakends (6.3), so an
@@ -780,7 +789,7 @@ On the sheet the transcript and exon columns are in the order
 the two keys joined with `;`, and `sv_type`, `tumor_fragments` and
 `high_confidence` one value per SV joined with `:`, 5' SV first (user
 decision of 2026-12-09: one column, no combined value). This run:
-`high_confidence` TRUE 1,072, FALSE 888, TRUE:TRUE 58, TRUE:FALSE 12,
+`high_confidence` TRUE 1,078, FALSE 882, TRUE:TRUE 59, TRUE:FALSE 11,
 FALSE:TRUE 12, FALSE:FALSE 2. (The per-name sheet before counted a
 chained fusion as high confidence when either SV was.)
 
@@ -790,6 +799,17 @@ alignment of the SV's unmapped inserted sequence (VCF `INSALN`; read
 into `SvVarData`, genes searched there in
 `BreakendGenePrep.setSvGeneData`). In this run 12 rows are single
 breakends: 7 have the 5' side placed this way, 5 the 3' side.
+
+In a cohort without LINX fusions, `fusion_events` and `recurrent_gene`
+have their header and no rows, the fusion counts in `genes` and in the
+`rule` sheet are 0, and `fusions` and `reported_fusions` are empty on
+the events sheets. 0 is the correct count: LINX ran on every tumor and
+found no fusion. In a cohort in which every fusion is within one gene
+the two sheets are also empty; the events sheets list those fusions and
+the `rule` sheet counts them (`same_gene_fusions`).
+Every check of section 9 still runs. `recurrent_gene` and `genes` need 2
+or more tumors, so they have no rows in a cohort of one tumor, with or
+without fusions.
 
 ## 8. How the SV table (Parquet) is built
 
@@ -805,10 +825,7 @@ Inputs made first, once per cluster:
 | `scripts/popSvSites.sh` (job) | one site table per population call set (`bcftools query`, every record kept) |
 
 `postOA.sh` (one job, which then also runs this report and the other
-reports) runs four steps into `res/prism/db/`, with the BAM read
-counts between steps 1 and 2: `scripts/bamEvidence.py`, once per tumor
-and normal BAM, counts the reads at every breakend of the cohort
-(`bam_evidence/`).
+reports) runs four steps into `res/prism/db/`:
 
 1. **`scripts/postOA.R`** stacks each per-sample LINX table of every
    group into `data/linx_<mode>_<table>.tsv.gz`, lines copied as LINX
@@ -821,15 +838,15 @@ and normal BAM, counts the reads at every breakend of the cohort
    `vcfIdStart`; transcripts, fusions, links and cluster drivers as
    lists), the driver gene panel role of each gene, the 5' and 3' gene
    of each fusion, the region tracks, the same breakend or pair in
-   other groups' calls, the BAM counts, and the population site
-   matches. It unpacks the table for analysis (fixed pairs split,
-   repeated columns dropped, fields equal on both breakends stored once
-   per event), checking each step on every row. It compares the column
-   dictionary with the reviewed copy `docs/sv_cohort_filtered.columns.csv`;
-   if they differ it writes the new one as
-   `sv_cohort_filtered.columns.new.csv` and stops, writing neither the
-   table nor `sv_cohort_filtered.columns.tsv` (both are written only
-   after the check passes).
+   other groups' calls, and the population site matches. It unpacks the
+   table for analysis (fixed pairs split, repeated columns dropped,
+   fields equal on both breakends stored once per event), checking each
+   step on every row. It compares the column dictionary with the
+   reviewed copy `docs/sv_cohort_filtered.columns.csv`; if they differ
+   it writes the new one as `sv_cohort_filtered.columns.new.csv`, and
+   the cause and the remedy as `sv_cohort_filtered.columns.FIX.txt`, and
+   stops, writing neither the table nor `sv_cohort_filtered.columns.tsv`
+   (both are written only after the check passes).
 3. **`scripts/tsvToParquet.py`** writes the typed Parquet copy, types
    from the dictionary; any value that does not fit stops it.
 4. **`docs/scripts/checkSvCohort.R`** rebuilds every PURPLE VCF record,
@@ -839,10 +856,10 @@ and normal BAM, counts the reads at every breakend of the cohort
    the job.
 
 After a change to the computed columns, `docs/scripts/spotCheckSvCohort.R`
-recomputes the region, cross-sample, BAM and population columns of a
-random sample by a second method (bcftools, samtools) and compares.
-Last run: job 17138519, 33,840 of 33,840 values equal, on the table the
-report reads (`postOA.sh` job 17133318).
+recomputes the region, cross-sample and population columns of a random
+sample by a second method (bcftools) and compares. Last run: job
+2794940, 27,960 of 27,960 values equal, on the table of `postOA.sh` job
+2794927.
 
 In R, `Prism/examples/readSvCohort.R` loads the table with helpers for
 the list columns (`sv_flatten()` joins every list with `|`).
@@ -854,6 +871,9 @@ the list columns (`sv_flatten()` joins every list with `|`).
 - if a column it reads is missing from the SV table (in the region
   test a missing column would otherwise count as "not in the track"),
   or an event has no FILTER value;
+- if a group of the SV table is not in `samples.tsv`, or
+  `flag_other_patients` is empty for an event of a cohort with other
+  groups, or not empty in a cohort of one group;
 - if a PASS event is not in LINX, or `event_key` is not unique;
 - if the LINX transcript lists do not unpack to one row per
   `breakend.tsv` row, or hold a missing `gene`, `canonical`,
@@ -913,7 +933,7 @@ section 5 were not recomputed). The checks for missing columns, a
 missing FILTER value, the transcript lists and the fusion entries were
 added then; the workbook written with them is identical to the one
 before, and a test table without one region column stops the script.
-The same review measured the five limits at the end of section 6.7.
+The same review measured the limits at the end of section 6.7.
 
 Checked on 2026-12-05 (script in the session scratch folder, not part
 of the repo), against a copy of the workbook made before the
@@ -981,12 +1001,25 @@ been saved in Excel, which rewrote the numbers, for example
 7.1999999999999995E-2 for 0.072; its values were equal to the job's
 workbook.)
 
+Checked on 2026-12-30 (report of `postOA.sh` job 2794927, the first with
+four flags; script in the session scratch folder, not part of the repo),
+against the last report with five flags (test job 2773442 of the same
+day, same SV events): `recurrent_gene` is cell for cell equal;
+`fusion_events` is equal apart from `high_confidence`; `genes` has the
+same 3,252 genes with the same values apart from the `_hc_` counts and
+`hc_events` (the sort order depends on the counts); `events_all` is
+equal apart from the two removed columns (`normal_split_reads`,
+`flag_own_normal`), `flag_other_patients`, `n_flags` and
+`high_confidence`. Every event that was high confidence before still is;
+142 more are (8,839 instead of 8,697), 75 of them with a protein-coding
+gene (`events_hc` 6,286 instead of 6,211).
+
 ## 10. Issues we had making it
 
-1. **The SV table was taken for the deliverable.** It has 458 columns
-   and nothing said which ones answer which question. This report and
-   this document state the purpose: the table is the evidence store,
-   the report the answer.
+1. **The SV table was taken for the deliverable.** It had 458 columns
+   (401 since 2026-12-30) and nothing said which ones answer which
+   question. This report and this document state the purpose: the table
+   is the evidence store, the report the answer.
 2. **No "closest gene".** The first request was the nearest gene to
    each breakend. LINX does not provide it (5.4). Decision: use LINX
    only, no new annotation; `start_gene`/`end_gene` are LINX's
@@ -1056,15 +1089,13 @@ workbook.)
 
 ## 11. Results of this run
 
-SV table of `postOA.sh` job 17133318 (second pipeline run of the
-cohort; Prism commit `8f4ecdd`; the same counts as the first build of
-that day, job 17123359), 14 groups (8 with a matched normal, 6
-tumor-only), report of 2026-12-05 (job 17133323; the current workbook
-is from job 18420342 of 2026-12-10, with the same counts unless a line
-below names a later job):
+SV table and report of `postOA.sh` job 2794927, 2026-12-30 (second
+pipeline run of the cohort), 14 groups (8 with a matched normal, 6
+tumor-only). A date or job in a line below is that of the change it
+describes; the current workbook has the same counts.
 
-- 20,190 PASS events; 8,697 high confidence (section 6.6 for the
-  flags).
+- 20,190 PASS events; 8,839 high confidence (8,697 in the reports with
+  five flags, before 2026-12-30).
 - 11,802 events with a `start_gene`, 10,233 with an `end_gene`, 10,581
   with a disrupted gene at either end, 2,190 in a LINX fusion (2,085 in
   a fusion of two different genes), 13 in a fusion LINX reports.
@@ -1072,8 +1103,9 @@ below names a later job):
   counts): 102 fusions on 107 events in 12 tumors.
 - Protein-coding selection (2026-12-05): `genes` 3,252 rows (4,050
   before; 598 of the 798 left out are lncRNA), the fusion sheet 2,034
-  names (2,046 before; 18 of the 29 enhancer fusions kept), `events_hc`
-  6,211 of the 8,697 high-confidence events.
+  names (2,046 before; 18 of the 29 enhancer fusions kept). `events_hc`
+  has 6,286 of the 8,839 high-confidence events (6,211 of 8,697 with
+  five flags).
 - `fusion_events` (2026-12-09, report job 18229522): 2,044 rows, 2,044
   of the 2,056 fusions of two genes counted per tumor; by `join_type`
   616 coding_in_frame, 757 coding_exon_skipping, 72
@@ -1095,19 +1127,20 @@ below names a later job):
 - The review of 2026-11-25 (6.7) left four rule questions undecided:
   whether a two-breakend event with one breakend at another group's
   germline record is flagged, or instead an event with a breakend
-  clipped in the patient's own normal (6.7, the direct test; it cannot
-  apply to tumor-only groups); whether BND and SGL events at a
-  population INS site are flagged; whether ESVEE's `normal_VF` is read
-  next to the recount; and whether the translocations of groups fitted
-  at low purity need a test on raw support. Until they are decided,
-  the `rule` sheet's sentence that a high-confidence event "has no
-  support in the patient's normal" rests on two tests: ESVEE's own
-  germline test, which in matched groups calls an event germline when
-  the normal allele fraction is at least 0.1 times the tumor's and the
-  normal has at least 0.01 times the tumor's fragments
-  (`CallerApplication.isGermline`, ESVEE 2.0.1), and the recount,
-  which found no split read there. Tumor-only groups have no normal,
-  so neither test applies to them.
+  clipped in the patient's own normal (6.7, the direct test; it needs a
+  read count Prism no longer makes and cannot apply to tumor-only
+  groups); whether BND and SGL events at a population INS site are
+  flagged; whether ESVEE's `normal_VF` is read; and whether the
+  translocations of groups fitted at low purity need a test on raw
+  support. Since the BAM recount was removed, "no support in the
+  patient's normal" rests on ESVEE's own germline test alone, which in
+  matched groups calls an event germline when the normal allele fraction
+  is at least 0.1 times the tumor's and the normal has at least 0.01
+  times the tumor's fragments (`CallerApplication.isGermline`, ESVEE
+  2.0.1). High-confidence events can have fragments in the normal
+  (`normal_VF`, 6.7), so the `rule` sheet no longer says that such an
+  event has no support in the normal; it names the test. Tumor-only
+  groups have no normal, so the test does not apply to them.
 - A nearest-gene column is not provided (decision 2026-11-23).
 
 ## 13. The ORANGE SV report (`scripts/orangeSvReport.R`)
@@ -1171,7 +1204,7 @@ row on every sheet and filters on every sheet except `about` and `glossary`.
 | `germline_breakends` | an ORANGE germline breakend record | 2 |
 | `samples` | a sample, with its record counts | 14 |
 | `about` | a record type or term, with its definition and counts | 6 |
-| `glossary` | a column name, the sheets that have it, and what it holds | 95 |
+| `glossary` | a column name, the sheets that have it, and what it holds | 94 |
 
 In the data sheets the ORANGE fields come first, as ORANGE wrote them
 (the glossary marks them "ORANGE:"). The columns after them are added
@@ -1179,7 +1212,8 @@ In the data sheets the ORANGE fields come first, as ORANGE wrote them
 
 - `somatic_breakends`: `event_key`, `vcf_filter`, `breakend_side`
   (start or end of the event), `in_sv_report`, and from the SV report
-  `high_confidence`, `n_flags` and the five `flag_*` columns.
+  `high_confidence`, `n_flags` and the four `flag_*` columns
+  (`flag_other_patients` is empty in a cohort of one group; 6.2).
 - `fusions`: the LINX `fivePrimeCoords` and `threePrimeCoords`, then for
   each end the event (`event_key_5p`, `_3p`), its FILTER, whether it is
   in the SV report, `high_confidence` and the flags set (`flags_5p`,
@@ -1230,13 +1264,20 @@ A record list that is empty in every sample (no fusion, somatic
 breakend or germline breakend in the cohort) gives a sheet with the
 ORANGE 5.0.1 fields and no rows; every check still runs.
 
+In a cohort without a matched normal there are no stacked germline LINX
+tables (`postOA.R` writes none), so the script reads none. Sheet
+`germline_breakends` has its columns and no rows, and the
+`germline_breakends` count of every sample is empty, as is `records` of
+the `about` row `germline_breakends`. With at least one matched group a
+missing germline table stops the run.
+
 These checks also test, on every run, the reading of the ORANGE code
 in 13.1.
 
 ### 13.6 Results of this run
 
-2026-12-05, SV table of `postOA.sh` job 17133318, SV report of the
-same day:
+SV table and reports of `postOA.sh` job 2794927, 2026-12-30 (the same
+counts as on 2026-12-05 with five flags):
 
 - 13 fusions on 13 PASS events, each made by one SV; reported type
   PROMISCUOUS_5 (7) or PROMISCUOUS_3 (6), all with likelihood LOW; 5

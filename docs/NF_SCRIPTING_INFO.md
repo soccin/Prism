@@ -107,15 +107,32 @@ from defaults:
 
 Assume every new pipeline needs the setup below.
 
-### Head process (in the run script and in 00.SETUP.sh)
+### Head process (in the run script)
 ```bash
 mkdir -p /localscratch/soccin/<pipeline>
 NXF_LOCAL_TMP=$(mktemp -d -p /localscratch/soccin/<pipeline> head_XXXXXX)
-export TMPDIR=$NXF_LOCAL_TMP
+export TMPDIR=/localscratch
+export NXF_TEMP=$NXF_LOCAL_TMP
 export SINGULARITY_TMPDIR=$NXF_LOCAL_TMP
 export APPTAINER_TMPDIR=$NXF_LOCAL_TMP
 export NXF_OPTS="${NXF_OPTS:-} -Djava.io.tmpdir=$NXF_LOCAL_TMP"
 ```
+- **`TMPDIR` is `/localscratch` itself, not the `mktemp` folder.**
+  - Every job the script submits inherits `TMPDIR` (sbatch's default
+    `--export=ALL`). SLURM tries to create it on the job's node before
+    the job script starts.
+  - A folder under `/localscratch/soccin` does not exist on that node.
+    Where its parent is also missing, SLURM prints `error: Unable to
+    create TMPDIR [...]` and `error: Setting TMPDIR to /tmp`. Where the
+    parent exists, SLURM creates an empty `head_XXXXXX` folder there.
+  - `/localscratch` exists on every node, so neither happens.
+  - The first version exported the `mktemp` folder. The oncoanalyser
+    runs of 2026-11 and 2026-12 have the two error lines in 68 of the
+    task logs of one run and 32 of another, all first tasks on a node.
+    Toy workflow, 2026-12-31: 1 of 16 task logs with the old block, 0
+    of 16 with this one.
+  - `00.SETUP.sh` still exports its `mktemp` folder and submits its one
+    job with `env -u TMPDIR sbatch`.
 - **Use `mktemp`, not `$SLURM_JOB_ID`.** The user runs the script with
   `sbatch` and also directly (`./Prism/runX.sh`) for tests.
   - Run directly inside the interactive allocation, `SLURM_JOB_ID` is
@@ -126,8 +143,9 @@ export NXF_OPTS="${NXF_OPTS:-} -Djava.io.tmpdir=$NXF_LOCAL_TMP"
   - The first version used `$SLURM_JOB_ID` and had to be redone.
 - **Java ignores `TMPDIR`** and needs `-Djava.io.tmpdir`.
   - `bin/nextflow` sets `NXF_TEMP=${NXF_TEMP:-$TMPDIR}` and passes
-    `-Djava.io.tmpdir=$NXF_TEMP`, so `TMPDIR` already covers the launcher.
-  - Set `-Djava.io.tmpdir` explicitly anyway.
+    `-Djava.io.tmpdir=$NXF_TEMP`, after `NXF_OPTS`. Without `NXF_TEMP`
+    the JVM would use `TMPDIR`, which is `/localscratch` itself, so
+    export `NXF_TEMP` as well as `-Djava.io.tmpdir`.
 
 ### Task jobs (in conf/iris.config)
 ```groovy
@@ -152,8 +170,8 @@ singularity {
   container starts, so the folder exists when it is mounted.
 - **The exports are required.**
   - Nextflow submits tasks with sbatch's default `--export=ALL`, so each
-    task inherits the head's `TMPDIR`. That folder is on the head's node
-    and does not exist on the task's node.
+    task inherits the head's `TMPDIR` (`/localscratch`). The task must
+    not write there directly: files of all tasks and users would mix.
   - `.command.run` passes `TMPDIR` (and `TMP`, if set) into the container
     as `SINGULARITYENV_TMPDIR`. The exports replace the inherited value.
   - The first version had only the `mkdir` and had to be redone.
@@ -189,7 +207,8 @@ singularity {
 ### Check on the first test run
 1. `Prism/bin/nextflow -c Prism/conf/iris.config config -flat`:
    `beforeScript` and `runOptions` show `$SLURM_JOB_ID` literally.
-2. The run prints `TMPDIR=/localscratch/soccin/<pipeline>/head_...`.
+2. The run prints `TMPDIR=/localscratch (head job temp folder:
+   /localscratch/soccin/<pipeline>/head_...)`.
 3. In `.nextflow.log`, `grep localscratch` shows the `nxf-*` collector
    folders there.
 4. In the first task's `.command.run`:
@@ -442,6 +461,47 @@ the head job and all tasks on the cmobic partitions run with QOS
   - A wrong argument count prints usage to stderr and exits 1.
 - **Checks:** `set -eu`. Check that the input file exists (`realpath`),
   and that the optional `WORK_DIR` exists.
+- **Warn on a second samplesheet in a project folder.** Decision
+  (2026-12-31, supersedes 2026-12-30, when any difference stopped the
+  run): the script prints a warning and the run proceeds, because some
+  reruns need a different samplesheet. The run script saves a copy of
+  the first samplesheet in the project folder
+  (`oncoanalyser_input.run.csv`), never replaces it, and compares each
+  later one with it, by content, before Nextflow starts.
+  - Reason for the warning: with `-resume` and a fixed `outdir`, a
+    second samplesheet adds its groups to the same `out/`, and the
+    post-pipeline steps read the groups of both.
+  - Save the copy after all other checks, so that a run they stop does
+    not save one.
+  - Print the warning on stderr after the lines listed under "Output"
+    below and before Nextflow starts, so that it is in the job log also
+    if Nextflow fails.
+  - "`out/` exists" does not mean that an earlier run produced
+    results. oncoanalyser 3.0.0 writes
+    `out/pipeline_info/params_*.json` before it reads the samplesheet
+    (`main.nf`: `PIPELINE_INITIALISATION`, then `Utils.parseInput`).
+    Check the order in a new pipeline.
+  - Test: `docs/scripts/testSamplesheetWarning.sh`, with a stub
+    Nextflow. 2026-12-31: 113 checks, 0 failed (job 3026268). On the
+    script before the change to a warning 43 of the 113 failed, so the
+    checks see the difference. Rerun it after a change to the run
+    script. Cases:
+    - first run: the copy is saved, read-only, and Nextflow starts;
+    - the same samplesheet again, also from another path, and the saved
+      copy itself as input: no warning;
+    - another samplesheet, also one without the last newline: the
+      warning, then Nextflow with the given samplesheet and its exit
+      status; the saved copy does not change;
+    - a saved copy that cannot be read, is a folder or is a broken link:
+      the warning that it cannot compare, or a note that it was not
+      saved, and the run proceeds;
+    - `out/` without a saved copy, as a folder and as a symbolic link:
+      the NOTE, and the copy is saved;
+    - a missing samplesheet or `WORK_DIR`: exit 1, no copy saved;
+    - another run saves its copy first, forced and with 20 pairs of runs
+      started together: only the run that saved says so.
+  - Not tested: real Nextflow, including two runs started together in
+    one folder, and `sbatch`.
 - **Repo folder:** find `PDIR` as in section 6 and stop with an error if
   it is not found.
 - **Nextflow:** stop if `$PDIR/bin/nextflow` is missing, and tell the
@@ -507,7 +567,8 @@ the head job and all tasks on the cmobic partitions run with QOS
   each time `conf/ENV.sh` is sourced.
 - **`-resume` only reuses tasks from the same folder,** so the run script
   takes the old folder as an optional second argument. Also:
-  - Resume with the same samplesheet.
+  - Resume with the same samplesheet. The run script warns about a
+    different one and proceeds (section 7).
   - `-resume` needs `.nextflow/` (the run history) in the launch folder,
     so resume from the same project folder. Without it, Nextflow prints
     "Option `-resume` is ignored".
@@ -549,15 +610,54 @@ Each file has one job:
 - `conf/params.yaml`: `mode`, `genome`, `outdir`. No `input`.
 
 **oncoanalyser `errorStrategy`:**
-`{ task.exitStatus != 1 || task.attempt == 1 ? 'retry' : 'finish' }`
-with `maxRetries = 3`.
+
+```groovy
+errorStrategy = {
+    def again = task.exitStatus != 1 && task.attempt <= task.maxRetries
+    return task.attempt == 1 || again ? 'retry' : 'finish'
+}
+maxRetries    = 3
+```
+
 - Its tools exit 1 on real failures, so exit 1 is not retried after
-  the first retry.
+  the first retry. A task that always exits 1 gets 2 attempts; one that
+  always fails with another exit code gets 4.
+- The last failure must return `finish`. A `retry` beyond `maxRetries`
+  stops the run and kills every running task.
 - What went wrong: the first rule never retried exit 1. A Java
   `OutOfMemoryError` also exits 1, so a heap error stopped the whole
   run twice (PURPLE, then ESVEE). `finish` stops new submissions, and
   the other groups waited for a manual resume. Retrying once gives the
   task `task.attempt` times the memory.
+- What went wrong: the second rule returned `retry` for every exit code
+  except 1, also on the fourth failure, when no retries were left
+  (issue #1). Nextflow then killed the running tasks, which start again
+  on resume. Local test (Nextflow 25.10.4, 2026-12-30), one task that
+  always fails next to one that is still running:
+
+  | Rule | Exit code | Attempts | Running task |
+  |---|---|---|---|
+  | second | 137 | 4 | killed (`Killing running tasks (1)`) |
+  | current | 137 | 4 | completed (`Finishing pending tasks before exit`) |
+  | current | 1 | 2 | completed |
+
+  Test on SLURM (2026-12-31, Nextflow 25.10.4, `conf/iris.config`,
+  partitions `cpushort,cmobic_short`), a toy workflow with one task of
+  15 minutes next to the failing one:
+
+  | Failing task | Head job | Attempts | 15-minute task |
+  |---|---|---|---|
+  | exit 1 | 3026229 | 2 | completed |
+  | exit 137 | 3026230 | 4 | completed |
+  | both in one run | 3026231 | exit 1: 2, exit 137: 2 | completed |
+
+  The memory request grew with each attempt (1 to 4 GB). In the third
+  run the last failure of the exit 1 task stopped the run, so the
+  exit 137 task was not submitted again, although Nextflow had printed
+  `Execution is retried (2)` for it: after `finish`, other failed tasks
+  get no more attempts. Resume the run to continue them. The exit 137
+  was the script's own `exit 137`, not a kill by SLURM. Not tested with
+  oncoanalyser itself.
 - Cost: a real tool failure runs twice before the run stops.
 - `finish` lets running tasks complete, and their results are cached
   for the resume. After the ESVEE stop, two other ESVEE tasks ran on

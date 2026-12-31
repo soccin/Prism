@@ -15,7 +15,9 @@
 # Mutations, copy number events and structural variants are not in it:
 # they are in the SV, CNV and SNV reports (README, Post-processing).
 # It counts and lists; it applies no significance test and leaves no
-# sample out. Run it from the project directory, as a job or on a
+# sample out. It stops, and writes no report, if a sample has no Virus
+# Interpreter file; ROOT/res/prism/cohort/cohort_report.FIX.txt then says
+# which and how to fix it. Run it from the project directory, as a job or on a
 # compute node:
 #   sbatch ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]
 #   ./Prism/cohortReport.sh [-m MANIFEST] [OUT_DIR]

@@ -342,7 +342,8 @@ What it sets:
 - SAGE somatic: `24 * task.attempt` CPUs and `144.GB * task.attempt`
   (default 12 CPUs / 72 GB), the pipeline's own attempt-2 size.
 - Retry every failure once; after that, retry any exit code except 1,
-  up to 3 retries in all.
+  up to 3 retries in all. After the last failure no new tasks start,
+  and the running tasks complete.
 - `executor { queueSize = 200; submitRateLimit = '10 sec' }`. At 50,
   alignment used about half of `cmobic_cpu`, which fits about 91
   12-CPU tasks; 200 fills it, and the rest wait in SLURM with QOS
@@ -387,7 +388,9 @@ Notes:
   with memory doubled by `task.attempt`; after that only non-1 exit
   codes (SLURM OOM kill, node issues) are retried. A real tool failure
   therefore runs twice before the pipeline stops. Before this rule, a
-  PURPLE and an ESVEE heap error each stopped a whole run.
+  PURPLE and an ESVEE heap error each stopped a whole run. After a
+  task's last failure, with any exit code, the tasks already running
+  complete and are cached for the resume (`'finish'`).
 - ESVEE memory depends on the number of chimeric reads, not the
   depth. In a run of 15 WGS groups (Nov 2026), on the default 72 GB,
   every group with more than about 300 M chimeric reads (`pctChimeras`
@@ -455,8 +458,23 @@ sbatch ./Prism/runOncoanalyser.sh oncoanalyser_input.csv /scratch/core001/bic/so
 ```
 
 The script converts INPUT.csv to an absolute path and passes it as
-`--input`. Use the same samplesheet when resuming; a different one
-changes the task inputs and those tasks rerun.
+`--input`.
+
+The first run saves a read-only copy of its samplesheet as
+`oncoanalyser_input.run.csv` in the project folder. Every later run
+compares its samplesheet with that copy, byte for byte; the path does
+not matter. If they differ in any way, or the copy cannot be read, the
+script prints a warning that names both files, and the run proceeds
+(user decision 2026-12-31, supersedes 2026-12-30, when the run
+stopped). `out/` then holds the groups of both samplesheets, and every
+post-processing step reads all of `out/`. If that is not wanted, stop
+the run and run the new samplesheet in a new project folder. The saved
+copy is never replaced, so every later run with another samplesheet
+prints the warning again.
+
+A project folder with `out/` and no saved copy was run before Prism
+had this check. The script cannot tell which samplesheet that run used;
+it prints a NOTE, saves the current one and runs.
 
 On resume, retries start again at attempt 1. If a task failed for
 lack of memory, raise its starting memory in `conf/iris.config`
@@ -475,10 +493,14 @@ What `runOncoanalyser.sh` does (read the script for details):
    submitted path from `scontrol show job`, in that order.
 3. Checks that `Prism/bin/nextflow` is installed.
 4. Sources `conf/ENV.sh` and, if given, sets `NXF_WORK` to `WORK_DIR`.
-5. Sets up the head job temp folder (below).
-6. Prints `PRISM=` (Prism folder and git version), `INPUT=`,
-   `NXF_WORK=` and `TMPDIR=`.
-7. Runs:
+5. Saves the samplesheet as `oncoanalyser_input.run.csv` if the project
+   folder has no saved copy yet.
+6. Sets up the head job temp folder (below).
+7. Prints `PRISM=` (Prism folder and git version), `INPUT=`,
+   `NXF_WORK=` and `TMPDIR=`, then whether it saved the samplesheet,
+   and the warning if the samplesheet differs from the saved copy
+   (above).
+8. Runs:
 
    ```bash
    "$PDIR/bin/nextflow" run nf-core/oncoanalyser \
@@ -503,7 +525,9 @@ and in `.nextflow.log`. Results go to `./out` in the project directory.
 The head job writes its temporary files (Nextflow JVM, Singularity image
 pulls) to a new `/localscratch/soccin/oncoanalyser/head_XXXXXX` folder (made by
 `mktemp`, so it works with `sbatch` or run directly) on its node, never
-`/tmp`; the path is printed as `TMPDIR=...` in the job log. No automatic
+`/tmp`; the path is printed on the `TMPDIR=` line of the job log. `TMPDIR`
+itself is `/localscratch`: every task job inherits it, and SLURM logs an
+error for a `TMPDIR` that does not exist on the task's node. No automatic
 cleanup.
 
 `-t 7-00:00:00` is the `cmobic_cpu` walltime limit; the head job
@@ -539,26 +563,31 @@ sbatch ./Prism/postOA.sh [-t TRACK_DIR] [-m MANIFEST] [OUT_DIR]
 ```
 
 It runs, in order, every step described below: `qcCohort.sh`,
-`cohortReport.sh` (with `-m MANIFEST`), `scripts/postOA.R`, the BAM
-read counts (`scripts/bamEvidence.py`, once per BAM), `svCohort.R`,
-`tsvToParquet.py`, `checkSvCohort.R`, `svReport.R`, `orangeSvReport.R`,
-`orangeCnvReport.R`, `prismCnvReport.R`, `orangeSnvReport.R` and
-`prismSnvReport.R`. A step runs only if the steps it needs succeeded:
-everything after the two shell scripts needs `postOA.R`; `svCohort.R`
-needs every BAM count; `tsvToParquet.py`, `checkSvCohort.R` and
-`svReport.R` need `svCohort.R`; `orangeSvReport.R` needs `svReport.R`.
-A failed step does not stop the others, so one job shows every
-problem. The log `postOA.<jobid>.out` ends with one line per step (OK,
-FAILED with its exit code, or SKIPPED with the step it needed); the job
-exits 1 if any step is not OK. The log is moved to
-`OUT_DIR/logs/other/` only if every step is OK (sbatch only; only a
-file with exactly that name is moved); a failed job, or one stopped by
-a check before the first step, leaves it in the project folder, where
-it shows the failure. Before it starts, the
-job checks for `Rscript`, the R package `nanoparquet`, and `python3`
-with `pyarrow` and `pysam`. It asks for 4 CPUs, 32 GB and 3 hours
-(`cmobic_short`); one tumor/normal group took 3 minutes (job 19374249,
-2026-12-14). A rerun replaces the files it writes.
+`cohortReport.sh` (with `-m MANIFEST`), `scripts/postOA.R`,
+`svCohort.R`, `tsvToParquet.py`, `checkSvCohort.R`, `svReport.R`,
+`orangeSvReport.R`, `orangeCnvReport.R`, `prismCnvReport.R`,
+`orangeSnvReport.R` and `prismSnvReport.R`. A step runs only if the
+steps it needs succeeded: everything after the two shell scripts needs
+`postOA.R`; `tsvToParquet.py`, `checkSvCohort.R` and `svReport.R` need
+`svCohort.R`; `checkSvCohort.R` also needs `tsvToParquet.py`;
+`orangeSvReport.R` needs `svReport.R`. No step reads a BAM. A failed
+step does not stop the others, so one job shows every problem. The log
+`postOA.<jobid>.out` ends with one line per step (OK, FAILED with its
+exit code, or SKIPPED with the step it needed), with the number of
+unexpected warning lines the step printed, if any; the job exits 1 if
+any step is not OK, and warnings do not change that (what counts:
+`prism_methods.md` section 1). The log is moved to `OUT_DIR/logs/other/`
+only if every step is OK (sbatch only; only a file with exactly that
+name is moved); a failed job, or one stopped by a check before the first
+step, leaves it in the project folder, where it shows the failure.
+Before it starts, the job checks for `Rscript`, the R package
+`nanoparquet`, and `python3` with `pyarrow`. It asks for 4 CPUs, 16 GB
+and 2 hours (`cpushort,cmobic_short`); one tumor/normal group took 2
+minutes 18 seconds (job 2794932), 14 groups took 9 minutes 16 seconds
+(job 2794927), both on 2026-12-30, and 66 groups 21 minutes 53 seconds
+with this request (job 3026471, 2026-12-31). The most memory a run has
+used is 6.2 GB (66 groups, job 2839133). A rerun replaces the files it
+writes.
 
 Each step can also be run alone, as below. To run QSEE (Hartwig's QC
 tool) once over all groups:
@@ -572,7 +601,9 @@ passes one `-tumor` and `-reference`, never `-sample_id_file` or
 `-merge_plots`). `qcCohort.sh` copies each sample's QSEE input files
 from `OUT_DIR` to a temp folder under `/localscratch`, then runs the
 QSEE 1.0 image from the pipeline's Singularity cache with
-`-sample_id_file` and `-merge_plots`. Reference files come from
+`-sample_id_file` and `-merge_plots`. It runs the QSEE jar directly with
+`LC_ALL=C.UTF-8`, not the image's `qsee` wrapper, which sets a locale
+the image does not have. Reference files come from
 `ref_data_hmf_data_path` in the newest
 `OUT_DIR/pipeline_info/params_*.json`. Output in `res/prism/qc/hmf/`:
 
@@ -588,9 +619,13 @@ QSEE 1.0 image from the pipeline's Singularity cache with
 QSEE writes everything to one folder and its plot step reads the
 metric table back from there, so the script points it at `data/` and
 then moves the PDF up. Logs in `OUT_DIR/logs/other/`:
-`qsee_multisample.<set>.log`, and `qcCohort.<jobid>.out`, which the
-job moves there from the submit folder at its end (sbatch only; only a
-file with exactly that name is moved).
+`qsee_multisample.<set>.log` (the full QSEE output), and
+`qcCohort.<jobid>.out`, which the job moves there from the submit
+folder at its end (sbatch only; only a file with exactly that name is
+moved). QSEE warns for each feature that Hartwig's cohort percentiles
+file does not have. The job's log gives only the number of the known
+ones (listed in `prism_methods.md` section 1) and shows every other
+warning in full.
 
 `<set>` is `tumor_normal` or `tumor_only`. QSEE pairs tumors and
 normals by position in the sample list and stops unless every tumor
@@ -600,7 +635,8 @@ group folder with `bamtools/` but not exactly one PURPLE purity file
 is skipped with a message. The script stops if a group has more than
 one normal in `bamtools/`, if no group is found, or if the QSEE image,
 the `params_*.json` or a reference file (driver gene panel, QSEE
-cohort percentiles) is missing. The job asks for 4 CPUs, 16 GB and 1
+cohort percentiles) is missing, or if the QSEE jar is not in the
+image. The job asks for 4 CPUs, 16 GB and 1
 hour (`cpushort,cmobic_short`); one group took about 20 seconds in the
 pipeline.
 
@@ -648,6 +684,10 @@ at most 50 characters); `manifest` and `glossary` have fixed widths
   is missing from the manifest or listed twice, or if a `sample_class`
   is empty. Manifest rows of samples that are not in the run are
   dropped without a message.
+- The run also stops, and writes no report, if a sample has no Virus
+  Interpreter file (`virusinterpreter/<sample>.virus.annotated.tsv`).
+  `res/prism/cohort/cohort_report.FIX.txt` then names the groups and
+  gives the steps.
 - `matched_normal` is PURPLE's `runMode` (`TUMOR_GERMLINE`).
 - `qc` lists the QSEE measures with status WARN or FAIL.
 - DPYD status is from PEACH, which needs the normal; samples without
@@ -692,19 +732,9 @@ copy) and `docs/scripts/checkSvCohort.R` (rebuilds the sources from
 the table, recomputes the gene roles and fusion genes, and checks the
 Parquet copy). They need `Rscript --vanilla` with `tidyverse`, `fs`,
 `nanoparquet`, `GenomicRanges`, `IRanges` and `S4Vectors`, and
-`python3` with `pyarrow` and `pysam`. All steps follow one rule: do
+`python3` with `pyarrow`. All steps follow one rule: do
 not infer biology; faithfully preserve what is there. Every assumption
 is checked on every row, and a failed check fails its step.
-
-Between the first two steps, `postOA.sh` runs `scripts/bamEvidence.py`
-(python3 with pysam) once per BAM
-(`OUT_DIR/<group>/alignments/<sample>/<sample>.redux.bam`, tumors and
-normals, one after the other): it counts the reads at every breakend
-of every group's `purple.sv.vcf.gz` (depth, mapping quality, clipped,
-split and spanning reads) into
-`res/prism/db/bam_evidence/<sample>.bam_evidence.tsv.gz`. It reads
-`res/prism/db/samples.tsv`, written by the first step. One BAM took 19
-to 44 seconds and up to 8.4 GB in this project.
 
 `scripts/postOA.R`: for each kind of table it stacks the files of all
 groups into one `.tsv.gz` in `res/prism/db/data/`, with `group_id`
@@ -717,7 +747,8 @@ covers the LINX tables:
   (`linx/somatic_annotations/<sample_id>.linx.<table>.tsv`)
 - germline, groups with a matched normal: `svs`, `breakend`,
   `disruption`, `clusters`, `links`, `driver_catalog`
-  (`linx/germline_annotations/<sample_id>.linx.germline.<table>.tsv`)
+  (`linx/germline_annotations/<sample_id>.linx.germline.<table>.tsv`);
+  not written if no group has a matched normal
 
 LINX's `neoepitope` (input to NEO) and `vis_*` (input to the LINX
 plots) files are not aggregated. Which SVs LINX reads from PURPLE, and
@@ -745,8 +776,8 @@ the same table as `sv_cohort_filtered.parquet`, the file to analyze:
   unless the events account for every VCF record.
 - Per event, without a prefix: the VCF, FORMAT and ESVEE fields that
   have the same value on both breakends of every SV (`qual`, `filter`,
-  `info_SVTYPE`, `tumor_VF` and others; 36 listed in the script, 35 of
-  them present in the 2-group test), stored once (checked).
+  `info_SVTYPE`, `tumor_VF` and others; the list is in the script),
+  stored once (checked).
 - Per breakend (`start_*`, `end_*`): the other VCF fields, INFO keys
   (`info_*`) and FORMAT values of tumor and normal (`tumor_*`,
   `normal_*`); the columns of ESVEE's
@@ -759,14 +790,13 @@ the same table as `sv_cohort_filtered.parquet`, the file to analyze:
   `sv_prep_blacklist` and `unmap_regions`); the number and list of
   other groups with a breakend at the same position, or within 50 bases,
   with the same orientation, in their PURPLE somatic, PURPLE germline
-  and ESVEE unfiltered calls (`xs_*`), and the number of such
-  breakends in the group's own germline file (`own_germline_*`); the
+  and ESVEE unfiltered calls (`xs_*`; a count is 0 if a search found
+  nothing and empty if there was no other group to search), and the
+  number of such breakends in the group's own germline file
+  (`own_germline_*`); the
   driver gene panel role (ONCO, TSG) of each LINX breakend gene
-  (`gene_role`, a list aligned with `linx_bnd_gene`); the BAM read
-  counts of the group's own tumor and normal (`bam_tumor_*`,
-  `bam_normal_*`) and their summary over the other groups' normals and
-  tumors (`bam_other_normals_*`, `bam_other_tumors_*`); and the number
-  of population SV sites with a breakpoint within 100 bases, with their
+  (`gene_role`, a list aligned with `linx_bnd_gene`); and the number of
+  population SV sites with a breakpoint within 100 bases, with their
   highest AF (`<source>_w100_*`).
 - Per event: the LINX `svs.tsv` row (`linx_*`, joined on `vcfIdStart`),
   its cluster (`linx_cluster_*`), fusions, links and cluster drivers
@@ -802,9 +832,12 @@ the same table as `sv_cohort_filtered.parquet`, the file to analyze:
 description (from the VCF header where it has one), type, list
 separator and count column, and its number of non-empty values. It must
 equal the reviewed copy `docs/sv_cohort_filtered.columns.csv` (without
-the counts); otherwise the build stops before writing the table and
-writes the new dictionary as `sv_cohort_filtered.columns.new.csv` to
-review and copy over the reference.
+the counts); otherwise the build stops before writing the table (see
+"The run stopped at the column list" at the end of this section). The
+columns are the same for every
+cohort: a reference column whose INFO key no record uses, or the
+`normal_*` columns when no group has a matched normal, are empty; a
+key that a record uses but the reference lacks stops the build.
 `scripts/tsvToParquet.py` converts every cell to that type (32-bit
 integers, so R reads them as integer) and stops on any value that does
 not fit. The last step, `docs/scripts/checkSvCohort.R`, undoes the
@@ -812,13 +845,13 @@ unpacking, rebuilds every PURPLE VCF record and ESVEE row, compares
 them with the source files, recomputes the gene roles and fusion genes,
 and checks every Parquet cell against the TSV; the step, and so the
 job, fails if any check fails. It does not recompute the region,
-cross-sample, BAM and population columns;
+cross-sample and population columns;
 `docs/scripts/spotCheckSvCohort.R`, run by hand as
 a job, recomputes them for a random sample of events. The table, its
 Parquet copy and the dictionary are added to `manifest.tsv`. The exact
 definitions (event pairing, layout, joins, gene roles, fusion genes,
 unpacking rules and their sources, types, lists, coordinates, the 20
-tracks, the cross-sample sets, the BAM recount, the population call
+tracks, the cross-sample sets, the population call
 sets and match rules, the checks, how to read the Parquet file in R and
 Python) are in `docs/prism_methods.md`.
 
@@ -836,24 +869,24 @@ data and known fusion file LINX used (from LINX's task scripts under
 `fusion_events`, `genes`, `events_hc`, `events_all`, `rule`,
 `glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
-fusions come from LINX; five flags mark evidence that an event may not
-be a real tumor event (split reads in the group's own normal, the same
-event in another group's calls or BAMs, a population SV site matching
-both breakpoints, a LINX ARTIFACT cluster, a low-mappability or
-blacklisted region), and events with no flag are the high-confidence
-set. `recurrent_gene` counts, for each fusion partner gene (any
-biotype), the tumors with an in-frame coding fusion of it and with any
-fusion of it, each gene once per tumor. The other summary sheets keep
-protein-coding genes only (by the Ensembl
-biotype of the canonical transcript): `genes` lists protein-coding
-genes, `fusion_events` fusions with at least one protein-coding partner,
-one row per fusion per tumor (with the band of each partner, LINX's
-frame, what the join would encode, the transcripts and exons joined,
-the break positions and the SV events), `events_hc` high-confidence
-events with a protein-coding gene. LINX's gene columns are not the nearest gene: LINX attaches genes
-containing a breakend or starting up to 100 kb after it, and none on
-the 3' side. `docs/SV_REPORT.md` describes the report, the flags and
-the LINX rules in full.
+fusions come from LINX; four flags mark evidence that an event may not
+be a real tumor event (the same event in another group's calls, a
+population SV site matching both breakpoints, a LINX ARTIFACT cluster,
+a low-mappability or blacklisted region), and events with no flag are
+the high-confidence set. In a cohort of one group the first flag is not
+defined (empty), and the other three decide. `recurrent_gene` counts, for each fusion
+partner gene (any biotype), the tumors with an in-frame coding fusion of
+it and with any fusion of it, each gene once per tumor. The other
+summary sheets keep protein-coding genes only (by the Ensembl biotype of
+the canonical transcript): `genes` lists protein-coding genes,
+`fusion_events` fusions with at least one protein-coding partner, one
+row per fusion per tumor (with the band of each partner, LINX's frame,
+what the join would encode, the transcripts and exons joined, the break
+positions and the SV events), `events_hc` high-confidence events with a
+protein-coding gene. LINX's gene columns are not the nearest gene: LINX
+attaches genes containing a breakend or starting up to 100 kb after it,
+and none on the 3' side. `docs/SV_REPORT.md` describes the report, the
+flags and the LINX rules in full.
 
 Then collect the SV records of the ORANGE JSON files (seconds):
 
@@ -933,6 +966,42 @@ protein-coding gene, with PURPLE's REPORTED flag as the column
 `driver` instead of a filter. It stops unless PURPLE's REPORTED flags
 and catalog MUTATION rows are what PURPLE's rules give. No germline
 variants in either. `docs/SNV_REPORT.md` describes both.
+
+**The run stopped at the column list.** The summary of `postOA.sh`
+shows `svCohort FAILED`, and below it `the SV table's columns differ
+from the column list`. No SV table was written. Usually a record of the
+cohort uses a VCF key that has no column yet: this is the first cohort
+to use it, or a new version of PURPLE or ESVEE writes it. The script
+cannot tell which. Check the tool versions of the run
+(`out/pipeline_info/*_versions.yml`) and the type and `list_sep` of the
+new rows before you accept the new column. The file the message names,
+`res/prism/db/sv_cohort_filtered.columns.FIX.txt`, says what differs,
+the likely cause and what to check, and has these commands with the
+paths filled in:
+
+1. See what differs:
+   `diff Prism/docs/sv_cohort_filtered.columns.csv res/prism/db/sv_cohort_filtered.columns.new.csv`
+2. Accept it:
+   `cp res/prism/db/sv_cohort_filtered.columns.new.csv Prism/docs/sv_cohort_filtered.columns.csv`
+3. Commit it: `git -C Prism commit docs/sv_cohort_filtered.columns.csv`
+4. Submit `postOA.sh` again with the same arguments.
+
+Other cohorts whose VCF headers define the key then get the new column
+too, empty. If the file names another cause (a change to
+`scripts/svCohort.R`, a new tool version or new region tracks), accept
+the change only if it is intended. The two files stay in
+`res/prism/db/` until you remove them; a later run that completes prints
+a NOTE that they are from an earlier run.
+
+**The run stopped at a column type.** The message says `columns without
+a declared type` (a tool wrote a column that Prism does not know) or
+`values that do not fit the type of their column`, and names the
+columns. No SV table was written. The type of every ESVEE and LINX
+column is declared in `SOURCE_TYPE` and `LIST_ELEMENT_TYPE` in
+`scripts/svCohort.R`; the message says which list to change. Do that
+only if the tool now writes this (a new tool version, for example); set
+the type from the tool's source. The next run then stops once at the
+column list, as above.
 
 ## 8. Optional controls
 

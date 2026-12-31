@@ -444,12 +444,13 @@ check_gene_roles <- function() {
 
 check_fusion_genes <- function() {
   f <- ev |> filter(linx_fusion_n != "")
-  sp <- \(x) str_split(x, fixed("|"))
+  # as.character: unlist() of an empty list is NULL, which tibble() drops.
+  sp <- \(x) as.character(unlist(str_split(x, fixed("|"))))
   long <- tibble(
     group_id = rep(f$group_id, as.integer(f$linx_fusion_n)),
     sample_id = rep(f$sample_id, as.integer(f$linx_fusion_n)),
-    id_5p = unlist(sp(f$linx_fusion_fivePrimeBreakendId)), id_3p = unlist(sp(f$linx_fusion_threePrimeBreakendId)),
-    name = unlist(sp(f$linx_fusion_name)), gene_5p = unlist(sp(f$fusion_gene_5p)), gene_3p = unlist(sp(f$fusion_gene_3p))
+    id_5p = sp(f$linx_fusion_fivePrimeBreakendId), id_3p = sp(f$linx_fusion_threePrimeBreakendId),
+    name = sp(f$linx_fusion_name), gene_5p = sp(f$fusion_gene_5p), gene_3p = sp(f$fusion_gene_3p)
   )
   bnd_gene <- lx$breakend |> select(group_id, sample_id, id, gene)
   long <- long |>
@@ -549,12 +550,15 @@ print(
     pivot_longer(everything()),
   n = Inf
 )
-message("events with a hit in another group (start, pair) or in the own germline file:")
+# A column with no value in any row was not searched: NA, not 0.
+n_hit <- function(x) if (all(x == "")) NA_integer_ else sum(as.integer(x) > 0, na.rm = TRUE)
+message("events with a hit in another group (start, pair) or in the own germline file ",
+        "(NA: the column is empty in every row, nothing was searched):")
 print(
   ev |>
     summarize(across(
       matches("^start_xs_.*_groups_w50$|^xs_pair_.*_groups_w50$|^start_own_germline"),
-      \(x) sum(as.integer(x) > 0, na.rm = TRUE)
+      n_hit
     )) |>
     pivot_longer(everything()),
   n = Inf

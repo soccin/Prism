@@ -1,8 +1,9 @@
 # SV report for people: the PASS somatic SV events of the cohort with
-# LINX's genes and fusions, five evidence flags, and a high-confidence
-# set (no flag). Reads only the SV table that postOA.sh writes
-# (sv_cohort_filtered.parquet). Full description, with the LINX rules
-# behind each gene column: Prism/docs/SV_REPORT.md.
+# LINX's genes and fusions, four evidence flags, and a high-confidence
+# set (no flag). Reads the SV table that postOA.sh writes
+# (sv_cohort_filtered.parquet) and, for the number of groups and normals,
+# samples.tsv next to it. Full description, with the LINX rules behind
+# each gene column: Prism/docs/SV_REPORT.md.
 #
 #   Rscript --vanilla Prism/scripts/svReport.R [DB_DIR] [OUT_DIR] [OA_DIR]
 #
@@ -50,10 +51,8 @@
 # genes LINX reports as driver disruptions at that breakend. Fusions are
 # LINX fusion.tsv names, each listed once per event.
 #
-# Flags (user decision, 2026-11-23; a flag is evidence, not proof):
-#   flag_own_normal      split reads for the break in the group's own
-#                        normal BAM (bam_normal_split_n > 0, either end);
-#                        never set for tumor-only groups (has_normal FALSE)
+# Flags (user decisions of 2026-11-23 and 2026-12-30; a flag is evidence,
+# not proof):
 #   flag_other_patients  the same event in another group: two-breakend
 #                        events, both breakends within 50 bases (same
 #                        orientations, one SV) in another group's somatic
@@ -61,10 +60,10 @@
 #                        so PASS and PON) or germline calls
 #                        (xs_pair_*_groups_w50 > 0); one-breakend events,
 #                        the breakend within 50 bases
-#                        (start_xs_*_groups_w50 > 0); or, any event, split
-#                        reads for the break in another group's normal or
-#                        tumor BAM (bam_other_*_split_samples > 0, either
-#                        end)
+#                        (start_xs_*_groups_w50 > 0). Empty in a cohort of
+#                        one group: there is no other patient, so the flag
+#                        is not defined, neither TRUE nor FALSE (user
+#                        decision of 2026-12-30)
 #   flag_population      a population SV site matching both breakpoints
 #                        within 100 bases (gnomAD-SV v4.1, 1000 Genomes,
 #                        dbVar nstd166, nstd200; any FILTER; *_bp100_n > 0)
@@ -72,7 +71,10 @@
 #   flag_region          a breakend in GIAB low mappability, the ENCODE
 #                        blacklist, the Hartwig SV blacklist or Hartwig
 #                        unmappable regions
-# high_confidence: no flag set.
+# high_confidence: no flag set, among the flags that are defined (three in
+# a cohort of one group, else four). No flag tests the patient's own normal: the
+# flag for split reads in its BAM (flag_own_normal) and the BAM part of
+# flag_other_patients were removed with the BAM recount on 2026-12-30.
 
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -100,7 +102,6 @@ required <- c(
   "linx_fusion_side", "linx_fusion_fivePrimeBreakendId", "linx_fusion_threePrimeBreakendId",
   "linx_fusion_fusedExonUp", "linx_fusion_fusedExonDown", "linx_fusion_fivePrimeCoords",
   "linx_fusion_threePrimeCoords",
-  both_ends(c("bam_normal_split_n", "bam_other_normals_split_samples", "bam_other_tumors_split_samples")),
   "xs_pair_somatic_groups_w50", "xs_pair_germline_groups_w50", "start_xs_somatic_groups_w50",
   "start_xs_germline_groups_w50", "xs_pair_somatic_group_list_w50", "xs_pair_germline_group_list_w50",
   "gnomad_sv_bp100_n", "kgp_sv_bp100_n", "dbvar_nstd166_bp100_n", "dbvar_nstd200_bp100_n",
@@ -112,12 +113,27 @@ absent <- setdiff(required, names(sv))
 if (length(absent) > 0) stop("SV table columns not found: ", str_c(absent, collapse = ", "), call. = FALSE)
 if (anyNA(sv$filter)) stop("events without a FILTER value", call. = FALSE)
 
+# The groups of the cohort (samples.tsv has one row per group, also for a
+# group without an SV). With one group there is no other patient, and
+# flag_other_patients is not defined.
+samples <- read_tsv(path(db_dir, "samples.tsv"), col_types = cols(.default = "c"), na = character(),
+                    show_col_types = FALSE)
+unlisted <- setdiff(sv$group_id, samples$group_id)
+if (length(unlisted) > 0) stop("groups not in samples.tsv: ", str_c(unlisted, collapse = ", "), call. = FALSE)
+n_groups <- nrow(samples)
+n_normals <- sum(samples$normal_id != "")
+has_others <- n_groups > 1
+
 pass <- sv |> filter(filter == "PASS")
 if (!all(pass$in_linx)) stop("PASS events not in LINX", call. = FALSE)
 if (anyDuplicated(pass$event_key)) stop("event_key not unique", call. = FALSE)
 
 pos0 <- \(x) !is.na(x) & x > 0
 join_set <- \(x) if (length(x) == 0) NA_character_ else str_c(sort(unique(x)), collapse = ";")
+# Unpack the list columns named in TYPES, one row per element. The types are
+# stated because a list column that is empty in every event (a cohort with no
+# LINX fusion, or no SV in a gene) has none, and the steps after it need one.
+unnest_as <- \(df, types) unnest(df, all_of(names(types)), ptype = types)
 
 # ---- Ensembl data LINX used: biotype and cytoband per gene ---------------
 
@@ -175,7 +191,8 @@ bnd_long <- map(c("start", "end"), \(s) {
     select(event_key, gene = str_c(s, "_linx_bnd_gene"), role = str_c(s, "_gene_role"),
            canonical = str_c(s, "_linx_bnd_canonical"), disruptive = str_c(s, "_linx_bnd_disruptive"),
            reported = str_c(s, "_linx_bnd_reportedStatus")) |>
-    unnest(c(gene, role, canonical, disruptive, reported)) |>
+    unnest_as(list(gene = character(), role = character(), canonical = logical(), disruptive = logical(),
+                   reported = character())) |>
     mutate(side = s)
 }) |>
   bind_rows()
@@ -196,7 +213,11 @@ side_genes <- bnd_long |>
     driver_disruption = join_set(gene[reported == "REPORTED"]),
     .groups = "drop"
   ) |>
-  pivot_wider(names_from = side, values_from = c(disrupted_gene, driver_disruption), names_glue = "{side}_{.value}")
+  # Both sides declared (factor levels, names_expand): the columns of a side
+  # exist also when no event has a gene there.
+  mutate(side = forcats::fct(side, levels = c("start", "end"))) |>
+  pivot_wider(names_from = side, values_from = c(disrupted_gene, driver_disruption), names_glue = "{side}_{.value}",
+              names_expand = TRUE)
 
 gene_role <- bnd_long |>
   filter(!is.na(role)) |>
@@ -208,7 +229,8 @@ if (anyDuplicated(gene_role$gene)) stop("a gene with two driver panel roles", ca
 fusion_long <- pass |>
   select(group_id, sample_id, event_key, name = linx_fusion_name, reported = linx_fusion_reported,
          phased = linx_fusion_phased, gene_5p = fusion_gene_5p, gene_3p = fusion_gene_3p) |>
-  unnest(c(name, reported, phased, gene_5p, gene_3p))
+  unnest_as(list(name = character(), reported = logical(), phased = character(), gene_5p = character(),
+                 gene_3p = character()))
 if (fusion_long |> select(name, reported, gene_5p, gene_3p) |> map_lgl(anyNA) |> any()) {
   stop("fusion without a name, reported value, or 5' or 3' gene", call. = FALSE)
 }
@@ -243,18 +265,19 @@ in_region <- \(df, s) {
              \(c) coalesce(df[[c]], FALSE)), `|`)
 }
 
+# An event was found in another group (a count above 0), was not found
+# (counts of 0), or could not be looked for (both counts empty): TRUE,
+# FALSE or empty.
+in_others <- \(a, b) if_else(is.na(a) & is.na(b), NA, pos0(a) | pos0(b))
+
 events <- pass |>
   mutate(
     has_normal = !is.na(normal_id) & normal_id != "",
-    normal_split_reads = pmax(start_bam_normal_split_n, end_bam_normal_split_n, na.rm = TRUE),
-    flag_own_normal = pos0(start_bam_normal_split_n) | pos0(end_bam_normal_split_n),
     flag_other_patients = if_else(
       n_breakends == 2,
-      pos0(xs_pair_somatic_groups_w50) | pos0(xs_pair_germline_groups_w50),
-      pos0(start_xs_somatic_groups_w50) | pos0(start_xs_germline_groups_w50)
-    ) |
-      any_of_cols(pick(everything()), c("start_bam_other_normals_split_samples", "end_bam_other_normals_split_samples",
-                                        "start_bam_other_tumors_split_samples", "end_bam_other_tumors_split_samples")),
+      in_others(xs_pair_somatic_groups_w50, xs_pair_germline_groups_w50),
+      in_others(start_xs_somatic_groups_w50, start_xs_germline_groups_w50)
+    ),
     flag_population = any_of_cols(pick(everything()), c("gnomad_sv_bp100_n", "kgp_sv_bp100_n",
                                                         "dbvar_nstd166_bp100_n", "dbvar_nstd200_bp100_n")),
     flag_linx_artifact = coalesce(linx_cluster_category == "ARTIFACT", FALSE),
@@ -264,7 +287,8 @@ events <- pass |>
     start_gene = map_chr(linx_geneStart, join_set),
     end_gene = map_chr(linx_geneEnd, join_set)
   ) |>
-  mutate(n_flags = flag_own_normal + flag_other_patients + flag_population + flag_linx_artifact + flag_region,
+  # The flags that are set; one that is not defined is not counted.
+  mutate(n_flags = coalesce(flag_other_patients, FALSE) + flag_population + flag_linx_artifact + flag_region,
          high_confidence = n_flags == 0) |>
   left_join(side_genes, by = "event_key", relationship = "one-to-one") |>
   left_join(event_fusions, by = "event_key", relationship = "one-to-one") |>
@@ -276,11 +300,16 @@ events <- pass |>
     fusions, reported_fusions,
     cluster_type = linx_cluster_resolvedType, cluster_size = linx_cluster_clusterCount,
     tumor_fragments = tumor_VF, start_af = start_info_PURPLE_AF, end_af = end_info_PURPLE_AF,
-    has_normal, normal_split_reads, other_patients_with_event,
-    flag_own_normal, flag_other_patients, flag_population, flag_linx_artifact, flag_region,
+    has_normal, other_patients_with_event,
+    flag_other_patients, flag_population, flag_linx_artifact, flag_region,
     n_flags, high_confidence
   )
 stopifnot(nrow(events) == nrow(pass), !anyNA(events$high_confidence))
+# Empty for every event of a cohort of one group, and for no other.
+if (any(is.na(events$flag_other_patients) == has_others)) {
+  stop("flag_other_patients is not empty exactly in a cohort of one group (", n_groups, " groups in samples.tsv)",
+       call. = FALSE)
+}
 
 # ---- genes and fusions, counted in tumors (sample_id) --------------------
 
@@ -333,8 +362,9 @@ fusion_entries <- pass |>
          fused_exon_5p = linx_fusion_fusedExonUp, fused_exon_3p = linx_fusion_fusedExonDown,
          coords_5p = linx_fusion_fivePrimeCoords, coords_3p = linx_fusion_threePrimeCoords,
          gene_5p = fusion_gene_5p, gene_3p = fusion_gene_3p) |>
-  unnest(c(side, name, id_5p, id_3p, reported, phased, fused_exon_5p, fused_exon_3p, coords_5p, coords_3p,
-           gene_5p, gene_3p)) |>
+  unnest_as(list(side = character(), name = character(), id_5p = integer(), id_3p = integer(), reported = logical(),
+                 phased = character(), fused_exon_5p = integer(), fused_exon_3p = integer(),
+                 coords_5p = character(), coords_3p = character(), gene_5p = character(), gene_3p = character())) |>
   left_join(events |> select(event_key, sv_type, tumor_fragments, high_confidence, has_normal),
             by = "event_key", relationship = "many-to-one")
 fusion_id <- c("group_id", "sample_id", "id_5p", "id_3p")
@@ -363,7 +393,7 @@ fusion_bnd <- map(c("start", "end"), \(s) {
   pass |>
     select(sample_id, id = str_c(s, "_linx_bnd_id"), transcript = str_c(s, "_linx_bnd_transcriptId"),
            coding = str_c(s, "_linx_bnd_codingType")) |>
-    unnest(c(id, transcript, coding))
+    unnest_as(list(id = integer(), transcript = character(), coding = character()))
 }) |>
   bind_rows()
 if (anyDuplicated(fusion_bnd |> select(sample_id, id))) stop("LINX breakend ID not unique in a tumor", call. = FALSE)
@@ -381,9 +411,12 @@ if (!all(coords_ok(fusion_entries$coords_5p) & coords_ok(fusion_entries$coords_3
   stop("LINX fusion coordinates not of the form chrom:position:orientation", call. = FALSE)
 }
 
+# Both sides declared, as for side_genes: the _5p and _3p columns exist also
+# in a cohort with no fusion.
 fusion_all <- fusion_entries |>
+  mutate(side = forcats::fct(side, levels = c("5p", "3p"))) |>
   pivot_wider(names_from = side, values_from = c(event_key, sv_type, tumor_fragments, high_confidence, has_normal),
-              names_glue = "{.value}_{side}") |>
+              names_glue = "{.value}_{side}", names_expand = TRUE) |>
   left_join(bnd_of("5p"), by = c("sample_id", id_5p = "id"), relationship = "many-to-one") |>
   left_join(bnd_of("3p"), by = c("sample_id", id_3p = "id"), relationship = "many-to-one")
 if (anyNA(fusion_all$coding_5p) || anyNA(fusion_all$coding_3p)) {
@@ -481,10 +514,21 @@ events_hc <- events |> filter(high_confidence & has_coding)
 
 # ---- rule sheet: definitions and what each flag removes ------------------
 
-flag_cols <- c("flag_own_normal", "flag_other_patients", "flag_population", "flag_linx_artifact", "flag_region")
+flag_cols <- c("flag_other_patients", "flag_population", "flag_linx_artifact", "flag_region")
+flag_defined <- set_names(c(has_others, TRUE, TRUE, TRUE), flag_cols)
+other_patients_text <- if (has_others) {
+  str_glue(
+    "This cohort: {n_groups} groups, {n_normals} with a matched normal. Every event was compared with the somatic ",
+    "calls of the {n_groups - 1} other group(s), and with the germline calls of the other groups that have a ",
+    "normal", if (n_normals == 0) " (none here)." else ".",
+    if (n_normals == 1) " For the group with the only normal there are no such germline calls." else ""
+  )
+} else {
+  "Not defined: this cohort has one group; no event was compared with another patient. The flag is empty, neither TRUE nor FALSE."
+}
 flag_text <- c(
-  flag_own_normal = "Split reads for the break in the group's own normal BAM (Prism BAM recount), either end. Never set for tumor-only groups (has_normal FALSE).",
-  flag_other_patients = "Same event in another group. Two-breakend events: both breakends within 50 bases (same orientations, one SV) in another group's somatic calls (PURPLE SV VCF records other than INFERRED, so PASS and PON) or germline calls. One-breakend events: the breakend within 50 bases (same orientation) in those calls. Any event: split reads for the break in another group's normal or tumor BAM (Prism BAM recount), either end.",
+  flag_other_patients = "Same event in another group. Two-breakend events: both breakends within 50 bases (same orientations, one SV) in another group's somatic calls (PURPLE SV VCF records other than INFERRED, so PASS and PON) or germline calls. One-breakend events: the breakend within 50 bases (same orientation) in those calls." |>
+    str_c(" ", other_patients_text),
   flag_population = "Population SV site matching both breakpoints within 100 bases: gnomAD-SV v4.1, 1000 Genomes, dbVar nstd166 or nstd200 (any FILTER).",
   flag_linx_artifact = "LINX puts the event in a cluster of category ARTIFACT (LINX resolved type LOW_VAF, DUP_BE, PAIR_INF or SGL_MAPPED_INF; rules in Prism/docs/SV_REPORT.md).",
   flag_region = "A breakend in GIAB low mappability, the ENCODE blacklist, the Hartwig SV blacklist or Hartwig unmappable regions."
@@ -493,14 +537,24 @@ only_one <- events$n_flags == 1
 rule <- tibble(
   item = c(flag_cols, "high_confidence"),
   definition = c(flag_text[flag_cols], str_glue(
-    "A high-confidence event is a PASS somatic SV with no sign of being an artifact: its break has no support in ",
-    "the patient's normal, isn't seen in other patients or in population SV databases, isn't called an artifact by ",
-    "LINX, and isn't in a hard-to-map region. In this cohort {sum(events$high_confidence)} of {nrow(events)} PASS ",
-    "events qualify. Technically: no flag set. A flag is evidence, not proof; the flags are a rule chosen for this ",
-    "report (2026-11-23)."
+    "A high-confidence event is a PASS somatic SV with no sign of being an artifact: it isn't seen in ",
+    if (has_others) "other patients or in " else "", "population SV databases, isn't called an artifact by LINX, and isn't in a hard-to-map region. In this ",
+    "cohort {sum(events$high_confidence)} of {nrow(events)} PASS events qualify. Technically: no flag set",
+    if (has_others) ". " else str_c(
+      " among the three that are defined here (flag_population, flag_linx_artifact, flag_region). This cohort has ",
+      "one group, so whether an event is also in other patients was not tested. "
+    ),
+    "No flag ",
+    "tests the patient's own normal; the only test against it is ESVEE's germline test, made before this report and ",
+    "only in groups with a matched normal (has_normal TRUE). A flag is evidence, not proof; the flags are a rule ",
+    "chosen for this report (2026-11-23, changed 2026-12-30)."
   )),
-  pass_events_flagged = c(map_int(flag_cols, \(c) sum(events[[c]])), sum(events$high_confidence)),
-  flagged_by_this_flag_only = c(map_int(flag_cols, \(c) sum(events[[c]] & only_one)), NA_integer_)
+  # A flag that is not defined has no counts: empty, not 0.
+  pass_events_flagged = c(map_int(flag_cols, \(c) if (flag_defined[[c]]) sum(events[[c]]) else NA_integer_),
+                          sum(events$high_confidence)),
+  flagged_by_this_flag_only = c(
+    map_int(flag_cols, \(c) if (flag_defined[[c]]) sum(events[[c]] & only_one) else NA_integer_), NA_integer_
+  )
 ) |>
   add_row(item = "pass_events", definition = "Somatic SV events with FILTER PASS (PURPLE), all analyzed by LINX.",
           pass_events_flagged = nrow(events), .before = 1) |>
@@ -588,16 +642,14 @@ glossary_text <- c(
   tumor_fragments = "Tumor fragments supporting the event (PURPLE SV VCF FORMAT VF, tumor). fusion_events: for a fusion made by two SVs, one value per SV joined with : (5' SV first).",
   start_af = "PURPLE purity-adjusted allele fraction at the start breakend (INFO PURPLE_AF).",
   end_af = "PURPLE purity-adjusted allele fraction at the end breakend; empty for single breakends.",
-  has_normal = "TRUE if the group has a matched normal; flag_own_normal can only be set when TRUE.",
-  normal_split_reads = "Split reads for the break in the group's own normal BAM (Prism BAM recount), the larger of the two ends; empty for tumor-only groups and single breakends.",
-  other_patients_with_event = "Other groups with the same two-breakend event (both breakends within 50 bases, same orientations, one SV) in their somatic calls (PASS and PON records) or germline calls; sorted, several joined with ;. Empty for one-breakend events, and it does not list groups found only by BAM split reads.",
-  flag_own_normal = "See sheet rule, item flag_own_normal.",
-  flag_other_patients = "See sheet rule, item flag_other_patients.",
+  has_normal = "TRUE if the group has a matched normal.",
+  other_patients_with_event = "Other groups with the same two-breakend event (both breakends within 50 bases, same orientations, one SV) in their somatic calls (PASS and PON records) or germline calls; sorted, several joined with ;. Empty for one-breakend events, also when flag_other_patients is set, and for every event of a cohort of one group.",
+  flag_other_patients = "See sheet rule, item flag_other_patients. Empty for every event of a cohort of one group: there is no other patient to compare with, so the flag is not defined, neither TRUE nor FALSE.",
   flag_population = "See sheet rule, item flag_population.",
   flag_linx_artifact = "See sheet rule, item flag_linx_artifact.",
   flag_region = "See sheet rule, item flag_region.",
-  n_flags = "Number of flags set (0 to 5).",
-  high_confidence = "TRUE if no flag is set (n_flags = 0). Sheet events_hc holds those with a protein-coding gene in a gene column (sheet rule, protein_coding). fusion_events: the value of the fusion's SV event; for a fusion made by two SVs, one value per SV joined with : (5' SV first).",
+  n_flags = "Number of flags set: 0 to 4; 0 to 3 where flag_other_patients is not defined (empty), which is not counted.",
+  high_confidence = "TRUE if no flag is set (n_flags = 0), among the flags that are defined: four, or three where flag_other_patients is empty. Sheet events_hc holds those with a protein-coding gene in a gene column (sheet rule, protein_coding). fusion_events: the value of the fusion's SV event; for a fusion made by two SVs, one value per SV joined with : (5' SV first).",
   # genes
   gene = "Gene name (Ensembl, as LINX writes it).",
   role = "Driver gene panel role (ONCO or TSG); empty if the gene is not on the panel, or has no LINX breakend.tsv row (a gene only in start_gene/end_gene; Prism/docs/SV_REPORT.md 5.5).",
@@ -648,8 +700,8 @@ glossary_text <- c(
   # rule
   item = "Flag, count or term described on that row.",
   definition = "Definition of the item.",
-  pass_events_flagged = "Number of PASS events with the flag set (high_confidence row: events with no flag; pass_events row: all PASS events; same_gene_fusions row: PASS events with such a fusion; protein_coding row: events in events_hc; genes, fusion_events and recurrent_gene rows: empty).",
-  flagged_by_this_flag_only = "Number of PASS events with this flag and no other.",
+  pass_events_flagged = "Number of PASS events with the flag set; empty for a flag that is not defined in this cohort (high_confidence row: events with no flag; pass_events row: all PASS events; same_gene_fusions row: PASS events with such a fusion; protein_coding row: events in events_hc; genes, fusion_events and recurrent_gene rows: empty).",
+  flagged_by_this_flag_only = "Number of PASS events with this flag and no other; empty for a flag that is not defined in this cohort.",
   # glossary
   columnName = "Column name.",
   sheets = "Sheets that have the column.",

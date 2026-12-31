@@ -117,8 +117,7 @@ BAMs, `neo/finder/`, `sage/visualiser/*.vis.vcf.gz`, and the BAMs in
 `alignments/`.
 
 Some of these are read by Prism's SV table (`scripts/svCohort.R`): the
-ESVEE `breakend.tsv` and unfiltered VCF, and the BAMs
-(`scripts/bamEvidence.py`, run by `postOA.sh`).
+ESVEE `breakend.tsv` and unfiltered VCF.
 
 ## F. Display files
 

@@ -2,15 +2,14 @@
 # Spot-check the computed columns of sv_cohort_filtered (scripts/svCohort.R)
 # on a random sample of events: each column is recomputed here by a second,
 # independent method (plain filtering per breakend instead of interval
-# overlaps; bcftools and samtools instead of the R and pysam readers) and
-# compared with the table. Evidence for docs/prism_methods.md.
+# overlaps; bcftools instead of the R reader) and compared with the
+# table. Evidence for docs/prism_methods.md.
 #
-#   Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR [N] [N_BAM]
+#   Rscript --vanilla Prism/docs/scripts/spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR [N]
 #
-# N events are sampled (default 300; fixed seed), N_BAM of their
-# breakends (default 40) for the BAM recount. Needs bcftools (BCFTOOLS,
-# default below) and samtools on PATH. Checks, each over the sampled
-# breakends or events:
+# N events are sampled (default 300; fixed seed). Needs bcftools
+# (BCFTOOLS, default below). Checks, each over the sampled breakends or
+# events:
 #   region_bed        every GIAB and ENCODE track column: the position is
 #                     in a BED interval (start < POS <= end)
 #   region_labels     ENCODE blacklist reason and RepeatMasker name, class
@@ -22,12 +21,10 @@
 #                     model interval (0 inside or adjacent)
 #   xs_breakend       xs_<set>_groups_exact, _w50, _group_list_w50 and
 #                     own_germline_*: brute force over every breakend of
-#                     the sets (bcftools query of the VCFs)
-#   xs_pair           xs_pair_<set>_*: brute force over MATEID-linked pairs
-#   bam_own           depth, clip_n and split_n of the own tumor, from
-#                     samtools view (SAM text parsed here)
-#   bam_others        bam_other_* summaries recomputed from the per-BAM
-#                     files
+#                     the sets (bcftools query of the VCFs). A count is
+#                     empty where no other group supplies a file to the set
+#   xs_pair           xs_pair_<set>_*: brute force over MATEID-linked pairs;
+#                     the same rule for an empty count
 #   pop_breakend      <source>_w100_n and _max_af: brute force over sites
 #   pop_event         <source>_bp100_* and _ro50_*: brute force over sites
 # The run fails if any value differs; the differences are printed.
@@ -40,13 +37,12 @@ options(width = 200)
 Sys.setenv(VROOM_CONNECTION_SIZE = 2^26)
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 4) stop("Usage: spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR [N] [N_BAM]", call. = FALSE)
+if (length(args) < 4) stop("Usage: spotCheckSvCohort.R OUT_DIR DB_DIR TRACK_DIR HMF_DIR [N]", call. = FALSE)
 out_dir <- path_abs(args[1])
 db_dir <- path_abs(args[2])
 track_dir <- path_abs(args[3])
 hmf_dir <- path_abs(args[4])
 n_events <- if (length(args) >= 5) as.integer(args[5]) else 300L
-n_bam <- if (length(args) >= 6) as.integer(args[6]) else 40L
 BCFTOOLS <- Sys.getenv("BCFTOOLS", "/admin/software/bcftools/bcftools-1.20/bin/bcftools")
 SEP <- "|"
 XS_WINDOW <- 50
@@ -169,14 +165,17 @@ record("centromere", "region_centromere_distance", num_eq(got, want), tibble(pts
 # ---- cross-sample sets ---------------------------------------------------
 log_msg("cross-sample sets")
 
+NO_RECORDS <- tibble(group = character(), id = character(), chrom = character(), pos = integer(),
+                     orient = character(), filter = character(), mate = character())
 query <- function(vcf, group_id) {
   out <- system2(BCFTOOLS, c("query", "-f", shQuote("%ID\\t%CHROM\\t%POS\\t%ALT\\t%FILTER\\t%INFO/MATEID\\n"), vcf),
                  stdout = TRUE)
   if (!is.null(attr(out, "status"))) stop("bcftools failed on ", vcf, call. = FALSE)
-  if (length(out) == 0) return(tibble())
+  if (length(out) == 0) return(NO_RECORDS)
   m <- str_split_fixed(out, "\t", 6)
+  # The bases must stay equal to ALT_BASES in scripts/svCohort.R.
   tibble(group = group_id, id = m[, 1], chrom = m[, 2], pos = as.integer(m[, 3]),
-         orient = if_else(str_detect(m[, 4], "^[ACGTNacgtn]"), "1", "-1"), filter = m[, 5],
+         orient = if_else(str_detect(m[, 4], "^[ACGTNRYSWKMBDHVacgtnryswkmbdhv]"), "1", "-1"), filter = m[, 5],
          mate = na_if(m[, 6], "."))
 }
 has_normal <- !is.na(samples$normal_id) & samples$normal_id != ""
@@ -186,11 +185,19 @@ sets <- list(
   }) |> list_rbind() |> filter(filter != "INFERRED"),
   germline = map2(samples$group_id[has_normal], samples$sample_id[has_normal], \(g, s) {
     query(path(out_dir, g, "purple", str_c(s, ".purple.sv.germline.vcf.gz")), g)
-  }) |> list_rbind(),
+  }) |> list_rbind(ptype = NO_RECORDS),
   unfiltered = map2(samples$group_id, samples$sample_id, \(g, s) {
     query(path(out_dir, g, "esvee", str_c(s, ".esvee.unfiltered.vcf.gz")), g)
   }) |> list_rbind()
 )
+# The groups whose files were searched for each set. A count of group G is 0
+# if other groups were searched and none has the breakend, and empty if
+# there is no other group to search.
+searched <- list(somatic = samples$group_id, germline = samples$group_id[has_normal],
+                 unfiltered = samples$group_id)
+or_empty <- function(count, set, group) {
+  map2_int(count, group, \(k, g) if (any(searched[[set]] != g)) k else NA_integer_)
+}
 near_hits <- function(set, i) {
   set |> filter(chrom == pts$chrom[i], orient == pts$orient[i], abs(pos - pts$pos[i]) <= XS_WINDOW)
 }
@@ -198,8 +205,9 @@ for (n in names(sets)) {
   s <- sets[[n]]
   h <- map(seq_len(nrow(pts)), \(i) near_hits(s, i))
   oth <- map2(h, pts$group_id, \(x, g) x |> filter(group != g))
-  got_exact <- map2_int(oth, seq_len(nrow(pts)), \(x, i) n_distinct(x$group[x$pos == pts$pos[i]]))
-  got_near <- map_int(oth, \(x) n_distinct(x$group))
+  got_exact <- map2_int(oth, seq_len(nrow(pts)), \(x, i) n_distinct(x$group[x$pos == pts$pos[i]])) |>
+    or_empty(n, pts$group_id)
+  got_near <- map_int(oth, \(x) n_distinct(x$group)) |> or_empty(n, pts$group_id)
   got_list <- map_chr(oth, \(x) str_c(sort(unique(x$group)), collapse = SEP))
   record("xs_breakend", str_c("xs_", n, "_groups_exact"), num_eq(got_exact, tab_val(str_c("xs_", n, "_groups_exact"))),
          tibble(pts, got_exact, want = tab_val(str_c("xs_", n, "_groups_exact"))))
@@ -229,124 +237,9 @@ for (n in names(sets)) {
   })
   pn <- str_c("xs_pair_", n, "_groups_w", XS_WINDOW)
   pl <- str_c("xs_pair_", n, "_group_list_w", XS_WINDOW)
-  got_pn <- map_int(str_split(got_pair, fixed(SEP)), \(v) sum(v != ""))
+  got_pn <- map_int(str_split(got_pair, fixed(SEP)), \(v) sum(v != "")) |> or_empty(n, pe$group_id)
   record("xs_pair", pn, num_eq(got_pn, pe[[pn]]), tibble(pe |> select(event_key), got_pn, want = pe[[pn]]))
   record("xs_pair", pl, got_pair == set_str(pe[[pl]]), tibble(pe |> select(event_key), got_pair, want = pe[[pl]]))
-}
-
-# ---- BAM evidence --------------------------------------------------------
-log_msg("BAM evidence")
-
-bam_dir <- path(db_dir, "bam_evidence")
-bam_files <- tibble(
-  sample = c(samples$sample_id, samples$normal_id[has_normal]),
-  group = c(samples$group_id, samples$group_id[has_normal]),
-  role = c(rep("tumor", nrow(samples)), rep("normal", sum(has_normal)))
-)
-bam <- pmap(bam_files, \(sample, group, role) {
-  read_chr(path(bam_dir, str_c(sample, ".bam_evidence.tsv.gz"))) |>
-    semi_join(pts, by = c("group_id", "id")) |>
-    mutate(bam_sample = sample, bam_group = group, bam_role = role)
-}) |> list_rbind()
-for (r in c("normal", "tumor")) {
-  label <- str_c("other_", r, "s")
-  o <- bam |> filter(bam_role == r, bam_group != group_id) |>
-    mutate(across(c(clip_n, split_n, disc_n), \(x) suppressWarnings(as.integer(x)))) |>
-    summarize(n = n(), clip_samples = sum(clip_n > 0), split_samples = sum(split_n > 0, na.rm = TRUE),
-              disc_samples = sum(disc_n > 0, na.rm = TRUE), split_reads = sum(split_n, na.rm = TRUE),
-              disc_reads = sum(disc_n, na.rm = TRUE), no_split = all(is.na(split_n)),
-              no_disc = all(is.na(disc_n)), .by = c(group_id, id))
-  o <- pts |> left_join(o, by = c("group_id", "id"))
-  for (f in c("n", "clip_samples", "split_samples", "disc_samples", "split_reads", "disc_reads")) {
-    got <- o[[f]]
-    if (f %in% c("split_samples", "split_reads")) got[o$no_split] <- NA
-    if (f %in% c("disc_samples", "disc_reads")) got[o$no_disc] <- NA
-    col <- str_c("bam_", label, "_", f)
-    record("bam_others", col, num_eq(got, tab_val(col)), tibble(pts, got, want = tab_val(col)))
-  }
-}
-
-# Own tumor: depth, clip_n, split_n from samtools view, parsed here.
-cigar_ops <- function(cigar) {
-  m <- str_match_all(cigar, "(\\d+)([MIDNSHP=X])")[[1]]
-  tibble(n = as.integer(m[, 2]), op = m[, 3])
-}
-ref_len <- function(cigar) {
-  o <- cigar_ops(cigar)
-  sum(o$n[o$op %in% c("M", "D", "N", "=", "X")])
-}
-clips <- function(cigar) {
-  o <- cigar_ops(cigar)
-  lead <- o$op %in% c("S", "H")
-  left <- sum(o$n[cumprod(lead) == 1])
-  right <- sum(rev(o$n)[cumprod(rev(lead)) == 1])
-  c(left, right)
-}
-vcf_info <- map2(samples$group_id, samples$sample_id, \(g, s) {
-  out <- system2(BCFTOOLS, c("query", "-f", shQuote("%ID\\t%INFO/CIPOS\\n"),
-                             path(out_dir, g, "purple", str_c(s, ".purple.sv.vcf.gz"))), stdout = TRUE)
-  m <- str_split_fixed(out, "\t", 2)
-  tibble(group_id = g, id = m[, 1], cipos = m[, 2])
-}) |> list_rbind()
-bp <- pts |> slice_sample(n = min(n_bam, nrow(pts))) |>
-  left_join(vcf_info, by = c("group_id", "id")) |>
-  left_join(samples |> select(group_id, sample_id), by = "group_id")
-mates <- bind_rows(
-  # One-breakend events: end_id is "" (no mate), read as NA.
-  tab |> transmute(group_id, id = start_id, mchrom = end_chrom, mpos = as.integer(end_pos), morient = end_orient,
-                   mid = na_if(end_id, "")),
-  tab |> filter(n_breakends == "2") |>
-    transmute(group_id, id = end_id, mchrom = start_chrom, mpos = as.integer(start_pos), morient = start_orient, mid = start_id)
-)
-vcf_info_m <- vcf_info |> rename(mid = id, mcipos = cipos)
-bp <- bp |> left_join(mates, by = c("group_id", "id")) |> left_join(vcf_info_m, by = c("group_id", "mid"))
-ci <- function(x) {
-  v <- as.integer(str_split_fixed(if_else(is.na(x) | x == ".", "0,0", x), ",", 2))
-  v
-}
-got <- pmap(bp, function(...) {
-  b <- list(...)
-  bamf <- path(out_dir, b$group_id, "alignments", b$sample_id, str_c(b$sample_id, ".redux.bam"))
-  cip <- ci(b$cipos)
-  lo <- b$pos + cip[1] - 5L
-  hi <- b$pos + cip[2] + 5L
-  region <- str_c(b$chrom, ":", max(1L, min(lo, b$pos) - 1L), "-", max(hi, b$pos) + 1L)
-  # Skip unmapped, secondary, QC-fail and duplicate records (0x704).
-  sam <- system2("samtools", c("view", "-F", "0x704", bamf, region), stdout = TRUE)
-  f <- str_split_fixed(sam, "\t", 12)
-  flag <- as.integer(f[, 2])
-  start <- as.integer(f[, 4])
-  ends <- start + map_int(f[, 6], ref_len) - 1L
-  primary <- bitwAnd(flag, 0x800) == 0
-  depth <- sum(primary & start <= b$pos & ends >= b$pos)
-  cl <- map(f[, 6], clips)
-  left <- map_int(cl, 1)
-  right <- map_int(cl, 2)
-  at <- if (b$orient == "1") right >= 5 & ends >= lo & ends <= hi else left >= 5 & start >= lo & start <= hi
-  names_at <- unique(f[at, 1])
-  split <- NA_integer_
-  if (!is.na(b$mid)) {
-    mci <- ci(b$mcipos)
-    mlo <- b$mpos + mci[1] - 5L
-    mhi <- b$mpos + mci[2] + 5L
-    sa <- str_match(f[at, 12], "SA:Z:([^\t]+)")[, 2]
-    hit <- map_lgl(sa, \(x) {
-      if (is.na(x)) return(FALSE)
-      any(map_lgl(str_split(str_remove(x, ";$"), ";")[[1]], \(e) {
-        p <- str_split(e, ",")[[1]]
-        if (p[1] != b$mchrom) return(FALSE)
-        s <- as.integer(p[2])
-        edge <- if (b$morient == "1") s + ref_len(p[4]) - 1L else s
-        edge >= mlo && edge <= mhi
-      }))
-    })
-    split <- length(unique(f[at, 1][hit]))
-  }
-  tibble(depth = depth, clip_n = length(names_at), split_n = split)
-}) |> list_rbind()
-for (f in c("depth", "clip_n", "split_n")) {
-  want <- map2_chr(bp$side, seq_len(nrow(bp)), \(s, i) ev[[str_c(s, "_bam_tumor_", f)]][match(bp$event_key[i], ev$event_key)])
-  record("bam_own", str_c("bam_tumor_", f), num_eq(got[[f]], want), tibble(bp |> select(event_key, side, chrom, pos), got = got[[f]], want))
 }
 
 # ---- population SV call sets ---------------------------------------------

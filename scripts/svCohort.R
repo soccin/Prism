@@ -14,11 +14,12 @@
 # non_empty column; CSV because people read it). The build stops if the
 # new dictionary differs from it in any column, order, description, type
 # or list field; it then writes the new one as
-# DB/sv_cohort_filtered.columns.new.csv to review and copy over REF, and
-# writes no table. The columns are those of REF for every cohort: a REF
-# column whose INFO key no record uses, or that describes the normal of a
-# cohort without one, is written empty; a key that is used but has no REF
-# column stops the build.
+# DB/sv_cohort_filtered.columns.new.csv and what differs, why and how to
+# fix it as DB/sv_cohort_filtered.columns.FIX.txt, and writes no table.
+# Neither file is removed by a later run. The columns are those of REF for
+# every cohort: a REF column whose INFO key no record uses, or that
+# describes the normal of a cohort without one, is written empty; a key
+# that is used but has no REF column stops the build.
 #
 # Rows: every record of PURPLE's purple.sv.vcf.gz of every group (FILTER
 # PASS, PON, INFERRED; nothing is left out), one row per event. The two
@@ -39,7 +40,10 @@
 #                     tracks (region_*), and the same breakend in other
 #                     groups (xs_*) and in the group's own germline file
 #                     (own_germline_*), and population SV sites near
-#                     the breakend (<source>_w100_*)
+#                     the breakend (<source>_w100_*). An xs_* count is 0
+#                     if other groups were searched and none has the
+#                     breakend, and empty if no other group has a file
+#                     to search
 #   linx_*            the LINX svs.tsv row, its cluster, and lists of its
 #                     links, fusions and cluster drivers
 #   start/end_gene_role, fusion_gene_5p/_3p
@@ -47,7 +51,8 @@
 #                     of start/end_linx_bnd_gene, and the gene at each
 #                     fusion's 5' and 3' breakend (lists aligned with the
 #                     LINX lists)
-#   xs_pair_*         the same two-breakend event in other groups
+#   xs_pair_*         the same two-breakend event in other groups (empty
+#                     counts as for xs_*, and for one-breakend events)
 #   <source>_bp100_*, <source>_ro50_*
 #                     the same event in a population SV call set, by
 #                     breakpoints or by reciprocal overlap
@@ -364,6 +369,17 @@ header_defs <- function(kind) {
 info_desc <- header_defs("info")
 format_desc <- header_defs("format")
 rm(groups)
+# INFO and FORMAT columns in the order of the VCF header, as in
+# build_group(): list_rbind() puts a column that the first group does not
+# have at the end. That is every key without a reference column that only
+# some groups use, and columns.new.csv would give it a place that the next
+# run, with the key in the reference, does not reproduce.
+for (side in c("start_", "end_")) {
+  vcf_cols <- c(str_c("info_", unique(info_desc$key)), str_c("tumor_", unique(format_desc$key)),
+                str_c("normal_", unique(format_desc$key)))
+  events <- events |>
+    relocate(any_of(str_c(side, vcf_cols)), .after = all_of(str_c(side, "vcf_order")))
+}
 
 events <- events |>
   mutate(
@@ -644,6 +660,13 @@ read_breakends <- function(file, group_id) {
     mate = str_match(b$INFO, "(?:^|;)MATEID=([^;]+)")[, 2]
   )
 }
+# The columns of read_breakends(), for a set without files: list_rbind() of
+# no tables has no columns.
+NO_BREAKENDS <- tibble(
+  group_id = character(), id = character(), chrom = character(), pos = integer(),
+  orient = character(), filter = character(), mate = character()
+)
+matched_groups <- samples |> filter(!is.na(normal_id) & normal_id != "") |> pull(group_id)
 sets <- list(
   # PURPLE somatic records, without the breakends inferred from copy number.
   somatic = samples |>
@@ -654,11 +677,11 @@ sets <- list(
     filter(filter != "INFERRED"),
   # PURPLE germline SV records (groups with a matched normal).
   germline = samples |>
-    filter(!is.na(normal_id) & normal_id != "") |>
+    filter(group_id %in% matched_groups) |>
     pmap(\(group_id, sample_id, ...) {
       read_breakends(path(out_dir, group_id, "purple", str_c(sample_id, ".purple.sv.germline.vcf.gz")), group_id)
     }) |>
-    list_rbind(),
+    list_rbind(ptype = NO_BREAKENDS),
   # Every breakend ESVEE wrote, any FILTER.
   unfiltered = samples |>
     pmap(\(group_id, sample_id, ...) {
@@ -667,6 +690,17 @@ sets <- list(
     list_rbind()
 )
 walk2(names(sets), sets, \(n, s) log_msg("  {n}: {nrow(s)} breakends in {n_distinct(s$group_id)} groups"))
+
+# The groups that supply a file to each set (from samples.tsv, not from the
+# records: a file without a record was searched too). A count of other groups
+# is 0 if a search found nothing, and empty if there was no other group to
+# search (user decision 2026-12-30). or_empty: COUNT, or empty where the set
+# has no other group than GROUP.
+set_groups <- list(somatic = samples$group_id, germline = matched_groups, unfiltered = samples$group_id)
+or_empty <- function(count, set_name, group) {
+  n_other <- length(set_groups[[set_name]]) - (group %in% set_groups[[set_name]])
+  if_else(n_other > 0, count, NA_integer_)
+}
 
 # Hits of each point against a set: same chromosome, same orientation,
 # position within XS_WINDOW.
@@ -694,8 +728,8 @@ for (n in names(sets)) {
   other <- hits[[n]] |> filter(set_group != point_group)
   exact <- count_groups(other |> filter(dist == 0))
   near <- count_groups(other)
-  xs[[str_c("xs_", n, "_groups_exact")]] <- exact$n
-  xs[[str_c("xs_", n, "_groups_w", XS_WINDOW)]] <- near$n
+  xs[[str_c("xs_", n, "_groups_exact")]] <- or_empty(exact$n, n, points$group_id)
+  xs[[str_c("xs_", n, "_groups_w", XS_WINDOW)]] <- or_empty(near$n, n, points$group_id)
   xs[[str_c("xs_", n, "_group_list_w", XS_WINDOW)]] <- near$list
 }
 # The group's own germline file (matched groups; empty for tumor-only).
@@ -704,7 +738,7 @@ own <- hits$germline |>
   summarize(exact = sum(dist == 0), near = n(), .by = p) |>
   right_join(tibble(p = seq_len(nrow(points))), by = "p") |>
   arrange(p)
-has_germline <- points$group_id %in% (samples |> filter(!is.na(normal_id) & normal_id != "") |> pull(group_id))
+has_germline <- points$group_id %in% matched_groups
 xs$own_germline_exact <- if_else(has_germline, replace_na(own$exact, 0L), NA_integer_)
 xs[[str_c("own_germline_w", XS_WINDOW)]] <- if_else(has_germline, replace_na(own$near, 0L), NA_integer_)
 events <- add_point_cols(events, xs)
@@ -726,7 +760,7 @@ for (n in names(sets)) {
   col_n <- str_c("xs_pair_", n, "_groups_w", XS_WINDOW)
   col_l <- str_c("xs_pair_", n, "_group_list_w", XS_WINDOW)
   events[[col_n]] <- NA_integer_
-  events[[col_n]][pair_rows] <- 0L
+  events[[col_n]][pair_rows] <- or_empty(rep(0L, length(pair_rows)), n, events$group_id[pair_rows])
   events[[col_n]][pairs$row] <- pairs$n
   events[[col_l]] <- NA_character_
   events[[col_l]][pairs$row] <- pairs$list
@@ -1180,6 +1214,16 @@ pop_desc <- function(x) {
   )
 }
 
+# When a count of other groups is empty (or_empty, above).
+XS_EMPTY_DESC <- c(
+  somatic = "the cohort has no other group",
+  germline = "no other group has a matched normal",
+  unfiltered = "the cohort has no other group"
+)
+xs_empty <- function(set_name) {
+  str_c(" (0: searched, none found; empty: nothing to search, ", XS_EMPTY_DESC[set_name], ")")
+}
+
 describe <- function(col) {
   base <- str_remove(col, "^(start|end)_")
   side <- str_match(col, "^(start|end)_")[, 2]
@@ -1234,7 +1278,8 @@ describe <- function(col) {
     col %in% names(fixed_desc) ~ fixed_desc[col],
     str_starts(col, "xs_pair_") & str_detect(col, "_groups_") ~ str_c(
       "number of other groups with the same two-breakend event (both breakends within ", XS_WINDOW,
-      " bases, same orientations, linked by MATEID) in their ", str_match(col, "^xs_pair_(\\w+?)_group")[, 2], " set"
+      " bases, same orientations, linked by MATEID) in their ", str_match(col, "^xs_pair_(\\w+?)_group")[, 2], " set",
+      xs_empty(str_match(col, "^xs_pair_(\\w+?)_group")[, 2]), "; empty for one-breakend events"
     ),
     str_starts(col, "xs_pair_") ~ "those groups, joined with |",
     base %in% names(fixed_desc) ~ str_c(where, fixed_desc[base]),
@@ -1280,11 +1325,12 @@ describe <- function(col) {
     ),
     str_starts(base, "xs_") & str_detect(base, "_groups_exact$") ~ str_c(
       where, "number of other groups with a breakend at this position and orientation in their ",
-      str_match(base, "^xs_(\\w+?)_groups")[, 2], " set"
+      str_match(base, "^xs_(\\w+?)_groups")[, 2], " set", xs_empty(str_match(base, "^xs_(\\w+?)_groups")[, 2])
     ),
     str_starts(base, "xs_") & str_detect(base, "_groups_w\\d+$") ~ str_c(
       where, "number of other groups with a breakend within ", XS_WINDOW,
-      " bases, same orientation, in their ", str_match(base, "^xs_(\\w+?)_groups")[, 2], " set"
+      " bases, same orientation, in their ", str_match(base, "^xs_(\\w+?)_groups")[, 2], " set",
+      xs_empty(str_match(base, "^xs_(\\w+?)_groups")[, 2])
     ),
     str_starts(base, "xs_") & str_detect(base, "_group_list_") ~ str_c(
       where, "those groups, joined with |"
@@ -1455,6 +1501,7 @@ log_msg("  types: {str_c(names(table(dict$type)), ' ', table(dict$type), collaps
 # The dictionary against its reference copy in the repo (all but
 # non_empty, which is cohort-specific): any difference stops the build
 # before the table is written, so a column change is a reviewed commit.
+ORDER_DIFFERENCE <- "the columns that are in both are in a different order"
 dict_differences <- function(new, ref) {
   added <- setdiff(new$column, ref$column)
   removed <- setdiff(ref$column, new$column)
@@ -1470,8 +1517,8 @@ dict_differences <- function(new, ref) {
   c(
     if (length(added) > 0) str_c("added: ", added),
     if (length(removed) > 0) str_c("removed: ", removed),
-    if (length(added) == 0 && length(removed) == 0 && !identical(new$column, ref$column)) {
-      "same columns in a different order"
+    if (!identical(intersect(new$column, ref$column), intersect(ref$column, new$column))) {
+      ORDER_DIFFERENCE
     },
     if (!identical(names(new), names(ref))) {
       str_glue("dictionary fields differ: {str_c(names(new), collapse = ',')} vs {str_c(names(ref), collapse = ',')}")
@@ -1481,15 +1528,121 @@ dict_differences <- function(new, ref) {
 }
 dict_new <- dict |> select(-non_empty) |> mutate(across(everything(), as.character))
 differences <- dict_differences(dict_new, dict_ref)
+new_ref_file <- path(db_dir, "sv_cohort_filtered.columns.new.csv")
+fix_file <- path(db_dir, "sv_cohort_filtered.columns.FIX.txt")
+
+# The file that explains a difference to the user: what differs, why, and
+# the commands that fix it. The error message only points to it (user
+# decision 2026-12-30). The cause is one of three: the records use VCF keys
+# that have no column in REF (nothing else differs), only the order of the
+# columns differs, or anything else.
+fix_text <- function() {
+  prism_dir <- path_dir(path_dir(dict_ref_file))
+  job <- Sys.getenv("SLURM_JOB_ID")
+  # The VCF key behind each new column, if it is one: start_/end_ removed,
+  # then the part of a fixed pair.
+  new_keys <- tibble(column = setdiff(dict_new$column, dict_ref$column)) |>
+    mutate(field = str_remove(column, "^(start|end)_")) |>
+    left_join(pair_parts |> rename(pair = field), by = c(field = "column"), relationship = "many-to-one") |>
+    mutate(field = coalesce(pair, field)) |>
+    filter(!field %in% REF_FIELDS) |>
+    mutate(
+      kind = case_when(str_starts(field, "info_") ~ "INFO", str_starts(field, "(tumor|normal)_") ~ "FORMAT"),
+      key = str_remove(field, "^(info|tumor|normal)_"),
+      header = if_else(kind == "INFO", info_desc$description[match(key, info_desc$key)],
+                       format_desc$description[match(key, format_desc$key)])
+    ) |>
+    filter(!is.na(header))
+  used <- map(new_keys$column, \(c) events$group_id[!is.na(events[[c]]) & events[[c]] != ""])
+  key_lines <- if (nrow(new_keys) == 0) character() else str_c(
+    "  ", str_pad(new_keys$column, max(str_length(new_keys$column)), "right"), "  VCF ", new_keys$kind, " ", new_keys$key,
+    " \"", new_keys$header, "\"\n", str_dup(" ", max(str_length(new_keys$column)) + 4),
+    lengths(used), " records in ", map_int(used, n_distinct), " groups"
+  )
+  data_cause <- nrow(new_keys) > 0 && setequal(differences, str_c("added: ", new_keys$column))
+  order_only <- identical(as.character(differences), ORDER_DIFFERENCE)
+  other <- setdiff(differences, str_c("added: ", new_keys$column))
+  accept <- c(
+    "       cp \\",
+    str_glue("         {new_ref_file} \\"),
+    str_glue("         {dict_ref_file}")
+  )
+  c(
+    str_glue("svCohort stopped on {format(Sys.time(), '%Y-%m-%d %H:%M')}, ",
+             "{if (job == '') 'not run as a SLURM job' else str_c('job ', job)}. No SV table was written."),
+    if (file_exists(out_file)) {
+      c("The SV table that is in this folder is from an earlier run.")
+    },
+    "",
+    str_glue("The columns of the SV table differ from the column list ",
+             "({length(differences)} difference{if (length(differences) == 1) '' else 's'})."),
+    "The list is",
+    str_glue("  {dict_ref_file}"),
+    "",
+    if (length(key_lines) > 0) c("New columns, for VCF keys that are not in the list:", "", key_lines, ""),
+    if (length(other) > 0) c(
+      str_c(if (length(key_lines) > 0) "Other difference" else "Difference", if (length(other) == 1) ":" else "s:"),
+      "", str_c("  ", other), ""
+    ),
+    if (data_cause) {
+      c(
+        "Cause: records of this cohort use a VCF key that no cohort used",
+        "before. Nothing is wrong with the data or the run. A new column must",
+        "be accepted once, by hand."
+      )
+    } else if (order_only) {
+      c(
+        "Cause: the columns are the same, only their order differs. The values",
+        "are not affected. The VCF columns are in the order of the VCF header, so",
+        "a new version of PURPLE or ESVEE can change it. Rows of the column list",
+        "that were moved or added by hand, or a change to scripts/svCohort.R, can",
+        "also do it. If the new order is not intended, undo what caused it and go",
+        "to step 4. If it is intended, accept it with all steps."
+      )
+    } else {
+      c(
+        "Cause: the columns or their descriptions changed. Usually this is a",
+        "change to scripts/svCohort.R that was made without updating the column",
+        "list. A new version of a pipeline tool or of the region tracks can",
+        "also do it. If the change is not intended, undo it and go to step 4.",
+        "If it is intended, accept it with all steps."
+      )
+    },
+    "",
+    "To fix:",
+    "  1. See what differs:",
+    "       diff \\",
+    str_glue("         {dict_ref_file} \\"),
+    str_glue("         {new_ref_file}"),
+    "  2. Accept it:",
+    accept,
+    if (data_cause) {
+      "  3. Commit the column list:"
+    } else {
+      "  3. Commit the column list, in the same commit as the change that caused it:"
+    },
+    str_glue("       git -C {prism_dir} commit docs/{path_file(dict_ref_file)}"),
+    "  4. Submit postOA.sh again, with the same arguments as before:",
+    str_glue("       cd {path_dir(out_dir)}"),
+    str_glue("       sbatch {prism_dir}/postOA.sh"),
+    if (data_cause) c("", "Other cohorts are not affected; they get the new columns, empty.")
+  )
+}
+
 if (length(differences) > 0) {
-  new_ref_file <- path(db_dir, "sv_cohort_filtered.columns.new.csv")
   write_csv(dict_new, new_ref_file, na = "")
+  write_lines(fix_text(), fix_file)
+  n_new <- sum(str_starts(differences, "added: "))
+  n_other <- length(differences) - n_new
+  counts <- c(
+    if (n_new > 0) str_glue("{n_new} new column{if (n_new == 1) '' else 's'}"),
+    if (n_other > 0) str_glue("{n_other} {if (n_new > 0) 'other ' else ''}difference{if (n_other == 1) '' else 's'}")
+  )
+  # Short: R cuts an error message at 1,000 characters.
   stop(
-    str_glue("the column dictionary differs from {dict_ref_file} in {length(differences)} places:\n  "),
-    str_c(head(differences, 50), collapse = "\n  "),
-    if (length(differences) > 50) str_glue("\n  ... and {length(differences) - 50} more") else "",
-    str_glue("\nNo table written. If the change is intended, review and copy\n  {new_ref_file}\n",
-             "over the reference, commit it, and rerun."),
+    "svCohort stopped: the SV table's columns differ from the column\n",
+    "list (", str_c(counts, collapse = ", "), "). No SV table was written.\n",
+    "What differs and how to fix it:\n  ", fix_file,
     call. = FALSE
   )
 }

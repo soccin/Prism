@@ -120,6 +120,15 @@ log.
   writes it as text, several indices joined with `;` for a repeated
   link; `SampleAnalyser` at `linx-v2.3.1`); it was typed from its
   values.
+- `scripts/svCohort.R`: the types of the ESVEE and LINX columns were
+  taken from the values of the cohort, so a cohort without LINX fusions,
+  for example, stopped at the reference check with changed types. They
+  are now a static list in the script, with the types of
+  `docs/sv_cohort_filtered.columns.csv` (unchanged). A column that is
+  not in the list, or a value that does not fit its type, stops the run
+  with a message that names the column.
+  `checkSvCohort.R` and `svReport.R` still fail on a cohort without
+  LINX fusions.
 - `scripts/orangeSnvReport.R` stopped on a variant with more than one
   effect on a transcript when PAVE's order differs from ORANGE's
   (`canonicalImpact_effects`; for example PAVE

@@ -155,11 +155,19 @@ rules below.
    written without quoting. It writes `sv_cohort_filtered.columns.tsv`
    (description, type, `list_sep`, `list_count_column`, non-empty count;
    types from `column_type()`) and adds the table, its Parquet copy and
-   the dictionary to `manifest.tsv`. GenomicRanges is called through its
+   the dictionary to `manifest.tsv`. No type is taken from the values
+   (user decision 2026-12-31): ESVEE and LINX columns have the type
+   declared in `SOURCE_TYPE` (one value per cell) or
+   `LIST_ELEMENT_TYPE` (elements of the LINX list families), VCF columns
+   the type of the VCF header, the others a rule per source. A value of
+   an ESVEE or LINX column that does not fit its declared type stops the
+   run. GenomicRanges is called through its
    namespace; attaching it masks `fs::path` and dplyr verbs. A new
-   column needs a branch in `describe()` and, if its type is not
-   inferred correctly, in `column_type()`; the run stops on a column
-   without a description.
+   column needs a branch in `describe()` and a type: an entry in
+   `SOURCE_TYPE` or `LIST_ELEMENT_TYPE` for an ESVEE or LINX column
+   (from the tool's source, not from one cohort's values), else a branch
+   in `column_type()`; the run stops on a column without a description
+   or a type.
 3. `scripts/tsvToParquet.py` (python3, pyarrow) writes
    `sv_cohort_filtered.parquet`, typed by the dictionary: int32
    integers, lists as arrays, list lengths checked against the count

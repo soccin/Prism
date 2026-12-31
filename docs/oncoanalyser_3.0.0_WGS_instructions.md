@@ -579,10 +579,13 @@ only if every step is OK (sbatch only; only a file with exactly that
 name is moved); a failed job, or one stopped by a check before the first
 step, leaves it in the project folder, where it shows the failure.
 Before it starts, the job checks for `Rscript`, the R package
-`nanoparquet`, and `python3` with `pyarrow`. It asks for 4 CPUs, 32 GB
-and 3 hours (`cmobic_short`); one tumor/normal group took 2 minutes 18
-seconds (job 2794932) and 14 groups took 9 minutes 16 seconds (job
-2794927), both on 2026-12-30. A rerun replaces the files it writes.
+`nanoparquet`, and `python3` with `pyarrow`. It asks for 4 CPUs, 16 GB
+and 2 hours (`cpushort,cmobic_short`); one tumor/normal group took 2
+minutes 18 seconds (job 2794932), 14 groups took 9 minutes 16 seconds
+(job 2794927), both on 2026-12-30, and 66 groups 21 minutes 53 seconds
+with this request (job 3026471, 2026-12-31). The most memory a run has
+used is 6.2 GB (66 groups, job 2839133). A rerun replaces the files it
+writes.
 
 Each step can also be run alone, as below. To run QSEE (Hartwig's QC
 tool) once over all groups:
@@ -961,11 +964,14 @@ variants in either. `docs/SNV_REPORT.md` describes both.
 **The run stopped at the column list.** The summary of `postOA.sh`
 shows `svCohort FAILED`, and below it `the SV table's columns differ
 from the column list`. No SV table was written. Usually a record of the
-cohort uses a VCF key that no cohort used before; then nothing is wrong
-with the data or the run, and the new column must be accepted once, by
-hand. The file the message names,
-`res/prism/db/sv_cohort_filtered.columns.FIX.txt`, says what differs
-and why, and has these commands with the paths filled in:
+cohort uses a VCF key that has no column yet: this is the first cohort
+to use it, or a new version of PURPLE or ESVEE writes it. The script
+cannot tell which. Check the tool versions of the run
+(`out/pipeline_info/*_versions.yml`) and the type and `list_sep` of the
+new rows before you accept the new column. The file the message names,
+`res/prism/db/sv_cohort_filtered.columns.FIX.txt`, says what differs,
+the likely cause and what to check, and has these commands with the
+paths filled in:
 
 1. See what differs:
    `diff Prism/docs/sv_cohort_filtered.columns.csv res/prism/db/sv_cohort_filtered.columns.new.csv`
@@ -974,10 +980,12 @@ and why, and has these commands with the paths filled in:
 3. Commit it: `git -C Prism commit docs/sv_cohort_filtered.columns.csv`
 4. Submit `postOA.sh` again with the same arguments.
 
-Other cohorts then get the new column too, empty. If the file names
-another cause (a change to `scripts/svCohort.R`, a new tool version or
-new region tracks), accept the change only if it is intended. The two
-files stay in `res/prism/db/` until you remove them.
+Other cohorts whose VCF headers define the key then get the new column
+too, empty. If the file names another cause (a change to
+`scripts/svCohort.R`, a new tool version or new region tracks), accept
+the change only if it is intended. The two files stay in
+`res/prism/db/` until you remove them; a later run that completes prints
+a NOTE that they are from an earlier run.
 
 **The run stopped at a column type.** The message says `columns without
 a declared type` (a tool wrote a column that Prism does not know) or

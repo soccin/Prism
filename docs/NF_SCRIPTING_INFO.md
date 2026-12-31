@@ -462,6 +462,27 @@ the head job and all tasks on the cmobic partitions run with QOS
     `out/pipeline_info/params_*.json` before it reads the samplesheet
     (`main.nf`: `PIPELINE_INITIALISATION`, then `Utils.parseInput`).
     Check the order in a new pipeline.
+  - Test: `docs/scripts/testSamplesheetWarning.sh`, with a stub
+    Nextflow. 2026-12-31: 113 checks, 0 failed (job 3026268). On the
+    script before the change to a warning 43 of the 113 failed, so the
+    checks see the difference. Rerun it after a change to the run
+    script. Cases:
+    - first run: the copy is saved, read-only, and Nextflow starts;
+    - the same samplesheet again, also from another path, and the saved
+      copy itself as input: no warning;
+    - another samplesheet, also one without the last newline: the
+      warning, then Nextflow with the given samplesheet and its exit
+      status; the saved copy does not change;
+    - a saved copy that cannot be read, is a folder or is a broken link:
+      the warning that it cannot compare, or a note that it was not
+      saved, and the run proceeds;
+    - `out/` without a saved copy, as a folder and as a symbolic link:
+      the NOTE, and the copy is saved;
+    - a missing samplesheet or `WORK_DIR`: exit 1, no copy saved;
+    - another run saves its copy first, forced and with 20 pairs of runs
+      started together: only the run that saved says so.
+  - Not tested: real Nextflow, including two runs started together in
+    one folder, and `sbatch`.
 - **Repo folder:** find `PDIR` as in section 6 and stop with an error if
   it is not found.
 - **Nextflow:** stop if `$PDIR/bin/nextflow` is missing, and tell the
@@ -601,7 +622,23 @@ maxRetries    = 3
   | current | 137 | 4 | completed (`Finishing pending tasks before exit`) |
   | current | 1 | 2 | completed |
 
-  Not tested on SLURM or with oncoanalyser itself.
+  Test on SLURM (2026-12-31, Nextflow 25.10.4, `conf/iris.config`,
+  partitions `cpushort,cmobic_short`), a toy workflow with one task of
+  15 minutes next to the failing one:
+
+  | Failing task | Head job | Attempts | 15-minute task |
+  |---|---|---|---|
+  | exit 1 | 3026229 | 2 | completed |
+  | exit 137 | 3026230 | 4 | completed |
+  | both in one run | 3026231 | exit 1: 2, exit 137: 2 | completed |
+
+  The memory request grew with each attempt (1 to 4 GB). In the third
+  run the last failure of the exit 1 task stopped the run, so the
+  exit 137 task was not submitted again, although Nextflow had printed
+  `Execution is retried (2)` for it: after `finish`, other failed tasks
+  get no more attempts. Resume the run to continue them. The exit 137
+  was the script's own `exit 137`, not a kill by SLURM. Not tested with
+  oncoanalyser itself.
 - Cost: a real tool failure runs twice before the run stops.
 - `finish` lets running tasks complete, and their results are cached
   for the resume. After the ESVEE stop, two other ESVEE tasks ran on

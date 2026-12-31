@@ -85,7 +85,10 @@ From `postOA.sh`.
 - `sv_cohort_filtered.columns.FIX.txt` and
   `sv_cohort_filtered.columns.new.csv`: only after a run that stopped
   because the table's columns differ from the column list; the first
-  says what differs and how to fix it
+  says what differs and how to fix it. No script removes them; a later
+  run that completes prints a NOTE that they can be removed
+- `bam_evidence/`: only from builds before the BAM read counts were
+  removed (2026-12-30). No script uses it or removes it
 - `manifest.tsv`: what each file holds, where it comes from, and its
   groups and rows
 - `samples.tsv`: tumor, normal, run mode and LINX version per group

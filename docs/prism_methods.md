@@ -285,8 +285,13 @@ as missing.
 
 1. Each record of `purple.sv.vcf.gz` is one breakend. Its orientation
    is derived from ALT: 1 if ALT starts with a base (`A`, `C`, `G`,
-   `T`, `N`, either case), else -1. This is the convention of ESVEE and
-   LINX; the ESVEE check below confirms it for every record.
+   `T`, `N` or another IUPAC code, either case), else -1. This is the
+   convention of ESVEE and LINX; the ESVEE check below confirms it for
+   every record except FILTER `INFERRED`. The script stops on an ALT that
+   is not one of the breakend forms `N[chr:pos[`, `N]chr:pos]`,
+   `]chr:pos]N`, `[chr:pos[N`, `N.` and `.N`, where N is one or more
+   bases (on a symbolic allele, for example), and names the group, the
+   record ID and the file. This holds for the cross-sample sets too.
 2. Two records form one event when each one's INFO `MATEID` is the
    other's ID. A `MATEID` that is not reciprocal stops the script. A
    record whose `MATEID` names an ID that is not in the file gets no
@@ -987,9 +992,11 @@ it is fixed by the code, the ESVEE and PURPLE versions (INFO and FORMAT
 descriptions and types come from the VCF headers) and `tracks.tsv`.
 The columns are those of the reference for every cohort (user decision
 of 2026-12-30). A reference column that the data cannot fill is
-written empty (`non_empty` 0): an `info_*` column whose INFO key is
-defined in the VCF header but used by no record, and the `normal_*`
-columns of a cohort without a matched normal. An INFO or FORMAT key
+written empty (`non_empty` 0): an `info_*`, `tumor_*` or `normal_*`
+column whose INFO or FORMAT key is defined in the VCF header but used by
+no record, and the `normal_*` columns of a cohort without a matched
+normal. A reference column whose key the VCF header does not define
+stops the run as `removed`. An INFO or FORMAT key
 that a record uses and that has no reference column stops the run as
 `added`, unless rule 1 drops it as a repeat. Before 2026-12-30 the
 columns that are now written empty were absent, and a cohort in which
@@ -1004,14 +1011,20 @@ table. It then writes two files into the database folder:
 `sv_cohort_filtered.columns.FIX.txt`, which the error message points
 to. The FIX file lists every difference (for a new VCF key: its header
 description and the number of records and groups that use it), names
-the cause (new VCF keys in the data, only a different order, or a
-change of the columns by code, tool version or track list) and gives the commands to accept the
-new dictionary: copy it over the reference, commit it, rerun. So every
+the cause (VCF keys without a column, only a different order, or a
+change of the columns by code, tool version or track list) and gives the
+commands to accept the new dictionary: copy it over the reference,
+commit it, rerun. For VCF keys without a column the script cannot tell a
+key that this cohort is the first to use from one that a new version of
+PURPLE or ESVEE writes, so the file asks to check the tool versions of
+the run and the type and `list_sep` of the new rows first. So every
 column change shows up as a reviewed commit. Its first line has the
-date and the job; a later run does not remove either file. The comparison was tested on the current build (no
-differences) and on one edit of each kind: a changed description,
-type and `list_sep`, an added and a removed column, and a reordering.
-Each edit was reported.
+date and the job. A later run does not remove either file; if it gets
+past the comparison and one is there, it logs a NOTE that the file is
+from an earlier run and can be removed. The comparison was tested on
+the current build (no differences) and on one edit of each kind: a
+changed description, type and `list_sep`, an added and a removed
+column, and a reordering. Each edit was reported.
 
 The TSV is written without quoting, with an empty cell for a missing
 value, so every reader sees the values as they are. A value with a tab,
@@ -1061,7 +1074,9 @@ The table (TSV and Parquet) and the dictionary replace their rows in
 20. a population site table is missing, has other columns, or has an
     AF that is neither one number nor `.` (see Population SV call
     sets);
-21. an input file is missing (the reader's error names it):
+21. a record of a group's PURPLE somatic or germline SV VCF or ESVEE
+    unfiltered VCF has an ALT that is not a breakend (see Events);
+22. an input file is missing (the reader's error names it):
     `samples.tsv` or a stacked LINX table of step 1; a group's PURPLE
     somatic or germline SV VCF, ESVEE `breakend.tsv` or ESVEE
     unfiltered VCF; `tracks.tsv` or a track file of `TRACK_DIR`; or a
@@ -1470,8 +1485,9 @@ test on several cohorts, not a build.
     and wrote no table; the `sv_cohort_filtered.columns.new.csv` it
     wrote is byte for byte the reference copy with which job 2815076
     then ran through.
-  - Not tested, because no such cohort was at hand: several groups of
-    which exactly one has a normal.
+  - Not tested then, because no such cohort was at hand: several groups
+    of which exactly one has a normal. Tested on 2026-12-31 (section
+    1.5).
 
 #### Changes after review
 
@@ -1603,6 +1619,40 @@ User decisions of 2026-12-30:
   only in the middle of the job log; and R cuts a message at 1,000
   characters, which could remove the sentence with the remedy.
 
+#### Unused FORMAT keys and ALT forms (2026-12-31)
+
+- A FORMAT key that the reference has a column for and that no record of
+  a cohort uses gives empty `tumor_*` and `normal_*` columns. Until then
+  only INFO keys, and the `normal_*` columns of a group without a
+  normal, were added empty, and such a cohort stopped as `removed`.
+  Test: one group with `REFPAIR` taken out of every record. Before, the
+  run stopped with 4 `removed` columns; after, it completes with those 4
+  columns empty and every other column as before, and every check of
+  `checkSvCohort.R` is TRUE (jobs 3026469 and 3028535).
+- An ALT that is not a breakend stops the run (see Events). Until then
+  every ALT that does not start with A, C, G, T or N got orientation -1.
+  Test, same jobs: ALT `<DEL>` put into one record of a copy of the same
+  group. Before the change:
+
+  | Record with ALT `<DEL>` | True orientation | Before |
+  |---|---|---|
+  | PASS | 1 | stopped, `without a matching ESVEE breakend.tsv row` |
+  | PASS | -1 | completed, no message |
+  | INFERRED | 1 | stopped, `LINX start differs from the VCF start` |
+  | INFERRED | -1 | completed, no message |
+  | PURPLE germline or ESVEE unfiltered VCF | 1 | completed, no message |
+
+  So the comparison with ESVEE and LINX found only a wrong orientation,
+  not a wrong ALT, and only for the events, not for the cross-sample
+  sets. After the change all six runs stop and name the group, the
+  record ID and the file.
+- Every ALT of the somatic, germline and unfiltered SV VCFs of the six
+  cohorts built so far has one of the six forms (job 3026221). One pair
+  of records has the IUPAC code `R` in its inserted sequence.
+- The six cohorts give the same table, dictionary and manifest as
+  before, byte for byte, and every check is TRUE (jobs 3028070 to
+  3028075).
+
 ### 1.5 `docs/scripts/spotCheckSvCohort.R`: spot check of the computed columns
 
 ```
@@ -1638,6 +1688,17 @@ What it does not cover: the population checks start from the same site
 tables as `svCohort.R`, so they check the matching, not the reduction
 to sites (`popSvSites.sh`, checked by its record counts). Lists are
 compared as sets.
+
+**Several groups, exactly one with a normal.** 2026-12-31, three groups
+of the 14-group cohort, one with a normal and two without (3,224
+events). `postOA.sh` job 3028077: all 12 steps OK, every check of
+`checkSvCohort.R` TRUE. Spot check, job 3028078: 300 events, 534
+breakends, 32,388 values in 82 columns, every value equal. Counted over
+every event: the `xs_germline_*` and `xs_pair_germline_*` counts are
+empty for every event of the group with the only normal (nothing to
+search) and never empty for the other two groups; `own_germline_*` is
+the reverse; the `somatic` and `unfiltered` counts are never empty
+(`xs_pair_*` and `end_*`: two-breakend events).
 
 **Result.** 2026-12-30, with the rule for empty cross-sample counts
 (section 1.4), 300 events in each cohort, every value equal:

@@ -8,6 +8,13 @@ log.
 
 ### Added
 
+- `runOncoanalyser.sh` allows one samplesheet per project folder. The
+  first run saves a copy as `oncoanalyser_input.run.csv`; a later run
+  whose samplesheet differs from it in any way stops before Nextflow
+  starts and says what to do. Before, a second samplesheet added its
+  groups to the same `out/`. In a folder with `out/` from an earlier
+  Prism version there is no copy to compare with: the script says so,
+  saves the current samplesheet and runs.
 - `scripts/buildSifImage.sh`: SLURM job that builds a Singularity image
   from a Docker image and puts it in the image cache. `00.SETUP.sh`
   submits it for the gridss image (see Fixed).

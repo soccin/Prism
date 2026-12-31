@@ -17,6 +17,9 @@ From `runOncoanalyser.sh`:
   - `INPUT=`: the samplesheet, as an absolute path
   - `NXF_WORK=`: the work folder
   - `TMPDIR=`: the head job temp folder
+- `oncoanalyser_input.run.csv`: read-only copy of the samplesheet of
+  the first run. Later runs must use a samplesheet with the same
+  content (`oncoanalyser_3.0.0_WGS_instructions.md` section 7)
 - `.nextflow.log`, `.nextflow/`: Nextflow log and run history
 - `/scratch/core001/bic/socci/Oncoanalyser/<YYYYMMDD_HHMMSS>`: the
   Nextflow work folder, a new one for each run

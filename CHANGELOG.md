@@ -78,6 +78,8 @@ log.
 
 ### Fixed
 
+- PURPLE failed on a tumor with more than 25,000 copy number segments,
+  the limit of Circos, which draws its plot. The limit is now 100,000.
 - Cohorts in which no group has a matched normal: `scripts/postOA.R`
   and `scripts/svCohort.R` stopped on them, so they got no SV table and
   no reports. `postOA.R` now writes no germline LINX tables for such a

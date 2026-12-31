@@ -444,12 +444,13 @@ check_gene_roles <- function() {
 
 check_fusion_genes <- function() {
   f <- ev |> filter(linx_fusion_n != "")
-  sp <- \(x) str_split(x, fixed("|"))
+  # as.character: unlist() of an empty list is NULL, which tibble() drops.
+  sp <- \(x) as.character(unlist(str_split(x, fixed("|"))))
   long <- tibble(
     group_id = rep(f$group_id, as.integer(f$linx_fusion_n)),
     sample_id = rep(f$sample_id, as.integer(f$linx_fusion_n)),
-    id_5p = unlist(sp(f$linx_fusion_fivePrimeBreakendId)), id_3p = unlist(sp(f$linx_fusion_threePrimeBreakendId)),
-    name = unlist(sp(f$linx_fusion_name)), gene_5p = unlist(sp(f$fusion_gene_5p)), gene_3p = unlist(sp(f$fusion_gene_3p))
+    id_5p = sp(f$linx_fusion_fivePrimeBreakendId), id_3p = sp(f$linx_fusion_threePrimeBreakendId),
+    name = sp(f$linx_fusion_name), gene_5p = sp(f$fusion_gene_5p), gene_3p = sp(f$fusion_gene_3p)
   )
   bnd_gene <- lx$breakend |> select(group_id, sample_id, id, gene)
   long <- long |>

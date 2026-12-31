@@ -28,7 +28,9 @@
 # VCF is the start.
 #
 # Columns, each prefixed by its source (see the column dictionary written
-# next to the table, which also gives each column's type):
+# next to the table, which also gives each column's type; the types of the
+# ESVEE and LINX columns are declared in SOURCE_TYPE and LIST_ELEMENT_TYPE,
+# below, and the build stops on a value that does not fit):
 #   no prefix         per event: VCF fields with the same value on both
 #                     breakends of an SV (qual, filter, info_*, tumor_*,
 #                     normal_*, esvee_bnd_*), checked
@@ -1385,21 +1387,9 @@ describe <- function(col) {
 # boolean, or list<...> for lists of any length (LIST_SEP in the TSV;
 # LIST_COUNT names the column holding the number of elements, where one
 # exists). VCF fields follow the header's Number and Type, as unpacked
-# above; other columns follow the source, then all of their values.
-RE_INT <- "^-?[0-9]+$"
-RE_DBL <- "^-?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$|^-?(NaN|Inf|Infinity|nan|inf)$"
-RE_BOOL <- "^(true|false|TRUE|FALSE)$"
-value_class <- function(x) {
-  x <- as.character(x)
-  x <- x[!is.na(x) & x != ""]
-  case_when(
-    length(x) == 0 ~ "string",
-    all(str_detect(x, RE_BOOL)) ~ "boolean",
-    all(str_detect(x, RE_INT)) ~ "integer",
-    all(str_detect(x, RE_DBL) | str_detect(x, RE_INT)) ~ "double",
-    .default = "string"
-  )
-}
+# above; ESVEE and LINX columns have the type declared in SOURCE_TYPE and
+# LIST_ELEMENT_TYPE; the other columns follow a rule per source. No type
+# depends on the values of the cohort.
 VCF_TYPE <- c(Integer = "integer", Float = "double", String = "string", Character = "string", Flag = "boolean")
 # VCF header types that the values contradict (any other mismatch stops
 # tsvToParquet.py): ESVEE declares SEGID Integer but writes
@@ -1412,6 +1402,71 @@ FIXED_TYPE <- c(
   pos = "integer", orient = "integer", ref = "string", alt = "string", qual = "double", filter = "string",
   vcf_order = "integer", linx_vcfIdStart = "string", linx_vcfIdEnd = "string"
 )
+# The type of every ESVEE and LINX column, by the column name without
+# start_/end_: SOURCE_TYPE for columns with one value per cell,
+# LIST_ELEMENT_TYPE for one element of the columns of LIST_FAMILIES. Static
+# (user decision 2026-12-31): the types are those of
+# docs/sv_cohort_filtered.columns.csv, which were the same in the six cohorts
+# built until then (84 groups) and were each set from real values in at least
+# one of them. To add a column, add its type here, from the tool's source, not
+# from the values of one cohort; the comparison with the reference list below
+# then stops the run once and says how to accept the column. A column without
+# an entry, or a value that does not fit its type, stops the run.
+SOURCE_TYPE <- c(
+  # ESVEE breakend.tsv
+  esvee_bnd_PhaseGroupId = "integer", esvee_bnd_PhaseSetId = "integer", esvee_bnd_Length = "integer",
+  esvee_bnd_RefSplitFragments = "integer", esvee_bnd_RefDiscFragments = "integer",
+  esvee_bnd_SegmentCount = "integer", esvee_bnd_IncompleteFragments = "integer",
+  esvee_bnd_AvgFragmentLength = "integer", esvee_bnd_NonPrimaryFragments = "integer",
+  esvee_bnd_AssemblyInfo = "string", esvee_bnd_InsertedBases = "string", esvee_bnd_ForwardReads = "integer",
+  esvee_bnd_ReverseReads = "integer", esvee_bnd_BreakendQual = "integer", esvee_bnd_InsertionType = "string",
+  esvee_bnd_ClosestAssembly = "string",
+  # LINX clusters.tsv
+  linx_cluster_category = "string", linx_cluster_resolvedType = "string",
+  linx_cluster_clusterCount = "integer", linx_cluster_synthetic = "boolean",
+  linx_cluster_clusterDesc = "string",
+  # LINX svs.tsv
+  linx_type = "string", linx_svId = "integer", linx_coordsStart = "string", linx_coordsEnd = "string",
+  linx_clusterId = "integer", linx_fragileSiteStart = "boolean", linx_fragileSiteEnd = "boolean",
+  linx_isFoldback = "boolean", linx_junctionCopyNumberMin = "double", linx_junctionCopyNumberMax = "double",
+  linx_localTopologyIdStart = "integer", linx_localTopologyIdEnd = "integer",
+  linx_localTopologyStart = "string", linx_localTopologyEnd = "string", linx_localTICountStart = "integer",
+  linx_localTICountEnd = "integer"
+)
+LIST_ELEMENT_TYPE <- c(
+  # LINX breakend.tsv, and the role of each gene
+  linx_bnd_gene = "string", gene_role = "string", linx_bnd_canonical = "boolean",
+  linx_bnd_regionType = "string", linx_bnd_codingType = "string", linx_bnd_disruptive = "boolean",
+  linx_bnd_exonUp = "integer", linx_bnd_exonDown = "integer", linx_bnd_undisruptedCopyNumber = "double",
+  linx_bnd_reportedStatus = "string", linx_bnd_id = "integer", linx_bnd_vcfId = "string",
+  linx_bnd_coords = "string", linx_bnd_isStart = "boolean", linx_bnd_transcriptId = "string",
+  linx_bnd_geneOrientation = "string", linx_bnd_biotype = "string", linx_bnd_exonicBasePhase = "integer",
+  linx_bnd_nextSpliceExonRank = "integer", linx_bnd_nextSpliceExonPhase = "integer",
+  linx_bnd_nextSpliceDistance = "integer", linx_bnd_totalExonCount = "integer",
+  # LINX fusion.tsv, and the side and genes of each fusion
+  fusion_gene_5p = "string", fusion_gene_3p = "string", linx_fusion_phased = "string",
+  linx_fusion_reported = "boolean", linx_fusion_reportedType = "string", linx_fusion_side = "string",
+  linx_fusion_fivePrimeBreakendId = "integer", linx_fusion_threePrimeBreakendId = "integer",
+  linx_fusion_name = "string", linx_fusion_reportableReasons = "string", linx_fusion_likelihood = "string",
+  linx_fusion_fivePrimeVcfId = "string", linx_fusion_threePrimeVcfId = "string",
+  linx_fusion_fivePrimeCoords = "string", linx_fusion_threePrimeCoords = "string",
+  linx_fusion_chainLength = "integer", linx_fusion_chainLinks = "integer",
+  linx_fusion_chainTerminated = "boolean", linx_fusion_domainsKept = "string",
+  linx_fusion_domainsLost = "string", linx_fusion_skippedExonsUp = "integer",
+  linx_fusion_skippedExonsDown = "integer", linx_fusion_fusedExonUp = "integer",
+  linx_fusion_fusedExonDown = "integer",
+  # LINX links.tsv. chainIndex is text: one index, or several joined with ; for a
+  # link repeated in the chain (SampleAnalyser, linx-v2.3.1).
+  linx_link_clusterId = "integer", linx_link_chainId = "integer", linx_link_chainIndex = "string",
+  linx_link_chainCount = "integer", linx_link_lowerSvId = "integer", linx_link_upperSvId = "integer",
+  linx_link_lowerBreakendIsStart = "boolean", linx_link_upperBreakendIsStart = "boolean",
+  linx_link_chromosome = "string", linx_link_arm = "string", linx_link_assembled = "boolean",
+  linx_link_traversedSVCount = "integer", linx_link_length = "integer",
+  linx_link_junctionCopyNumber = "double", linx_link_junctionCopyNumberUncertainty = "double",
+  linx_link_pseudogeneInfo = "string", linx_link_ecDna = "boolean",
+  # LINX drivers.tsv
+  linx_cluster_driver_gene = "string", linx_cluster_driver_eventType = "string"
+)
 # LINX svs.tsv text fields holding ;-joined items (1 to N).
 LINX_SEMI_LISTS <- c("linx_clusterReason", "linx_lineTypeStart", "linx_lineTypeEnd", "linx_geneStart", "linx_geneEnd")
 LIST_FAMILIES <- c(
@@ -1419,6 +1474,7 @@ LIST_FAMILIES <- c(
   "^(start|end)_gene_role$" = "{side}_linx_bnd_n", "^fusion_gene_(5p|3p)$" = "linx_fusion_n",
   "^linx_link_" = "linx_link_n", "^linx_cluster_driver_" = "linx_cluster_driver_n"
 )
+# The type is NA if the column has none declared (checked below).
 column_type <- function(col) {
   base <- str_remove(col, "^(start|end)_")
   side <- str_match(col, "^(start|end)_")[, 2]
@@ -1433,11 +1489,8 @@ column_type <- function(col) {
   if (length(family) == 1) {
     count <- str_glue(LIST_FAMILIES[[family]], side = coalesce(side, ""))
     if (col == count) return(res("integer"))
-    elems <- unlist(str_split(events[[col]][!is.na(events[[col]])], fixed(SEP)))
-    # LINX writes chainIndex as text: one index, or several joined with ; for
-    # a link repeated in the chain (SampleAnalyser, linx-v2.3.1).
-    elem <- if (str_detect(col, "(vcfId|VcfId|chainIndex)$")) "string" else value_class(elems)
-    return(res(str_glue("list<{elem}>"), SEP, count))
+    elem <- LIST_ELEMENT_TYPE[base]
+    return(res(if (is.na(elem)) NA else str_glue("list<{elem}>"), SEP, count))
   }
   if (!is.na(vcf[, 1])) {
     key <- vcf[, 3]
@@ -1467,7 +1520,7 @@ column_type <- function(col) {
     if (str_ends(col, "_ids")) return(res("list<string>", SEP))
     return(res(if (str_ends(col, "_max_af")) "double" else "integer"))
   }
-  res(value_class(events[[col]]))
+  res(SOURCE_TYPE[base])
 }
 
 set_desc <- c(
@@ -1495,6 +1548,65 @@ dict <- tibble(column = names(events)) |>
 undescribed <- dict$column[is.na(dict$description)]
 if (length(undescribed) > 0) {
   stop("Columns without a description: ", str_c(undescribed, collapse = ", "), call. = FALSE)
+}
+
+# stop() with a message of up to 8,170 characters (R's default is 1,000), so
+# that a list of columns is not cut.
+stop_long <- function(...) {
+  options(warning.length = 8170L)
+  stop(..., call. = FALSE)
+}
+RERUN_NOTE <- "Then submit postOA.sh again: it stops once more and says how to update the column list."
+
+untyped <- dict |>
+  filter(is.na(type)) |>
+  mutate(type_list = if_else(is.na(list_sep), "SOURCE_TYPE", "LIST_ELEMENT_TYPE")) |>
+  summarize(columns = str_c(column, collapse = ", "), .by = type_list)
+if (nrow(untyped) > 0) {
+  stop_long(
+    "svCohort stopped: columns without a declared type. No SV table was written.\n",
+    "Add their types (names without start_/end_) in scripts/svCohort.R, to the list\n",
+    str_c("  ", untyped$type_list, ": ", untyped$columns, "\n", collapse = ""),
+    RERUN_NOTE
+  )
+}
+
+# Every value of the columns typed by SOURCE_TYPE and LIST_ELEMENT_TYPE must
+# have the form of its type (string: any). The other columns are checked by
+# tsvToParquet.py, which checks every column. RE_DBL also matches whole
+# numbers.
+RE_INT <- "^-?[0-9]+$"
+RE_DBL <- "^-?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$|^-?(NaN|Inf|Infinity|nan|inf)$"
+RE_BOOL <- "^(true|false|TRUE|FALSE)$"
+TYPE_RE <- c(boolean = RE_BOOL, integer = RE_INT, double = RE_DBL)
+misfits <- dict |>
+  mutate(
+    base = str_remove(column, "^(start|end)_"),
+    type_list = case_when(
+      base %in% names(SOURCE_TYPE) ~ "SOURCE_TYPE",
+      base %in% names(LIST_ELEMENT_TYPE) ~ "LIST_ELEMENT_TYPE"
+    ),
+    value_type = coalesce(SOURCE_TYPE[base], LIST_ELEMENT_TYPE[base])
+  ) |>
+  filter(value_type %in% names(TYPE_RE)) |>
+  mutate(
+    bad = pmap(list(column, type_list, value_type), \(col, type_list, value_type) {
+      x <- events[[col]][!is.na(events[[col]])]
+      if (type_list == "LIST_ELEMENT_TYPE") x <- unlist(str_split(x, fixed(SEP)))
+      x[x != "" & !str_detect(x, TYPE_RE[[value_type]])]
+    })
+  ) |>
+  filter(lengths(bad) > 0)
+if (nrow(misfits) > 0) {
+  stop_long(
+    "svCohort stopped: values that do not fit the type of their column. No SV table was written.\n",
+    str_c(
+      "  ", misfits$column, ", ", misfits$type, ": ", lengths(misfits$bad), " value(s), e.g. '",
+      str_trunc(map_chr(misfits$bad, 1), 40), "' (", misfits$type_list, ")\n", collapse = ""
+    ),
+    "If the tool now writes another type, change it in the list named in brackets, in\n",
+    "scripts/svCohort.R. ", RERUN_NOTE
+  )
 }
 log_msg("  types: {str_c(names(table(dict$type)), ' ', table(dict$type), collapse = ', ')}")
 

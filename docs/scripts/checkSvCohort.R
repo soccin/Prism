@@ -550,12 +550,15 @@ print(
     pivot_longer(everything()),
   n = Inf
 )
-message("events with a hit in another group (start, pair) or in the own germline file:")
+# A column with no value in any row was not searched: NA, not 0.
+n_hit <- function(x) if (all(x == "")) NA_integer_ else sum(as.integer(x) > 0, na.rm = TRUE)
+message("events with a hit in another group (start, pair) or in the own germline file ",
+        "(NA: the column is empty in every row, nothing was searched):")
 print(
   ev |>
     summarize(across(
       matches("^start_xs_.*_groups_w50$|^xs_pair_.*_groups_w50$|^start_own_germline"),
-      \(x) sum(as.integer(x) > 0, na.rm = TRUE)
+      n_hit
     )) |>
     pivot_longer(everything()),
   n = Inf

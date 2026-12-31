@@ -49,9 +49,35 @@ log.
   columns in VCF header order (`docs/sv_cohort_filtered.columns.csv`).
   `docs/scripts/checkSvCohort.R` compares the stored column with
   ESVEE's instead of rebuilding it from `info_ASMINFO`.
+- SV table: new columns `start_info_HOTSPOT` and `end_info_HOTSPOT`
+  (401 columns), the INFO flag `HOTSPOT` of PURPLE's SV VCF, empty
+  where no record has it. A cohort with the flag stopped `svCohort.R`.
+- SV table: a count of other groups (`xs_*`, `xs_pair_*`) is empty when
+  there was no other group to search, and 0 only when a search found
+  nothing. In a cohort of one group every such count was 0 and is now
+  empty; so are the germline counts of the only group with a normal.
+- SV report: in a cohort of one group `flag_other_patients` is not
+  defined. It is empty instead of FALSE, is not counted in `n_flags`,
+  and has no counts on the `rule` sheet; high confidence rests on the
+  other three flags. The high-confidence events do not change. The
+  `rule` sheet gives the number of groups and normals compared.
+- `svCohort.R` explains a column difference: a short error message
+  points to `res/prism/db/sv_cohort_filtered.columns.FIX.txt`, which
+  says what differs and why and has the commands to fix it. A new
+  column is written into the new list at its place in the VCF header
+  order; before, the next run stopped again on the order.
+- `postOA.sh` prints the last 10 lines of each failed step's output
+  after the summary.
 
 ### Fixed
 
+- Cohorts in which no group has a matched normal: `scripts/postOA.R`
+  and `scripts/svCohort.R` stopped on them, so they got no SV table and
+  no reports. `postOA.R` now writes no germline LINX tables for such a
+  cohort (`manifest.tsv` says so), and `scripts/orangeSvReport.R` does
+  not need them. `scripts/orangeCnvReport.R` stopped on such a cohort
+  for the same reason; it now reads no germline files there, and its
+  germline counts are empty.
 - `qcCohort.sh`: QSEE no longer prints `setlocale` and `Setting LC_*
   failed` warnings. The script runs the QSEE jar directly with
   `LC_ALL=C.UTF-8`; the image's `qsee` wrapper sets `en_US.UTF-8`,
@@ -115,7 +141,7 @@ log.
 - The BAM read counts (2026-12-30): `scripts/bamEvidence.py`, its step
   in `postOA.sh` (now 12 steps, none reads a BAM; `pysam` is no longer
   needed), option `--bam-dir` of `scripts/svCohort.R`, the 60 `bam_*`
-  columns of the SV table (now 399 columns) and the BAM checks of
+  columns of the SV table (then 399 columns) and the BAM checks of
   `docs/scripts/spotCheckSvCohort.R`. The counts took about 3 hours for
   a 14-group cohort, so `postOA.sh` could not finish in its 3 hours,
   and found no split read in the event's own tumor for 49% of its

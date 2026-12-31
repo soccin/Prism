@@ -147,9 +147,11 @@ A step runs only if the steps it needs succeeded: everything after
 needs `svReport.R`. No step reads a BAM. A failed step (non-zero exit
 status) does not stop the others. The log `postOA.<jobid>.out` ends with
 one line per step (OK, FAILED or SKIPPED); the job exits 1 if any step
-is not OK. The log is moved to `OUT_DIR/logs/other/` only if every step
-is OK; a failed job leaves it in the project folder. A rerun replaces
-every file.
+is not OK. After the status lines the last 10 lines of the output of
+each failed step are printed again, so the errors are at the end of the
+log. The log is moved to `OUT_DIR/logs/other/` only if every step is
+OK; a failed job leaves it in the project folder. A rerun replaces
+every file it writes.
 
 The status line of a step also gives the number of unexpected warning
 lines in its output, if there are any, for example
@@ -219,6 +221,12 @@ The `driver_catalog` table is read from
 `<sample_id>.linx.driver.catalog.tsv` (germline:
 `<sample_id>.linx.germline.driver.catalog.tsv`); only its output name
 uses `_`.
+
+In a cohort without a matched group the germline tables have no input
+file and are not written (user decision 2026-12-30). `manifest.tsv`
+keeps their six rows, with 0 groups, `rows` empty (there is no table
+to count, so not 0) and a description that starts with "Not written: no group has a matched normal.", and
+`rows_per_sample.tsv` keeps their six columns, empty.
 
 The output header is `group_id`, `sample_id` and the header of the
 files. Each data line is `group_id`, `sample_id` and the line as LINX
@@ -338,10 +346,13 @@ The other `start_linx_bnd_*`, `end_linx_bnd_*` and `linx_fusion_*`
 list columns stay in their groups; their elements line up by position
 with the lists in the lead block.
 
-Within a breakend, `info_*`, `tumor_*`, `esvee_bnd_*` and `normal_*`
-columns appear in the order their keys are first seen, group by group,
-and a split pair takes the place of its field. So the order can differ
-between runs. Select columns by name.
+Within a breakend, the `info_*`, `tumor_*` and `normal_*` columns are
+each in the order of the VCF header, whichever records or groups use a
+key, and a split pair takes the place of its field. The `esvee_bnd_*`
+columns are in the order of `breakend.tsv`. The order is the same for
+every cohort (it must equal the reference copy, see Column dictionary),
+but can change with a new column or tool version. Select columns by
+name.
 
 Key columns (`group_id`, `sample_id`, `run_mode`, `event_key` and
 `length` are in the lead block; the rest follow it in this order:
@@ -795,7 +806,19 @@ Per breakend (`start_` or `end_` in front), for each set S:
 | `own_germline_exact`, `own_germline_w50` | number of records (not groups) in the group's own `purple.sv.germline.vcf.gz` with an exact hit, or a hit within 50 bases |
 
 "Other groups" excludes the event's own group in every `xs_*` column.
-The counts are 0 where there is no hit. `own_germline_*` is empty for
+A count is 0 where other groups were searched and none has a hit, and
+empty where there was nothing to search (user decision 2026-12-30: "0
+and NA are not the same things. Do not substitute one for the
+other."). Which groups were searched is taken from `samples.tsv`, not
+from the records, so a group whose file has no record was searched:
+
+| Set | Groups that supply a file | Count empty for an event of group G when |
+|---|---|---|
+| `somatic`, `unfiltered` | every group | the cohort has no group but G |
+| `germline` | the matched groups | no group but G has a matched normal |
+
+The group lists are empty in both cases (0 and empty). `own_germline_*`
+is empty for
 tumor-only groups (no `normal_id` in `samples.tsv`) and 0 or more for
 every matched group, including one whose germline file has no records.
 
@@ -807,8 +830,10 @@ Per two-breakend event, for each set S:
 | `xs_pair_<S>_group_list_w50` | those groups, sorted (a list); empty if none |
 
 Both ends must match, and the two matching records must be one SV in
-the other group. `xs_pair_*` is empty for one-breakend events and 0 for
-two-breakend events without such a group.
+the other group. `xs_pair_*` is empty for one-breakend events. For
+two-breakend events it is 0 if other groups were searched and none has
+the pair, and empty by the rule of the table above if there was no
+other group to search.
 
 #### Population SV call sets
 
@@ -955,12 +980,17 @@ no record had `TINC_RECOVERED`, or no group had a normal, stopped as
 `postOA.sh` passes the copy as `--dict-ref`. Before the table is
 written, `svCohort.R` compares the new dictionary with it. Any added,
 removed or reordered column, or any changed description, type,
-`list_sep` or `list_count_column`, stops the run with the list of
-differences, and the run writes no table. The new dictionary is then
-written as `sv_cohort_filtered.columns.new.csv` in the database
-folder. If the change is intended, copy that file over the reference,
-commit it and rerun, so every column change shows up as a reviewed
-commit. The comparison was tested on the current build (no
+`list_sep` or `list_count_column`, stops the run, and the run writes no
+table. It then writes two files into the database folder:
+`sv_cohort_filtered.columns.new.csv`, the new dictionary, and
+`sv_cohort_filtered.columns.FIX.txt`, which the error message points
+to. The FIX file lists every difference (for a new VCF key: its header
+description and the number of records and groups that use it), names
+the cause (new VCF keys in the data, only a different order, or a
+change of the columns by code, tool version or track list) and gives the commands to accept the
+new dictionary: copy it over the reference, commit it, rerun. So every
+column change shows up as a reviewed commit. Its first line has the
+date and the job; a later run does not remove either file. The comparison was tested on the current build (no
 differences) and on one edit of each kind: a changed description,
 type and `list_sep`, an added and a removed column, and a reordering.
 Each edit was reported.
@@ -1165,8 +1195,8 @@ pipeline run of the cohort (9 groups with a matched normal, 5
 tumor-only), which was later replaced by a second run from FASTQ (8
 with a matched normal, 6 tumor-only). Their numbers are kept as the
 record of how the code was tested. The current table is the build of
-2026-12-30 (last item). The item before it is a test on several
-cohorts, not a build.
+2026-12-30 (last item). The item "Test of the fixed column set" is a
+test on several cohorts, not a build.
 
 - 2-group test, 2026-11-22: two groups of this project (one with a
   matched normal, one tumor-only; a reduced track folder of 18 tracks
@@ -1360,8 +1390,8 @@ cohorts, not a build.
   - One tumor-only sample (626 events): `postOA.R` stops when no group
     has a normal (it stacks the germline LINX tables of no files), and
     so does `svCohort.R` in the cross-sample step (its germline set
-    has no columns). Neither is fixed. With both lines changed in test
-    copies, the dictionary check reported 22 columns as `removed`
+    has no columns). Both were fixed later that day (last item). With
+    both lines changed in test copies, the dictionary check reported 22 columns as `removed`
     before the change (job 2774338); after it the dictionary equaled
     the reference, the `normal_*` columns were empty and every check
     was TRUE (job 2774340).
@@ -1378,14 +1408,51 @@ cohorts, not a build.
   - The 14-group cohort (job 2794927, log
     `out/logs/other/postOA.2794927.out`): every step OK, no unexpected
     warning line, 9 minutes 16 seconds; 28,782 events, 399 columns,
-    every check of `checkSvCohort.R` TRUE. This is the current table,
-    the one the SV report (section 2) reads. Compared with the
+    every check of `checkSvCohort.R` TRUE. The numbers of the SV
+    report (section 2) are from this table; the build below has the
+    same values. Compared with the
     459-column table of the test above (job 2773442), every cell of
     every column other than `bam_*` is equal (job 2794940). The spot
     check (section 1.5) was run on it in the same job, with every value
     equal.
   - A cohort of one tumor/normal pair (job 2794932): every step OK, 2
     minutes 18 seconds; 70 of 207 PASS events are high confidence.
+
+- Build with the changes for tumor-only cohorts, 2026-12-30 (branch
+  `fix/tumor-only-cohort-01`, base `a04068f`, before the commit; the
+  three dated entries below): `postOA.sh` on four cohorts. In each,
+  all 12 steps OK, no unexpected warning line, every check of
+  `checkSvCohort.R` TRUE, 401 columns. The table of the 14-group
+  cohort is the current one.
+
+  | Cohort | Job | Time | Events | PASS | High confidence |
+  |---|---|---|---|---|---|
+  | one group, tumor-only | 2815067 | 2 min 47 s | 626 | 626 | 209 |
+  | one group with a normal | 2815069 | 2 min 54 s | 3,571 | 207 | 70 |
+  | 14 groups, 8 with a normal | 2815072 | 9 min 41 s | 28,782 | 20,190 | 8,839 |
+  | 66 groups, tumor-only | 2815076 | 17 min 43 s | 55,333 | 55,333 | 12,341 |
+
+  - Compared with earlier 459-column builds without `bam_*` (399
+    columns; jobs 2815068, 2815071, 2815073). 14 groups: every cell of
+    the 399 columns equal. One group, with or without a normal: 384
+    columns equal; the other 15 are the `xs_*` and `xs_pair_*` counts,
+    0 before and empty now. The two `HOTSPOT` columns are empty in
+    these three cohorts. The stacked LINX tables are the same. The
+    66-group cohort has no earlier build.
+  - The SV reports of the scripts before the change, made from the same
+    tables: `high_confidence` is the same for every event. With several
+    groups every data sheet is equal. With one group
+    `flag_other_patients` is empty instead of FALSE and has no counts.
+  - The ORANGE CNV report of the script before the change is the same
+    on every sheet for the two cohorts with a normal (jobs 2815080,
+    2815081).
+  - Accepting a new column (job 2815066): with the list before
+    `HOTSPOT` (399 columns) `svCohort.R` stopped on the 66-group cohort
+    and wrote no table; the `sv_cohort_filtered.columns.new.csv` it
+    wrote is byte for byte the reference copy with which job 2815076
+    then ran through.
+  - Not tested, because no such cohort was at hand: several groups of
+    which exactly one has a normal.
 
 #### Changes after review
 
@@ -1450,6 +1517,73 @@ its count in the normal (`normal_VF`), the SV panel of normals, and the
 matches against other groups' calls (`xs_*`, `xs_pair_*`) and the
 group's own germline calls (`own_germline_*`).
 
+#### Cohorts without a matched normal: germline tables (2026-12-30)
+
+User decision of 2026-12-30: such a cohort gets no germline LINX
+files. Until then `postOA.R` stopped on it (`subscript out of
+bounds`): it read the header of each germline table from the first
+input file, and there was none, so no SV table and no report that
+needs one could be made. Section 1.1 gives what is written instead.
+`orangeSvReport.R`, the only script that reads the germline tables,
+then uses tables with no rows. `orangeCnvReport.R` stopped on such a
+cohort for the same reason (`object 'reportedStatus' not found`: its
+tables of the germline PURPLE files had no columns) and does the same
+now. In both reports the germline sheet has no rows, and the number of
+germline records on sheet `about` is empty, not 0. With at least one
+matched group nothing changed: every table is written, and a missing
+file stops the run.
+
+#### Empty and 0 in the cross-sample counts (2026-12-30)
+
+User decision of 2026-12-30: a count is empty when there was nothing
+to search and 0 only when a search found nothing (see Cross-sample
+columns). Until then `svCohort.R` stopped on a cohort without a matched
+normal (`object 'set_group' not found`: its germline set had no
+columns), and wrote 0 in two cases where nothing had been searched. The
+values that change:
+
+| Cohort | Columns | Before | After |
+|---|---|---|---|
+| no matched normal | `xs_germline_*` and `xs_pair_germline_*` counts | stopped | empty |
+| one group with a normal, others without | the same counts, of that group | 0 | empty |
+| one group | every `xs_*` and `xs_pair_*` count | 0 | empty |
+| two or more groups with a normal | none | | |
+
+In the SV report `flag_other_patients` is therefore not defined in a
+cohort of one group: it is empty, neither TRUE nor FALSE, is not
+counted in `n_flags`, and high confidence rests on the other three
+flags. No event changes its `high_confidence` value (`SV_REPORT.md`
+section 6.2).
+
+#### The `HOTSPOT` columns and the message for a column difference (2026-12-30)
+
+User decisions of 2026-12-30:
+
+- `start_info_HOTSPOT` and `end_info_HOTSPOT` (boolean) are in the
+  reference dictionary: the INFO flag `HOTSPOT`, "Variant is a
+  hotspot" in the VCF header. In the 66-group tumor-only cohort 30
+  records in 15 groups have it; no record of the other cohorts does.
+  The table has 401 columns (399 before) in every cohort; no other row
+  of the reference changed but the descriptions of the 15 `xs_*`
+  counts (above).
+- The INFO key `AF`, also defined in the VCF header, has no column: no
+  record was seen to have it, so its form (one value or a list) is not
+  known. A record that has it stops the run.
+- The columns of a new key are written into
+  `sv_cohort_filtered.columns.new.csv` at their place in the VCF
+  header order. Until then a key that the first group does not use was
+  put after the other columns of the breakend. The next run, with the
+  key in the reference, puts it at its header place, so it stopped with
+  the columns "in a different order" on every cohort after the new list
+  was accepted. `svCohort.R` now puts the INFO and FORMAT columns in
+  header order again after the groups are stacked. The order of the
+  other columns did not change.
+- The error message for a column difference is short and points to
+  `sv_cohort_filtered.columns.FIX.txt` (see Column dictionary). Before,
+  the message listed the differences itself, without the cause; it was
+  only in the middle of the job log; and R cuts a message at 1,000
+  characters, which could remove the sentence with the remedy.
+
 ### 1.5 `docs/scripts/spotCheckSvCohort.R`: spot check of the computed columns
 
 ```
@@ -1486,8 +1620,18 @@ tables as `svCohort.R`, so they check the matching, not the reduction
 to sites (`popSvSites.sh`, checked by its record counts). Lists are
 compared as sets.
 
-**Result.** Job 2794940, 2026-12-30, on the current table (`postOA.sh`
-job 2794927): 300 events, 480 breakends. Every value was equal: 27,960
+**Result.** 2026-12-30, with the rule for empty cross-sample counts
+(section 1.4), 300 events in each cohort, every value equal:
+
+- 14 groups, job 2807577: 480 breakends, 27,960 values in 82 columns,
+  the same number per check as in the table below. The table it read is
+  identical to that of `postOA.sh` job 2815072.
+- One group, tumor-only, job 2807103: 545 breakends, 33,290 values in
+  82 columns, on the table of job 2805746, made before the two
+  `HOTSPOT` columns were added.
+
+Job 2794940, 2026-12-30, on the table of `postOA.sh` job 2794927 (14
+groups): 300 events, 480 breakends. Every value was equal: 27,960
 values in 82 columns.
 
 | Check | Columns | Values | Equal |
@@ -1573,8 +1717,9 @@ evidence flags, and a high-confidence set (events with no flag), plus
 a `genes` sheet that counts tumors over high-confidence and over all
 PASS events, a `fusion_events` sheet with one row per LINX fusion per
 tumor, and a `recurrent_gene` sheet that counts tumors per fusion
-partner gene. It reads only the SV table of section 1
-(`res/prism/db/sv_cohort_filtered.parquet`), plus the Ensembl data
+partner gene. It reads the SV table of section 1
+(`res/prism/db/sv_cohort_filtered.parquet`), `samples.tsv` next to it
+(the number of groups and normals), and the Ensembl data
 cache and known fusion file LINX used (found from LINX's task scripts
 in `OA_DIR/logs/<group>/`) for gene biotypes and bands, and writes
 `res/prism/sv/prism_sv_report.xlsx` and `prism_sv_events.csv`:
@@ -1636,7 +1781,8 @@ The high-confidence set follows the project rule: it is a column
 the `events_all` sheet keeps every PASS event. The flag rule is the
 user's decision of 2026-11-23, changed on 2026-12-30: `flag_own_normal`
 and the BAM part of `flag_other_patients` were removed with the BAM
-recount (section 1.4).
+recount, and in a cohort of one group `flag_other_patients` is not
+defined (empty) and the rule uses the other three flags (section 1.4).
 
 **Result.** 2026-12-30, `postOA.sh` job 2794927 (second run of the
 cohort), the first report with four flags: 20,190 PASS events, 8,839
@@ -1709,7 +1855,9 @@ Rscript --vanilla Prism/scripts/orangeSvReport.R [OUT_DIR] [DB_DIR] [SV_DIR]
 Run it after `svReport.R`. It stops if the JSON records are not exactly
 the LINX rows the ORANGE code selects, if a record cannot be placed on
 its event, or if `prism_sv_events.csv` does not hold the PASS events of
-the SV table. Full description: `SV_REPORT.md` section 13.
+the SV table. In a cohort without a matched normal it reads no germline
+table (step 1 writes none), and sheet `germline_breakends` has no rows.
+Full description: `SV_REPORT.md` section 13.
 
 **Result.** 2026-12-05, on the table of `postOA.sh` job 17133318
 (report job 17133323): 13 fusions on 13 PASS events (5 high
@@ -1748,9 +1896,12 @@ Rscript --vanilla Prism/scripts/orangeCnvReport.R [OUT_DIR] [DB_DIR] [CNV_DIR]
 It stops if the JSON records are not exactly the PURPLE rows the ORANGE
 code selects, or if any ORANGE value except the expression fields
 (`tpm`, `tpmPercentile`, `tpmFoldChange`) and `plotFilename` differs
-from the value ORANGE's rule gives from the PURPLE files. Full
-description, with PURPLE's copy number driver rules (checked at
-`purple-v4.4`): `CNV_REPORT.md`.
+from the value ORANGE's rule gives from the PURPLE files. In a cohort
+without a matched normal it reads no germline file, sheet
+`germline_gains_dels` has no rows and the germline counts are empty
+(user decision of 2026-12-30, section 1.4). Full description, with
+PURPLE's copy number driver rules (checked at `purple-v4.4`):
+`CNV_REPORT.md`.
 
 **Pseudoautosomal genes left out** (user decision of 2026-12-05). After
 those checks, every somatic and germline gain/deletion record of a gene

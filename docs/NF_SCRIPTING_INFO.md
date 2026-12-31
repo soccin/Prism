@@ -442,19 +442,23 @@ the head job and all tasks on the cmobic partitions run with QOS
   - A wrong argument count prints usage to stderr and exits 1.
 - **Checks:** `set -eu`. Check that the input file exists (`realpath`),
   and that the optional `WORK_DIR` exists.
-- **One samplesheet per project folder.** Decision (2026-12-30): any
-  difference in the samplesheet stops the run; a cohort is not extended
-  in place. The run script saves a copy of the first samplesheet in the
-  project folder (`oncoanalyser_input.run.csv`) and compares each later
-  one with it, by content, before Nextflow starts.
-  - Reason: with `-resume` and a fixed `outdir`, a second samplesheet
-    adds its groups to the same `out/`, and the post-pipeline steps read
-    both cohorts.
-  - Do this after all other checks, so that a run they stop does not
-    save a copy, and before the temp folder is made, so that a refused
-    run creates nothing.
-  - Do not use "`out/` exists" as the test for "the earlier run
-    produced something". oncoanalyser 3.0.0 writes
+- **Warn on a second samplesheet in a project folder.** Decision
+  (2026-12-31, supersedes 2026-12-30, when any difference stopped the
+  run): the script prints a warning and the run proceeds, because some
+  reruns need a different samplesheet. The run script saves a copy of
+  the first samplesheet in the project folder
+  (`oncoanalyser_input.run.csv`), never replaces it, and compares each
+  later one with it, by content, before Nextflow starts.
+  - Reason for the warning: with `-resume` and a fixed `outdir`, a
+    second samplesheet adds its groups to the same `out/`, and the
+    post-pipeline steps read the groups of both.
+  - Save the copy after all other checks, so that a run they stop does
+    not save one.
+  - Print the warning on stderr after the lines listed under "Output"
+    below and before Nextflow starts, so that it is in the job log also
+    if Nextflow fails.
+  - "`out/` exists" does not mean that an earlier run produced
+    results. oncoanalyser 3.0.0 writes
     `out/pipeline_info/params_*.json` before it reads the samplesheet
     (`main.nf`: `PIPELINE_INITIALISATION`, then `Utils.parseInput`).
     Check the order in a new pipeline.
@@ -523,8 +527,8 @@ the head job and all tasks on the cmobic partitions run with QOS
   each time `conf/ENV.sh` is sourced.
 - **`-resume` only reuses tasks from the same folder,** so the run script
   takes the old folder as an optional second argument. Also:
-  - Resume with the same samplesheet. The run script enforces this
-    (section 7).
+  - Resume with the same samplesheet. The run script warns about a
+    different one and proceeds (section 7).
   - `-resume` needs `.nextflow/` (the run history) in the launch folder,
     so resume from the same project folder. Without it, Nextflow prints
     "Option `-resume` is ignored".

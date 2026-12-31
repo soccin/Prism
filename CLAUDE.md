@@ -365,8 +365,8 @@ change it until then.
 
 `WORK_DIR` is the Nextflow work folder of an earlier run; pass it to
 resume that run. Resume from the same project folder and with the same
-samplesheet; `runOncoanalyser.sh` stops on a different one (step 3 of
-"How the pieces fit").
+samplesheet; `runOncoanalyser.sh` prints a warning on a different one
+and proceeds (step 3 of "How the pieces fit").
 
 Checks after a change (there is no test suite):
 
@@ -421,20 +421,20 @@ Do not start a pipeline run or submit a job unless the user asks.
    (copied in `qcCohort.sh`, `cohortReport.sh` and `postOA.sh`).
 2. Sources `conf/ENV.sh`, which sets `NXF_VER`, `NXF_HOME`, a new
    timestamped `NXF_WORK`, the Singularity cache and `NXF_OPTS`.
-3. Allows one samplesheet per project folder (user decision
-   2026-12-30: any difference stops the run; a cohort is not extended
-   in place, a new cohort gets a new project folder). The first run
-   saves a read-only copy as `oncoanalyser_input.run.csv` in the
-   project folder; every run compares its samplesheet with it, byte for
-   byte, by content and not path, and exits 1 before Nextflow starts if
-   they differ. A folder with `out/` and no copy (runs before this
-   check) gets a NOTE, the copy is saved, and the run proceeds. The
-   check comes after all other checks and before the temp folder is
-   made, so a refused run creates nothing. The copy exists also if the
-   run then fails; if `out/` holds nothing but
-   `pipeline_info/` (the pipeline writes that before it reads the
-   samplesheet), the message also gives the command to remove the copy.
-   The script itself never removes or replaces it.
+3. Saves a read-only copy of the project folder's first samplesheet as
+   `oncoanalyser_input.run.csv`, after all other checks, so a run they
+   stop saves nothing. Every run compares its samplesheet with the
+   copy, byte for byte, by content and not path. If they differ, or
+   cannot be compared, the script prints a `WARNING:` on stderr, after
+   the `PRISM=` to `TMPDIR=` lines, and the run proceeds (user decision
+   2026-12-31, supersedes 2026-12-30, when a difference stopped the
+   run). `out/` then holds the groups of both samplesheets, and the
+   post-processing reads all of them. The script never replaces,
+   renames or removes the copy, so every later run with another
+   samplesheet prints the warning again. A folder with `out/` and no
+   copy (runs before this check) gets a NOTE, the copy is saved, and
+   the run proceeds. If the copy cannot be saved (of two runs started
+   together only one can save), the script says so and gives the error.
 4. Makes a temp folder with `mktemp` under
    `/localscratch/soccin/oncoanalyser` and points `TMPDIR`,
    `SINGULARITY_TMPDIR`, `APPTAINER_TMPDIR` and `-Djava.io.tmpdir` at it.
@@ -471,7 +471,8 @@ Values that must stay in agreement across files:
   only 3.0.0 image without a SIF on depot.galaxyproject.org. On a
   pipeline upgrade, check the tag and look for other such images.
 - The output folder `out` is `outdir` in `conf/params.yaml` and
-  `OUT_DIR` in `runOncoanalyser.sh` (samplesheet check).
+  `OUT_DIR` in `runOncoanalyser.sh` (NOTE for a folder with `out/` and
+  no saved samplesheet).
 - The pipeline version 3.0.0 is in `-revision` in `runOncoanalyser.sh`
   and in the reference path in `conf/genome_GRCh38_hmf.config`.
 - `qcCohort.sh` uses the QSEE image of oncoanalyser 3.0.0

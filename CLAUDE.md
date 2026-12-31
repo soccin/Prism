@@ -351,7 +351,8 @@ change it until then.
 
 `WORK_DIR` is the Nextflow work folder of an earlier run; pass it to
 resume that run. Resume from the same project folder and with the same
-samplesheet.
+samplesheet; `runOncoanalyser.sh` stops on a different one (step 3 of
+"How the pieces fit").
 
 Checks after a change (there is no test suite):
 
@@ -406,10 +407,24 @@ Do not start a pipeline run or submit a job unless the user asks.
    (copied in `qcCohort.sh`, `cohortReport.sh` and `postOA.sh`).
 2. Sources `conf/ENV.sh`, which sets `NXF_VER`, `NXF_HOME`, a new
    timestamped `NXF_WORK`, the Singularity cache and `NXF_OPTS`.
-3. Makes a temp folder with `mktemp` under
+3. Allows one samplesheet per project folder (user decision
+   2026-12-30: any difference stops the run; a cohort is not extended
+   in place, a new cohort gets a new project folder). The first run
+   saves a read-only copy as `oncoanalyser_input.run.csv` in the
+   project folder; every run compares its samplesheet with it, byte for
+   byte, by content and not path, and exits 1 before Nextflow starts if
+   they differ. A folder with `out/` and no copy (runs before this
+   check) gets a NOTE, the copy is saved, and the run proceeds. The
+   check comes after all other checks and before the temp folder is
+   made, so a refused run creates nothing. The copy exists also if the
+   run then fails; if `out/` holds nothing but
+   `pipeline_info/` (the pipeline writes that before it reads the
+   samplesheet), the message also gives the command to remove the copy.
+   The script itself never removes or replaces it.
+4. Makes a temp folder with `mktemp` under
    `/localscratch/soccin/oncoanalyser` and points `TMPDIR`,
    `SINGULARITY_TMPDIR`, `APPTAINER_TMPDIR` and `-Djava.io.tmpdir` at it.
-4. Runs `$PDIR/bin/nextflow run nf-core/oncoanalyser -revision 3.0.0`
+5. Runs `$PDIR/bin/nextflow run nf-core/oncoanalyser -revision 3.0.0`
    with `conf/genome_GRCh38_hmf.config`, `conf/iris.config` and
    `conf/params.yaml`, always with `-resume`.
 
@@ -441,6 +456,8 @@ Values that must stay in agreement across files:
   and builds it with `scripts/buildSifImage.sh` if missing. It is the
   only 3.0.0 image without a SIF on depot.galaxyproject.org. On a
   pipeline upgrade, check the tag and look for other such images.
+- The output folder `out` is `outdir` in `conf/params.yaml` and
+  `OUT_DIR` in `runOncoanalyser.sh` (samplesheet check).
 - The pipeline version 3.0.0 is in `-revision` in `runOncoanalyser.sh`
   and in the reference path in `conf/genome_GRCh38_hmf.config`.
 - `qcCohort.sh` uses the QSEE image of oncoanalyser 3.0.0

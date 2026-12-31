@@ -48,6 +48,8 @@ script lists its options.
    ```
 
    Results go to `out/`. The job log is `oncoanalyser.<jobid>.out`.
+   A project folder takes one samplesheet: a run with a different one
+   stops. Start a new cohort in a new project folder.
 
 3. Hard link each group's reports (ORANGE PDF, QSEE, LINX HTML, PURPLE
    and CUPPA plots) into `results/`:

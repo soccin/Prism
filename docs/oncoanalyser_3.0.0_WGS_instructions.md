@@ -458,8 +458,29 @@ sbatch ./Prism/runOncoanalyser.sh oncoanalyser_input.csv /scratch/core001/bic/so
 ```
 
 The script converts INPUT.csv to an absolute path and passes it as
-`--input`. Use the same samplesheet when resuming; a different one
-changes the task inputs and those tasks rerun.
+`--input`.
+
+One samplesheet per project folder. The first run saves a read-only
+copy of it as `oncoanalyser_input.run.csv` in the project folder. Every
+later run compares its samplesheet with that copy, byte for byte; the
+path does not matter. If they differ in any way, the script stops
+before Nextflow starts (exit 1) and names both files. A cohort is not
+extended in place: a second samplesheet would add its groups to the
+same `out/`, and every post-processing step reads all of `out/`. When
+the script stops there, do one of these:
+
+- Resume the earlier run with the saved samplesheet:
+  `sbatch ./Prism/runOncoanalyser.sh oncoanalyser_input.run.csv WORK_DIR`.
+- Run the new samplesheet in a new project folder.
+- Only if the earlier run has stopped, left no results in `out/` (at
+  most `out/pipeline_info/`) and is not to be resumed, for example
+  after an error in its samplesheet: remove the saved copy
+  (`rm -f oncoanalyser_input.run.csv`) and submit again. The message
+  gives this step only when `out/` holds no results.
+
+A project folder with `out/` and no saved copy was run before Prism
+had this check. The script cannot tell which samplesheet that run used;
+it prints a NOTE, saves the current one and runs.
 
 On resume, retries start again at attempt 1. If a task failed for
 lack of memory, raise its starting memory in `conf/iris.config`
@@ -478,10 +499,13 @@ What `runOncoanalyser.sh` does (read the script for details):
    submitted path from `scontrol show job`, in that order.
 3. Checks that `Prism/bin/nextflow` is installed.
 4. Sources `conf/ENV.sh` and, if given, sets `NXF_WORK` to `WORK_DIR`.
-5. Sets up the head job temp folder (below).
-6. Prints `PRISM=` (Prism folder and git version), `INPUT=`,
-   `NXF_WORK=` and `TMPDIR=`.
-7. Runs:
+5. Saves the samplesheet as `oncoanalyser_input.run.csv`, or compares
+   it with the copy an earlier run saved, and stops if they differ
+   (above). A run that stops here creates nothing.
+6. Sets up the head job temp folder (below).
+7. Prints `PRISM=` (Prism folder and git version), `INPUT=`,
+   `NXF_WORK=` and `TMPDIR=`, then whether it saved the samplesheet.
+8. Runs:
 
    ```bash
    "$PDIR/bin/nextflow" run nf-core/oncoanalyser \

@@ -136,8 +136,6 @@ log.
   `docs/sv_cohort_filtered.columns.csv` (unchanged). A column that is
   not in the list, or a value that does not fit its type, stops the run
   with a message that names the column.
-  `checkSvCohort.R` and `svReport.R` still fail on a cohort without
-  LINX fusions.
 - `scripts/svCohort.R`: a FORMAT key of the column list that no record
   of a cohort uses stopped the run with `removed` columns. Its `tumor_*`
   and `normal_*` columns are now written empty, as for an unused INFO
@@ -146,6 +144,18 @@ log.
   symbolic allele such as `<DEL>`, for example) and names the group, the
   record ID and the file. Before, any ALT that does not start with a
   base got orientation -1, without a message in the cross-sample sets.
+- A cohort with no LINX fusion, no LINX link or no SV in a gene now gets
+  through the SV steps of `postOA.sh`. Three causes:
+  - R crashed (segmentation fault) reading the Parquet file:
+    `nanoparquet` 0.5.2 cannot read a dictionary-encoded list of numbers
+    with no value in any row. `scripts/tsvToParquet.py` writes such
+    columns without dictionary encoding. The Parquet file of a cohort
+    without such a column does not change.
+  - `docs/scripts/checkSvCohort.R` stopped in the check of the fusion
+    genes when there was no fusion.
+  - `scripts/svReport.R` stopped when there was no fusion, or no SV in a
+    gene. `fusion_events` and `recurrent_gene` then have their header
+    and no rows, and the fusion counts of `genes` are 0.
 - `scripts/orangeSnvReport.R` stopped on a variant with more than one
   effect on a transcript when PAVE's order differs from ORANGE's
   (`canonicalImpact_effects`; for example PAVE

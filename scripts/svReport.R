@@ -130,6 +130,10 @@ if (anyDuplicated(pass$event_key)) stop("event_key not unique", call. = FALSE)
 
 pos0 <- \(x) !is.na(x) & x > 0
 join_set <- \(x) if (length(x) == 0) NA_character_ else str_c(sort(unique(x)), collapse = ";")
+# Unpack the list columns named in TYPES, one row per element. The types are
+# stated because a list column that is empty in every event (a cohort with no
+# LINX fusion, or no SV in a gene) has none, and the steps after it need one.
+unnest_as <- \(df, types) unnest(df, all_of(names(types)), ptype = types)
 
 # ---- Ensembl data LINX used: biotype and cytoband per gene ---------------
 
@@ -187,7 +191,8 @@ bnd_long <- map(c("start", "end"), \(s) {
     select(event_key, gene = str_c(s, "_linx_bnd_gene"), role = str_c(s, "_gene_role"),
            canonical = str_c(s, "_linx_bnd_canonical"), disruptive = str_c(s, "_linx_bnd_disruptive"),
            reported = str_c(s, "_linx_bnd_reportedStatus")) |>
-    unnest(c(gene, role, canonical, disruptive, reported)) |>
+    unnest_as(list(gene = character(), role = character(), canonical = logical(), disruptive = logical(),
+                   reported = character())) |>
     mutate(side = s)
 }) |>
   bind_rows()
@@ -208,7 +213,11 @@ side_genes <- bnd_long |>
     driver_disruption = join_set(gene[reported == "REPORTED"]),
     .groups = "drop"
   ) |>
-  pivot_wider(names_from = side, values_from = c(disrupted_gene, driver_disruption), names_glue = "{side}_{.value}")
+  # Both sides declared (factor levels, names_expand): the columns of a side
+  # exist also when no event has a gene there.
+  mutate(side = forcats::fct(side, levels = c("start", "end"))) |>
+  pivot_wider(names_from = side, values_from = c(disrupted_gene, driver_disruption), names_glue = "{side}_{.value}",
+              names_expand = TRUE)
 
 gene_role <- bnd_long |>
   filter(!is.na(role)) |>
@@ -220,7 +229,8 @@ if (anyDuplicated(gene_role$gene)) stop("a gene with two driver panel roles", ca
 fusion_long <- pass |>
   select(group_id, sample_id, event_key, name = linx_fusion_name, reported = linx_fusion_reported,
          phased = linx_fusion_phased, gene_5p = fusion_gene_5p, gene_3p = fusion_gene_3p) |>
-  unnest(c(name, reported, phased, gene_5p, gene_3p))
+  unnest_as(list(name = character(), reported = logical(), phased = character(), gene_5p = character(),
+                 gene_3p = character()))
 if (fusion_long |> select(name, reported, gene_5p, gene_3p) |> map_lgl(anyNA) |> any()) {
   stop("fusion without a name, reported value, or 5' or 3' gene", call. = FALSE)
 }
@@ -352,8 +362,9 @@ fusion_entries <- pass |>
          fused_exon_5p = linx_fusion_fusedExonUp, fused_exon_3p = linx_fusion_fusedExonDown,
          coords_5p = linx_fusion_fivePrimeCoords, coords_3p = linx_fusion_threePrimeCoords,
          gene_5p = fusion_gene_5p, gene_3p = fusion_gene_3p) |>
-  unnest(c(side, name, id_5p, id_3p, reported, phased, fused_exon_5p, fused_exon_3p, coords_5p, coords_3p,
-           gene_5p, gene_3p)) |>
+  unnest_as(list(side = character(), name = character(), id_5p = integer(), id_3p = integer(), reported = logical(),
+                 phased = character(), fused_exon_5p = integer(), fused_exon_3p = integer(),
+                 coords_5p = character(), coords_3p = character(), gene_5p = character(), gene_3p = character())) |>
   left_join(events |> select(event_key, sv_type, tumor_fragments, high_confidence, has_normal),
             by = "event_key", relationship = "many-to-one")
 fusion_id <- c("group_id", "sample_id", "id_5p", "id_3p")
@@ -382,7 +393,7 @@ fusion_bnd <- map(c("start", "end"), \(s) {
   pass |>
     select(sample_id, id = str_c(s, "_linx_bnd_id"), transcript = str_c(s, "_linx_bnd_transcriptId"),
            coding = str_c(s, "_linx_bnd_codingType")) |>
-    unnest(c(id, transcript, coding))
+    unnest_as(list(id = integer(), transcript = character(), coding = character()))
 }) |>
   bind_rows()
 if (anyDuplicated(fusion_bnd |> select(sample_id, id))) stop("LINX breakend ID not unique in a tumor", call. = FALSE)
@@ -400,9 +411,12 @@ if (!all(coords_ok(fusion_entries$coords_5p) & coords_ok(fusion_entries$coords_3
   stop("LINX fusion coordinates not of the form chrom:position:orientation", call. = FALSE)
 }
 
+# Both sides declared, as for side_genes: the _5p and _3p columns exist also
+# in a cohort with no fusion.
 fusion_all <- fusion_entries |>
+  mutate(side = forcats::fct(side, levels = c("5p", "3p"))) |>
   pivot_wider(names_from = side, values_from = c(event_key, sv_type, tumor_fragments, high_confidence, has_normal),
-              names_glue = "{.value}_{side}") |>
+              names_glue = "{.value}_{side}", names_expand = TRUE) |>
   left_join(bnd_of("5p"), by = c("sample_id", id_5p = "id"), relationship = "many-to-one") |>
   left_join(bnd_of("3p"), by = c("sample_id", id_3p = "id"), relationship = "many-to-one")
 if (anyNA(fusion_all$coding_5p) || anyNA(fusion_all$coding_3p)) {

@@ -816,7 +816,7 @@ From oncoanalyser 3.0.0; look up the new pipeline's values.
 - **Not yet checked** (the resume ran no alignment or SAGE task):
   SAGE somatic on 24 CPUs, `queueSize = 200`. Both ran in the full
   rerun of 2026-11-29 to 11-30; its trace is not yet checked
-  (`ISSUES.md` 2).
+  (issue #11).
 - Record results here when these are run.
 
 ## 15. Working with this user

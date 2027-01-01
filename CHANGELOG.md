@@ -4,6 +4,27 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
+## Unreleased
+
+### Fixed
+
+- Headers and values were cut off in the columns of all seven report
+  workbooks. The widths now come from `column_widths()` in the new
+  `scripts/xlsxWidths.R`, which measures the bold header, with room for
+  the filter button, and every value of every row, up to 60 units
+  (`docs/prism_methods.md` section 8). Only the widths change: all
+  seven reports were rerun and every cell compared with the delivered
+  workbooks, and the fit was confirmed in Excel for Mac (2027-01-01).
+- `cohort_report.FIX.txt` printed a wrong Prism path if the path held a
+  space.
+
+### Known limits
+
+- The `sbatch` commands printed in `cohort_report.FIX.txt` do not quote
+  paths. Add the quotes if a path holds a space.
+- Workbooks written before this fix keep their widths until
+  `postOA.sh` is run again.
+
 ## v1.2.1 (2027-01-01)
 
 Fixes a stop at PURPLE on tumors with very many copy number segments.

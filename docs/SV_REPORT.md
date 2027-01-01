@@ -6,8 +6,10 @@ breakends, the fusions of two genes LINX calls, and for each event four
 flags of evidence that it may not be a real tumor event. Events with no
 flag are the high-confidence set. The gene sheet counts tumors over the
 high-confidence events and over all PASS events side by side; the fusion
-sheet lists each fusion in each tumor, and the first sheet counts the
-tumors in which each fusion partner gene is in a fusion.
+sheet, `hc_fusions`, lists the fusions that are plausible from the DNA
+and high confidence, and the fusions LINX reports, in each tumor; and
+the first sheet counts the tumors in which each fusion partner gene is
+in a fusion.
 
 Every statement about a Hartwig tool below was checked in its source
 code at the tag the run used (LINX `linx-v2.3.1`, hmftools repository)
@@ -20,7 +22,10 @@ pipeline run of the cohort (SV table and report of `postOA.sh` job
 2794927, 2026-12-30), except where a passage names an earlier job or
 date, or says it is from the first run (SV table of job 13376226,
 2026-11-23 to 2026-11-25): those measurements were made by hand and
-were not redone.
+were not redone. Numbers marked "15 groups" are from the first report
+with the sheet `hc_fusions` (test job 3318511, 2027-01-01), on the SV
+table of a later run with 15 groups (built 2026-12-31). The two runs
+differ, so their numbers cannot be compared with each other.
 
 Until 2026-12-30 the report had a fifth flag, `flag_own_normal`, and a
 BAM part in `flag_other_patients`, both from Prism's BAM recount (6.7).
@@ -34,7 +39,7 @@ Contents:
 4. Which events
 5. Genes and fusions: what LINX provides
 6. High-confidence events: the four flags
-7. The recurrent_gene, genes and fusion_events sheets
+7. The recurrent_gene, genes and hc_fusions sheets
 8. How the SV table (Parquet) is built
 9. Checks
 10. Issues we had making it
@@ -104,15 +109,15 @@ a fixed width of 12 (`prism_methods.md` section 8).
 
 ## 3. The workbook
 
-| Sheet | One row is | Rows (this run) |
+| Sheet | One row is | Rows (15 groups) |
 |---|---|---|
-| `recurrent_gene` | a gene that is a fusion partner in `fusion_events` (any biotype), in 2 or more tumors by at least one count | 468 |
-| `fusion_events` | a LINX fusion in one tumor (a fusion predicted from the DNA, reading frame not required; 5.6), fusions of two different genes with at least one protein-coding partner | 2,044 |
-| `genes` | a protein-coding gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 3,252 |
-| `events_hc` | a high-confidence event (no flag) with a protein-coding gene in a gene column | 6,286 |
-| `events_all` | a PASS somatic SV event, with its flags | 20,190 |
-| `rule` | a flag, term or exclusion, with its definition and count | 11 |
-| `glossary` | a column name, the sheets that have it, and what it holds | 68 |
+| `recurrent_gene` | a gene that is a partner in a LINX fusion of two different genes with at least one protein-coding partner (any biotype), in 2 or more tumors by at least one count | 499 |
+| `hc_fusions` | a LINX fusion in one tumor (predicted from the DNA; 5.6) that LINX reports, or that is high confidence and passes LINX's checks (section 7) | 431 |
+| `genes` | a protein-coding gene named at a breakend, disrupted, or in a fusion, in 2 or more tumors by at least one count | 3,395 |
+| `events_hc` | a high-confidence event (no flag) with a protein-coding gene in a gene column | 7,711 |
+| `events_all` | a PASS somatic SV event, with its flags | 22,229 |
+| `rule` | a flag, term, exclusion or reason code, with its definition and count | 22 |
+| `glossary` | a column name, the sheets that have it, and what it holds | 72 |
 
 The fusion sheet was named `fusions_real` until 2026-12-07, when the
 user renamed it `putative_fusions` (user decision). "real" meant only
@@ -126,6 +131,28 @@ sheet. Passages below that record earlier checks keep the old names.
 On 2026-12-10 the user added `recurrent_gene` as the first sheet
 (section 7).
 
+On 2027-01-01 the user replaced `fusion_events` with `hc_fusions` (user
+decisions). The old sheet had every LINX fusion of two genes, more than
+1,600 in one tumor, while ORANGE lists only the fusions LINX reports,
+which need a gene on Hartwig's known fusion lists. `hc_fusions` is
+between the two: the fusions that are plausible from the DNA and high
+confidence, for every gene, and the fusions LINX reports. The decisions:
+
+- A fusion is high confidence if at least one of its SVs is a
+  high-confidence event. This replaces the value per SV of 2026-12-09.
+- A fusion LINX reports is on the sheet whatever its flags are and
+  whatever LINX's strict limits say: sensitivity for known pairs comes
+  first.
+- Enhancer fusions stay on the sheet if they are high confidence.
+- Each fusion that is not on the sheet stays on the events sheets, with
+  the reasons, in the new column `not_hc_fusions`.
+- `recurrent_gene` has a count of the tumors with an `hc_fusions` row,
+  and `tumors_hc_fusion` of `genes` counts the same.
+- No protein domain check, and no LINX run with other known fusion lists
+  (section 7, "Differences from LINX").
+
+Passages below that record earlier checks keep the name `fusion_events`.
+
 Three choices made by the user on 2026-11-23 shape these sheets:
 
 - **Same-gene fusions are not counted as fusions.** A LINX fusion whose
@@ -138,7 +165,8 @@ Three choices made by the user on 2026-11-23 shape these sheets:
   introns of one transcript through an SV, an intragenic
   rearrangement. This run: 102 fusions from 72 DEL, 31 DUP and 4 INV
   events, none reported.) They are left out of
-  `fusion_events` and of the fusion counts of `genes`, and kept in the
+  `hc_fusions`, also if LINX reports them (user decision of 2027-01-01;
+  LINX can report one of its EXON_DEL_DUP list), and of the fusion counts of `genes`, and kept in the
   `fusions` and `reported_fusions` columns of the events sheets, which
   list every LINX fusion of the event. This run: 102 such fusions on 107
   PASS events in 12 tumors (row `same_gene_fusions` of `rule`). These
@@ -147,8 +175,8 @@ Three choices made by the user on 2026-11-23 shape these sheets:
   its six counts.
 - **`genes` has a `samples` column** (before `hc_events`): the tumors
   behind the all-PASS counts. (The per-name fusion sheet had one too
-  until it was replaced on 2026-12-09; `fusion_events` has the tumor on
-  every row.)
+  until it was replaced on 2026-12-09; the fusion sheet now has the
+  tumor on every row.)
 
 Three more, made by the user on 2026-12-05 (row `protein_coding` of
 `rule`):
@@ -161,7 +189,7 @@ Three more, made by the user on 2026-12-05 (row `protein_coding` of
   `TR_*_gene`) are not. `genes` lists protein-coding genes only.
   (`recurrent_gene`, added 2026-12-10, lists fusion partner genes of
   any biotype, by user decision.)
-- **The fusion sheet (now `fusion_events`) keeps a fusion with at least
+- **The fusion sheet (now `hc_fusions`) keeps a fusion only with at least
   one protein-coding partner**, so enhancer fusions (`@IGH`, `@BCL11B` etc., whose 5' gene
   is an immunoglobulin segment or a LINC gene) stay when their 3' gene
   codes. It has the cytoband of each partner, `band_5p` and `band_3p`,
@@ -187,10 +215,11 @@ by reading, as in this document.
 
 In the other sheets, cells with several values (genes, fusions, event
 keys, groups, samples) hold them sorted and joined with `;`. In
-`fusion_events`, a fusion made by two SVs has the two event keys in
-`event_key` joined with `;`, and one value per SV in `sv_type`,
-`tumor_fragments` and `high_confidence` joined with `:`, 5' SV first
-(user decision of 2026-12-09). An empty
+`hc_fusions`, a fusion made by two SVs has the two event keys in
+`event_key` joined with `;`, and one value per SV in `sv_type` and
+`tumor_fragments` joined with `:`, 5' SV first (user decision of
+2026-12-09); `high_confidence` is one value per fusion (user decision of
+2027-01-01). An empty
 cell means none, except where a test does not apply: for example
 `other_patients_with_event` is empty for every one-breakend event, and
 `end_*` columns are empty for single breakends unless LINX filled them
@@ -229,10 +258,9 @@ sample; join to LINX files on `sample_id` and `svId` (in the SV table:
 ## 5. Genes and fusions: what LINX provides
 
 All gene and fusion columns of the report come from LINX. On the events
-sheets they are unchanged apart from sorting and de-duplication; the
-`fusion_events` sheet and the gene fusion counts leave out same-gene
-fusions, and `fusion_events` also leaves out fusions with no
-protein-coding partner; the `genes` sheet keeps only protein-coding
+sheets they are unchanged apart from sorting and de-duplication, and
+`hc_fusions` and `not_hc_fusions` divide the fusions by the rule of
+section 7; the gene fusion counts leave out same-gene fusions; the `genes` sheet keeps only protein-coding
 genes with 2 or more tumors in at least one count, and
 `recurrent_gene` only partner genes with 2 or more tumors in at
 least one count (section 3). No other gene annotation is used
@@ -377,7 +405,8 @@ so a few exceptions are expected).
 | `start_gene`, `end_gene` | `svs.tsv` `geneStart`, `geneEnd` (5.3), each gene once, sorted. Usually one gene: of the 22,361 PASS breakends, 11,087 have one, 1,587 two or more, 9,687 none (LINX lists one gene twice at one breakend) |
 | `start_disrupted_gene`, `end_disrupted_gene` | `breakend.tsv` rows with `canonical` and `disruptive` TRUE |
 | `start_driver_disruption`, `end_driver_disruption` | `breakend.tsv` rows with `reportedStatus` REPORTED |
-| `fusions`, `reported_fusions` | `fusion.tsv` `name` (and `reported`) of every fusion the event takes part in, each once, including fusions whose 5' and 3' gene are the same (left out of `fusion_events`; section 3) |
+| `fusions`, `reported_fusions` | `fusion.tsv` `name` (and `reported`) of every fusion the event takes part in, each once, including fusions whose 5' and 3' gene are the same (section 3) |
+| `hc_fusions`, `not_hc_fusions` | the names of `fusions`, divided: those on sheet `hc_fusions`, and the others, each with the reasons (`NAME=REASON,REASON`; section 7) |
 | `role` (genes sheet) | driver gene panel `likelihoodType` (ONCO, TSG), via the SV table's `*_gene_role`, which exists only for genes with `breakend.tsv` rows. A panel gene seen only in `start_gene`/`end_gene` (for example a single breakend's insert-alignment gene) would get an empty role; in this run there are 2, MSH6 and MTAP, both counted only at a breakend, not disrupted or in a fusion (checked against `DriverGenePanel.38.tsv`) |
 
 A fusion is listed once per event. In the SV table each fusion appears
@@ -388,10 +417,21 @@ each (89 fusions); see issue 5 in section 10. Fusion names are unique
 within a sample in `fusion.tsv` (2,158 names, 2,158 rows), so keeping
 one entry per name and event loses nothing. LINX names an enhancer
 5' partner by its region (`@BCL11B_LRP12`); the gene at that breakend is in
-the `fusion_events` sheet's `gene_5p` (from the SV table's
+the `hc_fusions` sheet's `gene_5p` (from the SV table's
 `fusion_gene_5p`). Same-gene fusions are recognized by these breakend
 genes (`gene_5p` = `gene_3p`), not by the name, so an enhancer fusion
 is never one.
+
+**To link a fusion to its events, use `event_key` of `hc_fusions`, or the
+name in `fusions` on the events sheets.** Do not use the gene columns: a
+fusion's 3' gene is often missing from `start_gene` and `end_gene`. LINX
+fills those with genes up to 10,000 bases after the breakend (5.3), but
+it looks for the 3' gene of a fusion up to 100,000 bases after it (5.1).
+It is not in `*_disrupted_gene` either, because a break in front of a
+gene does not disrupt it. A fusion whose 3' break is more than 10,000
+bases in front of the 3' transcript has the reason `PRE_GENE_DISTANCE`
+and is on `hc_fusions` only if it is an enhancer fusion or LINX reports
+it.
 
 ### 5.6 What a LINX fusion is
 
@@ -400,7 +440,7 @@ reading frame requirement; the rules are in `LINX_FUSION_DEFS.md`. In
 this run every LINX log has `fusion config: requirePhaseMatch(false)
 allowExonSkipping(true)`, and no fusion of the report is a known pair.
 
-Since 2026-12-09 the `fusion_events` sheet shows LINX's frame
+Since 2026-12-09 the fusion sheet shows LINX's frame
 (`phased`) and `join_type`, what the joined transcript would encode,
 from LINX's `breakend.tsv` `codingType` of the fusion's 5' and 3'
 transcripts (`BreakendTransData.setCodingType`: CODING if the break is
@@ -408,23 +448,29 @@ between the transcript's coding start and end, UTR_5P before the coding
 start, UTR_3P after the coding end, NON_CODING if the transcript has no
 coding region; ENHANCER for an enhancer region) and `phased`:
 
-| `join_type` | 5' side | 3' side | `phased` | Rows (this run) |
-|---|---|---|---|---|
-| `coding_in_frame` (predicted chimeric protein) | CODING | CODING | INFRAME | 616 |
-| `coding_exon_skipping` | CODING | CODING | SKIPPED_EXONS | 757 |
-| `coding_out_of_frame` | CODING | CODING | OUT_OF_FRAME | 72 |
-| `promoter_swap` (whole 3' protein, 5' promoter) | UTR_5P or NON_CODING | UTR_5P | any (all INFRAME here) | 449 |
-| `after_5p_stop` (5' protein complete) | UTR_3P | any | any (SKIPPED_EXONS 102, INFRAME 19, OUT_OF_FRAME 11) | 132 |
-| `enhancer` (no fused transcript) | ENHANCER | any | any (all INFRAME here) | 18 |
-| `other` (any other combination) | | | | 0 |
+| `join_type` | 5' side | 3' side | `phased` | All fusions of two genes (15 groups) | Of these on `hc_fusions` |
+|---|---|---|---|---|---|
+| `coding_in_frame` (predicted chimeric protein) | CODING | CODING | INFRAME | 704 | 267 |
+| `coding_exon_skipping` | CODING | CODING | SKIPPED_EXONS | 847 | 1 |
+| `coding_out_of_frame` | CODING | CODING | OUT_OF_FRAME | 93 | 0 |
+| `promoter_swap` (whole 3' protein, 5' promoter) | UTR_5P or NON_CODING | UTR_5P | any (INFRAME 502, OUT_OF_FRAME 1) | 503 | 137 |
+| `after_5p_stop` (5' protein complete) | UTR_3P | any | any (SKIPPED_EXONS 141, INFRAME 26, OUT_OF_FRAME 9) | 176 | 14 |
+| `enhancer` (no fused transcript) | ENHANCER | any | any (all INFRAME here) | 27 | 12 |
+| `other` (any other combination) | | | | 1 | 0 |
+
+The fusions of two genes are those with at least one protein-coding
+partner (conditions a and b of section 7). Only a fusion LINX reports can
+be on `hc_fusions` with skipped exons or out of frame. The one `other`
+fusion has a region as 3' partner (C19MC; `LINX_FUSION_DEFS.md`, enhancer
+targets).
 
 LINX writes INFRAME also where neither side joins coding sequence:
 it compares the phases of the two sides, and both are -1 (no coding
 frame) at untranslated or non-coding positions (`FusionFinder`
 `transcriptPairHasFusion`; `CodingBaseData.PHASE_NONE`); a 5' break
 after the stop codon has phase -2 (`BreakendTransData`
-`POST_CODING_PHASE`), so its label does not describe a frame. 568 of
-the 1,445 coding-to-coding fusions have the 3' break before the 3'
+`POST_CODING_PHASE`), so its label does not describe a frame. In the
+run with 14 groups, 568 of the 1,445 coding-to-coding fusions have the 3' break before the 3'
 transcript of a gene whose coding start is in exon 1. 13 are reported, all
 PROMISCUOUS_5 or PROMISCUOUS_3: 8 coding_in_frame, 4 promoter_swap, 1
 coding_exon_skipping.
@@ -718,13 +764,14 @@ document. They do not change what the script does; they say how much
   translocations in five groups (those four and one fitted at purity
   0.46).
 
-## 7. The recurrent_gene, genes and fusion_events sheets
+## 7. The recurrent_gene, genes and hc_fusions sheets
 
 Counts are numbers of tumors: distinct `sample_id` (one tumor per group
 in this cohort).
 
-`recurrent_gene` (user decision of 2026-12-10; the first sheet): one row
-per gene that is `gene_5p` or `gene_3p` of a `fusion_events` row, of any
+`recurrent_gene` (user decisions of 2026-12-10 and 2027-01-01; the first
+sheet): one row per gene that is the 5' or 3' partner of a LINX fusion of
+two different genes with at least one protein-coding partner, of any
 biotype (so immunoglobulin segments at enhancer fusions are included).
 A gene is counted once per tumor, however many fusions it is in there
 and on whichever side. Columns:
@@ -732,19 +779,23 @@ and on whichever side. Columns:
 | Column | What it holds |
 |---|---|
 | `gene`, `band` | the gene and its cytoband (as `band_5p`) |
+| `tumors_hc` | tumors with an `hc_fusions` row of the gene |
 | `tumors_coding_in_frame` | tumors with a `coding_in_frame` fusion of the gene (`phased` INFRAME and both breaks in coding sequence: a predicted chimeric protein) |
-| `tumors_all` | tumors with any fusion of the gene in `fusion_events` |
-| `samples_coding_in_frame`, `samples_all` | the tumors behind each count, sorted, joined with `;` |
+| `tumors_all` | tumors with any such fusion of the gene |
+| `samples_hc`, `samples_coding_in_frame`, `samples_all` | the tumors behind each count, sorted, joined with `;` |
+
+`tumors_coding_in_frame` and `tumors_all` also count fusions that are not
+on `hc_fusions`. No sheet lists those one per row; the events sheets name
+them in `not_hc_fusions`.
 
 It keeps genes with 2 or more tumors in at least one count (as
-`genes`), sorted by `tumors_coding_in_frame`, then `tumors_all` (both
-largest first), then gene name (A to Z). For a protein-coding gene, `tumors_all` equals
-`tumors_all_fusion` of `genes`: both count the tumors with a fusion of
-two different genes that has the gene as a partner (the script stops if
-they differ). The new count is `tumors_coding_in_frame`. This run:
-468 genes of the 3,106 partner genes; 78 have 2 or more tumors
-in `tumors_coding_in_frame`; 3 are not protein-coding (IGHA1, IGHA2,
-TSNAX-DISC1).
+`genes`), sorted by `tumors_hc`, then `tumors_coding_in_frame`, then
+`tumors_all` (all largest first), then gene name (A to Z). For a
+protein-coding gene, `tumors_hc` equals `tumors_hc_fusion` of `genes` and
+`tumors_all` equals `tumors_all_fusion`: the script compares them for
+every protein-coding partner gene, also those in one tumor, and stops if
+they differ. 15 groups: 499 genes of the 3,427 partner genes; 35 have 2
+or more tumors in `tumors_hc`, 103 in `tumors_coding_in_frame`.
 
 In `genes` each count is made twice, over high-confidence events
 (`_hc_`) and over all PASS events (`_all_`).
@@ -760,15 +811,108 @@ first), then gene name (A to Z):
 | `fusion` | takes part in a LINX fusion of two different genes with the gene as `gene_5p` or `gene_3p` |
 | `at_breakend` | has the gene in `start_gene` or `end_gene` |
 
+`tumors_hc_fusion` is not limited to high-confidence events: since
+2027-01-01 (user decision) it counts the tumors with an `hc_fusions` row
+of the gene. Before, it counted the tumors in which a high-confidence
+event takes part in any fusion of the gene.
+
 `samples` lists the tumors behind any of the all-PASS counts;
 `hc_events` lists the high-confidence events behind any of the counts.
+For a fusion these are the high-confidence events of its `hc_fusions`
+row, so a fusion that is there only because LINX reports it adds none.
 
-`fusion_events` (user decision of 2026-12-09): one row per LINX fusion
-per tumor, a `fusion.tsv` row, for fusions of two different genes with
-at least one protein-coding partner. A tumor has each fusion name once
-in this run (the script stops otherwise). Sorted by `join_type` in the
-order of the table in 5.6, then name, then tumor. Columns, chosen so
-that a biologist can see what is joined and check it:
+`hc_fusions` (user decisions of 2026-12-09 and 2027-01-01): one row per
+LINX fusion per tumor, a `fusion.tsv` row. A tumor has each fusion name
+once (the script stops otherwise).
+
+**Rule.** A fusion is on the sheet if a and b hold, and either r holds or
+c and d hold:
+
+| | Condition | User decision |
+|---|---|---|
+| a | its two genes are different | 2026-11-23 |
+| b | at least one partner is protein-coding | 2026-12-05 |
+| r | LINX reports it (`reported` TRUE) | 2027-01-01 |
+| c | high confidence: at least one of its SVs is a high-confidence event (section 6) | 2027-01-01 |
+| d | no LINX check fails; not applied to enhancer fusions | 2027-01-01 |
+
+Condition d uses the checks LINX makes before it reports a fusion
+(`LINX_FUSION_DEFS.md`, "Reported fusions"), with LINX's limits for a
+fusion that is not a known pair, for every gene. LINX's first condition,
+a gene on the known fusion lists (`NOT_KNOWN`), is left out. The checks
+describe a fused transcript. An enhancer fusion has none, so d is not
+applied to it; to leave enhancer fusions out, filter on `join_type`.
+
+**Reason codes** of `not_hc_fusions` (events sheets). All that apply are
+listed, in this order:
+
+| Code | The fusion is not on the sheet because | From | Fusions (15 groups) |
+|---|---|---|---|
+| `UNPHASED_NOT_KNOWN` | `phased` is OUT_OF_FRAME | d | 153 |
+| `EXON_SKIPPING` | an exon is skipped on either side (`skippedExonsUp`, `skippedExonsDown`) | d | 987 |
+| `PRE_GENE_DISTANCE` | the 3' break is more than 10,000 bases in front of the 3' transcript | d | 894 |
+| `SGL_NOT_KNOWN` | an SV of the fusion is a single breakend | d | 5 |
+| `CHAIN_TERMINATED` | another SV of the chain interrupts a transcript (`chainTerminated`) | d | 209 |
+| `CHAIN_LINKS` | more than 4 chain links (`chainLinks`) | d | 0 |
+| `NMD` | the 3' transcript's biotype is nonsense_mediated_decay | d | 35 |
+| `NON_DISRUPTIVE_CHAIN` | chained, both breaks in the same intron of the 5' transcript | d | 0 |
+| `NOT_HIGH_CONFIDENCE` | no SV of the fusion is a high-confidence event | c | 868 |
+| `SAME_GENE` | the 5' and 3' gene are the same | a | 97 |
+| `NO_PROTEIN_CODING_GENE` | neither partner is protein-coding | b | 8 |
+
+- The codes of d are LINX's names (`fusion.tsv` `reportableReasons`), so
+  that they can be compared with LINX's own reasons. "NOT_KNOWN" in two
+  of them is LINX's wording: LINX allows the case for known pairs.
+- An enhancer fusion can have only the last three. A fusion LINX reports
+  can have only the last two, because r replaces c and d.
+- `NON_DISRUPTIVE_CHAIN` is expected to be 0: LINX leaves such fusions out
+  of `fusion.tsv`. The check is made because LINX's rule could change.
+- The distance is measured from the break to the start of the 3'
+  transcript LINX chose, with the positions in the Ensembl data LINX used.
+  A 3' partner that is a region without a transcript (C19MC) has no
+  distance and no biotype, so `PRE_GENE_DISTANCE` and `NMD` are not tested.
+  LINX always writes such a fusion as OUT_OF_FRAME, so it fails d anyway.
+
+**Counts:**
+
+| Step | 15 groups | One tumor |
+|---|---|---|
+| LINX `fusion.tsv` | 2,456 | 1,626 |
+| fail a | 97 | 6 |
+| fail b (and not a) | 8 | 5 |
+| left | 2,351 | 1,615 |
+| not enhancer fusions | 2,324 | 1,586 |
+| of these, pass d | 658 | 426 |
+| of these, pass c and d | 416 | 288 |
+| enhancer fusions | 27 | 29 |
+| of these, pass c | 12 | 20 |
+| reported by LINX (r) | 6 | 3 |
+| of these, on the sheet by r alone | 3 | 1 |
+| **rows of `hc_fusions`** | **431** | **309** |
+
+"One tumor" is a second cohort, a single tumor with many SVs. The 431
+rows are in 13 of the 15 tumors.
+
+**Differences from LINX.** A row means that a fused transcript (or, for
+an enhancer fusion, an enhancer next to the gene) is plausible from the
+DNA. It does not mean that the fusion is expressed or is a driver.
+
+- LINX writes one fusion per SV, or pair of SVs: the one with its highest
+  score (`FusionReportability.calcFusionPriority`). The score does not use
+  the distance to the gene. So for a gene that is not on the lists LINX
+  can write a fusion that fails d and discard one that would pass. Such
+  fusions are missing here, and their number is not known. An exact answer
+  needs a LINX run with every gene on the lists (user decision of
+  2027-01-01: not done).
+- LINX has wider limits for known pairs and high impact genes. They are
+  not used here; r keeps the fusions LINX reports.
+- LINX's protein domain check is not made (user decision of 2027-01-01).
+  LINX rejects a fusion whose 3' gene loses, for example, its protein
+  kinase domain; such a fusion can be on the sheet.
+
+**Columns**, chosen so that a biologist can see what is joined and check
+it. Sorted by `join_type` in the order of the table in 5.6, then name,
+then tumor:
 
 | Column | What it holds |
 |---|---|
@@ -779,7 +923,8 @@ that a biologist can see what is joined and check it:
 | `transcript_5p`, `transcript_3p` | the Ensembl transcripts LINX chose (`breakend.tsv` `transcriptId` of the fusion's breakends; not always canonical; for an enhancer, the region name, e.g. `@IGH`) |
 | `fused_exon_5p`, `fused_exon_3p` | last 5' exon and first 3' exon of the fused transcript (`fusion.tsv` `fusedExonUp`, `fusedExonDown`, after any skipped exons; a 3' break in front of the gene joins exon 2 plus any skipped exons; LINX writes 1 or 0 for enhancer and region partners) |
 | `break_5p`, `break_3p` | the two break positions, `chrom:position` (`fusion.tsv` coordinates without the orientation) |
-| `sv_type`, `tumor_fragments`, `high_confidence` | of the SV event(s) behind the fusion, as on `events_all` |
+| `sv_type`, `tumor_fragments` | of the SV event(s) behind the fusion, as on `events_all` |
+| `high_confidence` | TRUE if at least one of the SV events is high confidence; FALSE only on a row that is there by r |
 | `reported` | LINX `fusion.tsv` `reported` |
 | `has_normal` | the group has a matched normal |
 | `event_key` | the SV event(s) behind the fusion, to look up in `events_all` |
@@ -787,25 +932,23 @@ that a biologist can see what is joined and check it:
 On the sheet the transcript and exon columns are in the order
 `transcript_5p`, `fused_exon_5p`, `transcript_3p`, `fused_exon_3p`.
 
-84 rows are fusions made by a chain of two SVs. Their `event_key` holds
-the two keys joined with `;`, and `sv_type`, `tumor_fragments` and
-`high_confidence` one value per SV joined with `:`, 5' SV first (user
-decision of 2026-12-09: one column, no combined value). This run:
-`high_confidence` TRUE 1,078, FALSE 882, TRUE:TRUE 59, TRUE:FALSE 11,
-FALSE:TRUE 12, FALSE:FALSE 2. (The per-name sheet before counted a
-chained fusion as high confidence when either SV was.)
+A fusion made by a chain of two SVs has the two keys in `event_key`,
+joined with `;`, and one value per SV in `sv_type` and `tumor_fragments`,
+joined with `:`, 5' SV first. 15 groups: 23 rows are made by two SVs;
+`high_confidence` is TRUE in 428 rows and FALSE in 3.
 
 For a fusion of a single breakend (`sv_type` SGL), one of `break_5p`
 and `break_3p` is not a called breakpoint: LINX places that side at an
 alignment of the SV's unmapped inserted sequence (VCF `INSALN`; read
 into `SvVarData`, genes searched there in
-`BreakendGenePrep.setSvGeneData`). In this run 12 rows are single
-breakends: 7 have the 5' side placed this way, 5 the 3' side.
+`BreakendGenePrep.setSvGeneData`). Such a fusion fails d
+(`SGL_NOT_KNOWN`), so it is on the sheet only if it is an enhancer fusion
+or LINX reports it. 15 groups: 3 rows.
 
-In a cohort without LINX fusions, `fusion_events` and `recurrent_gene`
+In a cohort without LINX fusions, `hc_fusions` and `recurrent_gene`
 have their header and no rows, the fusion counts in `genes` and in the
-`rule` sheet are 0, and `fusions` and `reported_fusions` are empty on
-the events sheets. 0 is the correct count: LINX ran on every tumor and
+`rule` sheet are 0, and the four fusion columns of the events sheets are
+empty. 0 is the correct count: LINX ran on every tumor and
 found no fusion. In a cohort in which every fusion is within one gene
 the two sheets are also empty; the events sheets list those fusions and
 the `rule` sheet counts them (`same_gene_fusions`).
@@ -883,8 +1026,10 @@ the list columns (`sv_flatten()` joins every list with `|`).
 - if a fusion has no name, `reported` value, or 5' or 3' gene;
 - if the entries of one fusion name on one event differ in `reported`
   or in the 5' or 3' gene (one entry per name and event is kept);
-- for `fusion_events`: if a fusion entry lacks a breakend ID, name,
-  `reported`, `phased`, fused exon, coordinate or gene; if a fusion
+- for every LINX fusion: if an entry lacks a breakend ID, name,
+  `reported`, `phased`, fused exon, coordinate, gene, `reportedType`,
+  `reportableReasons`, skipped exon count, `chainLinks` or
+  `chainTerminated`; if a fusion
   does not have exactly one 5' and one 3' entry on PASS events of one
   tumor (a fusion with an SV that is not PASS would stop it), or its
   two entries differ in a LINX value; if a fusion breakend ID is not in
@@ -893,8 +1038,28 @@ the list columns (`sv_flatten()` joins every list with `|`).
   fusion's coordinates are not `chrom:position:orientation`; if its two
   SVs differ in `has_normal`; if a fused exon is 0 outside enhancer and
   region fusions; if a tumor has two fusions of one name;
-- if a gene's `tumors_all` in `recurrent_gene` differs from its
-  `tumors_all_fusion` in `genes`;
+- for the rule of `hc_fusions` (section 7):
+  - if `phased` or the `regionType` of a 3' breakend has an unknown value;
+  - if the 3' transcript of a gene fusion is not in the Ensembl data
+    exactly once, or has no biotype (except a region partner, which must
+    be OUT_OF_FRAME), or the 5' transcript of a chained one is not in it;
+  - if the fusions with an enhancer as 5' partner by `codingType` are not
+    those with an enhancer `reportedType`;
+  - if the 3' break is in front of the 3' transcript by position but not
+    by LINX's `regionType`, or the reverse (enhancer targets excepted:
+    LINX sets their region type without using the position);
+  - if the checks of d differ from LINX's own `reportableReasons`, for the
+    fusions LINX checked with the same limits (a promiscuous gene that is
+    not high impact). Not compared: `PROTEIN_DOMAINS`, `UNPHASED_5P_UTR`,
+    `UNPHASED_SHORT`, and `EXON_SKIPPING` for a transcript with a known
+    exon range. This covers 21 fusions in the cohort of 15 groups and 12
+    in the cohort of one tumor;
+  - if a name in `fusions` is not in exactly one of `hc_fusions` and
+    `not_hc_fusions` of its event, or a fusion name holds `=`, `,` or `;`;
+- if a protein-coding gene's `tumors_all` or `tumors_hc` in
+  `recurrent_gene` differs from its `tumors_all_fusion` or
+  `tumors_hc_fusion` in `genes` (compared before either sheet is cut to 2
+  or more tumors);
 - if a gene has two driver gene panel roles;
 - if LINX's task scripts are missing, do not give `-ensembl_data_dir`
   or `-known_fusion_file`, or do not stage each by exactly one link;
@@ -1016,6 +1181,29 @@ equal apart from the two removed columns (`normal_split_reads`,
 142 more are (8,839 instead of 8,697), 75 of them with a protein-coding
 gene (`events_hc` 6,286 instead of 6,211).
 
+Checked on 2027-01-01 (the change from `fusion_events` to `hc_fusions`;
+scripts outside the repo), on the cohort of one tumor and on the cohort
+of 15 groups (job 3318511). The report of the commit before the change
+was written from the same SV table and compared. The rule was computed a
+second time with separate code from LINX's stacked tables
+(`linx_somatic_fusion.tsv.gz`, `_breakend`, `_svs`), not from the SV
+table:
+
+- `hc_fusions` has exactly the fusions of the second computation, and
+  every cell but `high_confidence` equals the `fusion_events` row;
+- `hc_fusions` and `not_hc_fusions` of every event equal the second
+  computation, and the counts per reason in the `rule` sheet too;
+- `events_all` (13,303 and 22,229 rows), `events_hc` and the events CSV:
+  every old column unchanged;
+- `recurrent_gene` (499 rows) and `tumors_hc_fusion` and `hc_events` of
+  `genes` (3,395 rows) equal the second computation; the genes on both
+  sheets and every other column are unchanged;
+- `orangeSvReport.R` runs on the new CSV in both cohorts.
+
+A cohort without fusions, a cohort with only same-gene fusions, and six
+tables with one altered input (each stopped with its cause) were also
+tested.
+
 ## 10. Issues we had making it
 
 1. **The SV table was taken for the deliverable.** It had 458 columns
@@ -1083,7 +1271,7 @@ gene (`events_hc` 6,286 instead of 6,211).
     were unchanged. On 2026-12-09 the user replaced it with
     `fusion_events`, one row per fusion per tumor with `phased`,
     `join_type`, the transcripts and exons joined, the break positions
-    and the SV events (section 7).
+    and the SV events (section 7), and on 2027-01-01 with `hc_fusions`.
 15. **The genes sheet was too long to read** (8,224 genes on the first
     run of the cohort, most in one tumor). It now lists genes with 2 or
     more tumors in at least one count (4,050 in the current run), and
@@ -1117,6 +1305,14 @@ describes; the current workbook has the same counts.
   partner genes in 2 or more tumors; 78 in 2 or more tumors with a
   coding_in_frame fusion (5 in 3: CDK14, GALNT17, SGCZ, ZDHHC11,
   ZDHHC11B); 3 not protein-coding (IGHA1, IGHA2, TSNAX-DISC1).
+
+Results of the 15 groups (test job 3318511, 2027-01-01; not comparable
+with the numbers above, which are from another run): 22,229 PASS events,
+10,741 high confidence, 7,711 in `events_hc`; 2,456 LINX fusions, 431 on
+`hc_fusions` in 13 tumors, 6 reported by LINX; 446 events with a fusion
+on `hc_fusions`; `recurrent_gene` 499 genes, 35 of them in 2 or more
+tumors by `tumors_hc` (1 in 3); `genes` 3,395 genes, 35 with 2 or more
+tumors in `tumors_hc_fusion`.
 
 ## 12. Open points
 

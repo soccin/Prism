@@ -105,7 +105,8 @@ Described in `prism_methods.md` section 1. In R,
 
 - `prism_sv_report.xlsx` (`scripts/svReport.R`): the PASS somatic SV
   events with LINX's genes and fusions, four evidence flags and a
-  high-confidence set
+  high-confidence set. Sheets: `recurrent_gene`, `hc_fusions`, `genes`,
+  `events_hc`, `events_all`, `rule`, `glossary`
 - `prism_sv_events.csv`: its `events_all` sheet
 - `orange_sv_report.xlsx` (`scripts/orangeSvReport.R`): every fusion
   and breakend ORANGE lists, each placed on its SV table event

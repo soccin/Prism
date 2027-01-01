@@ -10,6 +10,8 @@ log.
 
 - PURPLE failed on a tumor with more than 25,000 copy number segments,
   the limit of Circos, which draws its plot. The limit is now 100,000.
+  Tested by the user with a pipeline run on the version merged with
+  v1.2.0 (2027-01-01).
 
 ## v1.2.0 (2026-12-31)
 

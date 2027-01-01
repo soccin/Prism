@@ -70,6 +70,13 @@ Exceptions:
   and condition 4 are not checked. The 3' break is usually in front of
   the gene's coding start; for some genes (BCL2, MYC and others) it may
   be up to 500 kb past the gene.
+- **Enhancer targets** (`reportedType` PROMISCUOUS_ENHANCER_TARGET: a 3'
+  partner that the known fusion file defines by position, C19MC and the
+  regions around TERT; `SpecialFusions.formEnhancerTargetFusion`): the
+  5' partner is the first gene LINX attached to the other end, in its
+  canonical transcript, and conditions 2 to 5 are not checked, so the 5'
+  break can also be in front of the 5' gene. C19MC has no transcript.
+  LINX always writes these fusions as OUT_OF_FRAME.
 
 ## Reading frame
 
@@ -92,10 +99,55 @@ breakends must have `codingType` = CODING in `breakend.tsv`.
 ## Reported fusions
 
 `reported` is TRUE only when a gene pair or gene is on Hartwig's
-known-fusion lists and further rules pass (frame or permitted exon
-skipping, distance before the gene, chains, protein domains).
-`reportableReasons` says why a fusion is not reported. Only reported
-fusions appear in the ORANGE report.
+known-fusion lists and further checks pass. `reportableReasons` says why
+a fusion is not reported. Only reported fusions appear in the ORANGE
+report.
+
+Checked in `FusionReportability.determineReportability` unless another
+method is named; limits are constants of `FusionConstants`.
+
+**First check.** `reportedType` NONE or ENHANCER_PROMISCUOUS gives
+`NOT_KNOWN`, and no other check is made.
+
+**Further checks**, for the other types:
+
+| Reason | The fusion is not reported if | Not applied, or wider, for |
+|---|---|---|
+| `UNPHASED_NOT_KNOWN` | `phased` is OUT_OF_FRAME | known pairs; exon to exon EXON_DEL_DUP |
+| `UNPHASED_5P_UTR` | OUT_OF_FRAME, and the 5' break is after the coding start of a transcript with a coding region | exon to exon EXON_DEL_DUP |
+| `UNPHASED_SHORT` | OUT_OF_FRAME, and the breaks are on one chromosome at most 1,000,000 bases apart (`SHORT_UNPHASED_DISTANCE_KNOWN`) | exon to exon EXON_DEL_DUP |
+| `SGL_NOT_KNOWN` | an SV of the fusion is a single breakend | known pairs, enhancer known pairs |
+| `PRE_GENE_DISTANCE` | a break is more than 10,000 bases in front of its transcript (`getMaxUpstreamDistance`, `BreakendTransData.getDistanceUpstream`; `MAX_UPSTREAM_DISTANCE_OTHER`) | known pairs 100,000; enhancer known pairs 250,000; high impact genes no limit on the 3' side |
+| `NMD` | the 3' transcript's biotype is nonsense_mediated_decay | |
+| `NEG_SPLICE_ACC_DISTANCE` | a splice acceptor of another gene lies between the 3' break and the 3' gene | enhancer fusions |
+| `EXON_SKIPPING` | an exon is skipped on either side (`permittedExonSkipping`) | known pairs, enhancer fusions, EXON_DEL_DUP, high impact genes, known exon ranges |
+| `CHAIN_TERMINATED` | another SV of the chain interrupts one of the transcripts | known pairs, enhancer known pairs, EXON_DEL_DUP (`allowSuspectChains`), high impact genes |
+| `NON_DISRUPTIVE_CHAIN` | chained, and both breaks are in the same intron of the 5' transcript (`DisruptionFinder.isNonDisruptiveChainedPair`) | |
+| `INVALID_TRAVERSAL` | the chain passes a splice acceptor of another gene | known pairs, enhancer known pairs, EXON_DEL_DUP |
+| `CHAIN_LINKS` | more than 4 chain links (`FUSION_MAX_CHAIN_LINKS`) | |
+
+- The 5' break of a gene fusion is never in front of its transcript
+  (`FusionFinder.isValidUpstreamTranscript`), so `PRE_GENE_DISTANCE` is
+  about the 3' break. Only an enhancer target can fail it on the 5' side.
+- Fusions that fail `NEG_SPLICE_ACC_DISTANCE` or `INVALID_TRAVERSAL` are
+  not in `fusion.tsv` (`FusionDisruptionAnalyser.persistFusion`), and
+  neither are those that fail `NON_DISRUPTIVE_CHAIN`
+  (`FusionDisruptionAnalyser.findChainedFusions`).
+- High impact genes are marked in the known fusion file
+  (`HighImpactPromiscuous`): as 3' partner ALK, BRAF, MET, NRG1, NTRK1,
+  NTRK2, NTRK3, RET and ROS1, as 5' partner FGFR1, FGFR2 and FGFR3.
+
+**Protein domains** (`PROTEIN_DOMAINS`;
+`FusionFinder.findTopReportableFusion`,
+`FusionReportability.validProteinDomains`). Made on a fusion that passed
+the checks above, for known pairs and promiscuous genes: the 3' gene
+must not lose a protein kinase, ETS, EGF-like, ankyrin repeat, basic
+leucine zipper, HMG box or bromodomain, or keep a Raf-like Ras-binding
+domain.
+
+The Prism SV report makes the checks of the table that `fusion.tsv`
+fusions can fail, with the limits for a fusion that is not a known pair,
+for every gene (sheet `hc_fusions`; `SV_REPORT.md` section 7).
 
 ## Source
 
@@ -104,5 +156,6 @@ fusions appear in the ORANGE report.
 `checkEnhancerFusion`), `FusionDisruptionAnalyser`
 (`findSingleSVFusions`, `findChainedFusions`, `extractUniqueFusions`,
 `persistFusion`), `FusionReportability`, `FusionConstants`,
+`SpecialFusions`, `GeneFusion`, `BreakendTransData`, `DisruptionFinder`,
 `FusionConfig`, `BreakendGenePrep`; window sizes and downstream
 distances from the known fusion file `known_fusion_data.38.csv`.

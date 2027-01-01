@@ -348,7 +348,7 @@ What it sets:
   alignment used about half of `cmobic_cpu`, which fits about 91
   12-CPU tasks; 200 fills it, and the rest wait in SLURM with QOS
   `priority`. Run at 200 in the full rerun of 2026-11-29; its trace
-  is not yet checked (see `ISSUES.md` 2).
+  is not yet checked (issue #11).
 - Singularity enabled, `autoMounts`, `cacheDir` on shared storage,
   `pullTimeout = '2h'`.
 - No writes to the node's `/tmp`. Each task (one SLURM job) gets its
@@ -413,7 +413,7 @@ Notes:
   ESVEE, where it is above the request.
 - SAGE somatic used 97% of 12 CPUs for 1 to 5.3 h. The gain from
   24 CPUs is expected but not yet measured; the trace of the full
-  rerun of 2026-11-29 has the data (`ISSUES.md` 2).
+  rerun of 2026-11-29 has the data (issue #11).
 - ESVEE asks for 32 CPUs / 96 GB in Hartwig's settings. That is less
   memory than the 144 GB on which the group above was still killed.
 - The docs' retry example uses `check_max(...)`, an old nf-core

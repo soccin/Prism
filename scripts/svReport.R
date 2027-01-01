@@ -81,6 +81,16 @@ suppressPackageStartupMessages({
   library(fs)
 })
 
+# Load column_widths() from the folder of this script (getSDIR() of
+# ~/.Rprofile does not exist under Rscript --vanilla).
+# R writes a space in the path as ~+~.
+script_file <- commandArgs(trailingOnly = FALSE) |>
+  str_subset("^--file=") |>
+  str_remove("^--file=") |>
+  str_replace_all(fixed("~+~"), " ")
+if (length(script_file) != 1) stop("Run this script with Rscript, not with source()", call. = FALSE)
+source(path(path_dir(script_file), "xlsxWidths.R"))
+
 args <- commandArgs(trailingOnly = TRUE)
 db_dir <- if (length(args) > 0) args[1] else "res/prism/db"
 out_dir <- if (length(args) > 1) args[2] else "res/prism/sv"
@@ -725,10 +735,12 @@ wb <- openxlsx::createWorkbook()
 openxlsx::modifyBaseFont(wb, fontName = "Arial", fontSize = 10)
 for (nm in names(sheets)) {
   openxlsx::addWorksheet(wb, nm)
-  openxlsx::writeData(wb, nm, sheets[[nm]], withFilter = !nm %in% c("rule", "glossary"),
+  has_filter <- !nm %in% c("rule", "glossary")
+  openxlsx::writeData(wb, nm, sheets[[nm]], withFilter = has_filter,
                       headerStyle = openxlsx::createStyle(textDecoration = "bold"))
   openxlsx::freezePane(wb, nm, firstRow = TRUE)
-  openxlsx::setColWidths(wb, nm, cols = seq_along(sheets[[nm]]), widths = "auto")
+  openxlsx::setColWidths(wb, nm, cols = seq_along(sheets[[nm]]),
+                         widths = column_widths(sheets[[nm]], filter = has_filter))
 }
 for (nm in c("events_hc", "events_all")) {
   openxlsx::setColWidths(wb, nm, cols = match(gene_cols, names(sheets[[nm]])), widths = 12)

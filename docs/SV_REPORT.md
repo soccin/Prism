@@ -98,7 +98,9 @@ Outputs:
 It needs `Rscript` with the R packages `tidyverse`, `fs`, `nanoparquet`
 and `openxlsx`. The workbook is written with an explicit window size,
 Arial font, a frozen header row on every sheet and filters on the five
-data sheets.
+data sheets. Column widths are set from the header and all rows, at most
+60 units; the six gene list columns of `events_hc` and `events_all` have
+a fixed width of 12 (`prism_methods.md` section 8).
 
 ## 3. The workbook
 
@@ -1194,6 +1196,7 @@ columns), the stacked LINX tables in `DB_DIR/data` and
 packages `tidyverse`, `fs`, `nanoparquet`, `jsonlite` and `openxlsx`.
 The workbook has an explicit window size, Arial font, a frozen header
 row on every sheet and filters on every sheet except `about` and `glossary`.
+Column widths: `prism_methods.md` section 8.
 
 ### 13.3 The workbook
 

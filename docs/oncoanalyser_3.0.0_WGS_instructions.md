@@ -681,9 +681,9 @@ column once, with the sheets that have it. The texts of both are in
 without a glossary entry gives a warning in the log. Both are built on
 every run from the sheets that are written. When a sheet or column is
 added or changed, update its text there. Column widths are set from
-the content (`auto_widths`: the 95th percentile of the cell lengths,
-at most 50 characters); `manifest` and `glossary` have fixed widths
-(`TEXT_WIDTHS`). The main rules:
+the header and all rows, at most 60 units (`scripts/xlsxWidths.R`,
+`prism_methods.md` section 8); `manifest` and `glossary` have fixed
+widths (`TEXT_WIDTHS`). The main rules:
 
 - `cohort_summary` gives each count as `n of N (pct%)`, for all
   samples and per class. `summary_full` has the same counts as

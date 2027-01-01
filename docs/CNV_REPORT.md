@@ -200,7 +200,7 @@ Of the Prism outputs it needs only `samples.tsv` (from `postOA.sh`).
 It takes a few seconds. It needs the R packages `tidyverse`, `fs`,
 `jsonlite` and `openxlsx`. The workbook has an explicit window size,
 Arial font, a frozen header row on every sheet and filters on the data
-sheets.
+sheets. Column widths: `prism_methods.md` section 8.
 
 ### 3.3 The workbook
 
@@ -578,6 +578,8 @@ chrX and chrY rows, genes and arms, of the tumors without a matched
 normal (3.7).
 
 ### 5.4 The workbook
+
+Layout and column widths are as in the ORANGE CNV report (3.2).
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|

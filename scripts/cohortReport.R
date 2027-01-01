@@ -25,6 +25,16 @@ suppressPackageStartupMessages({
   library(openxlsx)
 })
 
+# Load column_widths() from the folder of this script (getSDIR() of
+# ~/.Rprofile does not exist under Rscript --vanilla).
+# R writes a space in the path as ~+~.
+script_file <- commandArgs(trailingOnly = FALSE) |>
+  str_subset("^--file=") |>
+  str_remove("^--file=") |>
+  str_replace_all(fixed("~+~"), " ")
+if (length(script_file) != 1) stop("Run this script with Rscript, not with source()", call. = FALSE)
+source(path(path_dir(script_file), "xlsxWidths.R"))
+
 # ---- arguments ---------------------------------------------------------
 
 parse_args <- function(args) {
@@ -131,14 +141,8 @@ log_msg("{nrow(samples)} samples in {out_dir}")
 fix_file <- path(res_dir, "cohort_report.FIX.txt")
 
 virus_fix_text <- function(no_virus) {
-  # This script is in the folder scripts of Prism (getSDIR() of ~/.Rprofile
-  # does not exist under Rscript --vanilla).
-  prism_dir <- commandArgs(trailingOnly = FALSE) |>
-    str_subset("^--file=") |>
-    str_remove("^--file=") |>
-    path_abs() |>
-    path_dir() |>
-    path_dir()
+  # This script is in the folder scripts of Prism.
+  prism_dir <- script_file |> path_abs() |> path_dir() |> path_dir()
   job <- Sys.getenv("SLURM_JOB_ID")
   manifest_arg <- if (is.null(opts$manifest)) "" else str_glue(" -m {path_abs(opts$manifest)}")
   c(
@@ -667,35 +671,6 @@ TEXT_WIDTHS <- list(
   manifest = c(30, 34, 9, 9, 120),
   glossary = c(32, 110, 60)
 )
-# Limits of the widths set from the content, in characters.
-MIN_COL_WIDTH <- 6
-MAX_COL_WIDTH <- 50
-
-# Number of characters a value takes in a cell. Numbers are counted with
-# 6 significant digits, as a cell of ordinary width shows them.
-display_nchar <- function(x) {
-  if (is.numeric(x)) {
-    x <- signif(x, 6)
-  }
-  n <- nchar(as.character(x))
-  n[is.na(x)] <- 0L
-  n
-}
-
-# Column widths from the content: the 95th percentile of the cell lengths,
-# so that a few long values do not set the width, or the header with room
-# for the filter button if that is longer. An xlsx file stores a width as a
-# number, so this is an estimate from character counts, not Excel's own
-# fit to the font.
-auto_widths <- function(df) {
-  content <- map_dbl(df, \(x) {
-    n <- display_nchar(x)
-    n <- n[n > 0]
-    if (length(n) == 0) 0 else ceiling(quantile(n, 0.95, names = FALSE)) + 2
-  })
-  header <- nchar(names(df)) + 4
-  pmin(pmax(content, header, MIN_COL_WIDTH), MAX_COL_WIDTH) |> unname()
-}
 
 write_workbook <- function(sheets, file) {
   wb <- createWorkbook()
@@ -711,10 +686,14 @@ write_workbook <- function(sheets, file) {
         cols = seq_len(ncol(df)), gridExpand = TRUE
       )
     } else {
-      if (nrow(df) > 0) {
+      has_filter <- nrow(df) > 0
+      if (has_filter) {
         addFilter(wb, name, rows = 1, cols = seq_len(ncol(df)))
       }
-      setColWidths(wb, name, cols = seq_len(ncol(df)), widths = auto_widths(df))
+      setColWidths(
+        wb, name, cols = seq_len(ncol(df)),
+        widths = column_widths(df, filter = has_filter)
+      )
     }
     log_msg("  {name}: {nrow(df)} rows")
   })

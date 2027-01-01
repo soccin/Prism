@@ -6,6 +6,30 @@ log.
 
 ## Unreleased
 
+### Changed
+
+- `prism_sv_report.xlsx`: the sheet `fusion_events` is replaced by
+  `hc_fusions` (user decisions of 2027-01-01). It lists the LINX fusions
+  of two genes, at least one protein-coding, that LINX reports, or that
+  are high confidence and pass the checks LINX makes before it reports a
+  fusion, without LINX's condition that a gene is on Hartwig's known
+  fusion lists. Same columns. 431 of 2,351 fusions in a cohort of 15
+  groups, 309 of 1,615 in a cohort of one tumor. Rule:
+  `docs/SV_REPORT.md` section 7.
+  - `high_confidence` on the fusion sheet is one value, TRUE if at least
+    one of the fusion's SVs is high confidence. It was one value per SV.
+  - `events_all`, `events_hc` and `prism_sv_events.csv` have two new
+    columns after `reported_fusions`: `hc_fusions`, and `not_hc_fusions`
+    with the reasons for each fusion that is not on the sheet. Code that
+    reads the CSV by column position must be changed.
+  - `recurrent_gene` has the new columns `tumors_hc` and `samples_hc` and
+    is sorted by `tumors_hc` first.
+  - `tumors_hc_fusion` of `genes` counts the tumors with an `hc_fusions`
+    row of the gene. It counted the tumors with a high-confidence event
+    in any fusion of the gene. `hc_events` follows it.
+  - `svReport.R` stops if its checks differ from LINX's own reasons, where
+    LINX used the same limits.
+
 ### Fixed
 
 - Headers and values were cut off in the columns of all seven report
@@ -24,6 +48,9 @@ log.
   paths. Add the quotes if a path holds a space.
 - Workbooks written before this fix keep their widths until
   `postOA.sh` is run again.
+- A fusion LINX discarded in favor of another one of the same SV is not
+  on `hc_fusions`, even if it would pass the rule; LINX does not write it
+  (`docs/SV_REPORT.md` section 7).
 
 ## v1.2.1 (2027-01-01)
 

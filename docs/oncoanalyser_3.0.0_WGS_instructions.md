@@ -879,7 +879,7 @@ It reads `res/prism/db/sv_cohort_filtered.parquet`, and the Ensembl
 data and known fusion file LINX used (from LINX's task scripts under
 `OA_DIR`, default `out`), and writes
 `res/prism/sv/prism_sv_report.xlsx` (sheets `recurrent_gene`,
-`fusion_events`, `genes`, `events_hc`, `events_all`, `rule`,
+`hc_fusions`, `genes`, `events_hc`, `events_all`, `rule`,
 `glossary`) and
 `res/prism/sv/prism_sv_events.csv`. Rows are the PASS events; genes and
 fusions come from LINX; four flags mark evidence that an event may not
@@ -888,15 +888,18 @@ population SV site matching both breakpoints, a LINX ARTIFACT cluster,
 a low-mappability or blacklisted region), and events with no flag are
 the high-confidence set. In a cohort of one group the first flag is not
 defined (empty), and the other three decide. `recurrent_gene` counts, for each fusion
-partner gene (any biotype), the tumors with an in-frame coding fusion of
-it and with any fusion of it, each gene once per tumor. The other
+partner gene (any biotype), the tumors with an `hc_fusions` row, with an
+in-frame coding fusion and with any fusion of it, each gene once per
+tumor. The other
 summary sheets keep protein-coding genes only (by the Ensembl biotype of
 the canonical transcript): `genes` lists protein-coding genes,
-`fusion_events` fusions with at least one protein-coding partner, one
-row per fusion per tumor (with the band of each partner, LINX's frame,
+`hc_fusions` the fusions of two genes, at least one protein-coding, that
+LINX reports, or that are high confidence and pass LINX's checks apart
+from its known fusion lists, one row per fusion per tumor (with the band of each partner, LINX's frame,
 what the join would encode, the transcripts and exons joined, the break
 positions and the SV events), `events_hc` high-confidence events with a
-protein-coding gene. LINX's gene columns are not the nearest gene: LINX
+protein-coding gene. The events sheets give the reasons for each fusion
+that is not on `hc_fusions`. LINX's gene columns are not the nearest gene: LINX
 attaches genes containing a breakend or starting up to 100 kb after it,
 and none on the 3' side. `docs/SV_REPORT.md` describes the report, the
 flags and the LINX rules in full.

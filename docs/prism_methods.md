@@ -27,10 +27,10 @@ wrote:
 
 Reports select only by documented, dated user decisions, and each
 report states what it selects. The SV report (section 2) has a
-confidence column and two user-decided exceptions in its summary
-sheets only (same-gene LINX fusions left out of the fusion sheet and
-gene fusion counts; genes in fewer than 2 tumors left out of the genes
-sheet); its events sheet keeps every PASS event with every value it
+confidence column and user-decided selections in its summary sheets
+only (section 2: the fusions of `hc_fusions`, same-gene LINX fusions left
+out of the gene fusion counts, protein-coding genes, and genes in fewer
+than 2 tumors left out of the gene sheets); its events sheet keeps every PASS event with every value it
 shows. The Prism CNV report (section 5) likewise selects in its first
 two sheets only (user decisions of 2026-12-05: AMP above the threshold
 and DEL, of protein-coding genes, that PURPLE's QC rule keeps); its
@@ -1811,13 +1811,15 @@ The SV report is the workbook people read about the somatic SVs:
 one row per PASS event with the genes and fusions LINX gives it, four
 evidence flags, and a high-confidence set (events with no flag), plus
 a `genes` sheet that counts tumors over high-confidence and over all
-PASS events, a `fusion_events` sheet with one row per LINX fusion per
-tumor, and a `recurrent_gene` sheet that counts tumors per fusion
+PASS events, an `hc_fusions` sheet with one row per tumor and fusion for
+the LINX fusions that are plausible from the DNA and high confidence or
+that LINX reports, and a `recurrent_gene` sheet that counts tumors per fusion
 partner gene. It reads the SV table of section 1
 (`res/prism/db/sv_cohort_filtered.parquet`), `samples.tsv` next to it
 (the number of groups and normals), and the Ensembl data
 cache and known fusion file LINX used (found from LINX's task scripts
-in `OA_DIR/logs/<group>/`) for gene biotypes and bands, and writes
+in `OA_DIR/logs/<group>/`) for gene biotypes, bands and transcript
+positions, and writes
 `res/prism/sv/prism_sv_report.xlsx` and `prism_sv_events.csv`:
 
 ```
@@ -1838,7 +1840,7 @@ and every LINX fusion of it):
 - LINX fusions whose 5' and 3' breakends are in the same gene join two
   parts of one gene (intragenic rearrangements, which the user treats
   as cryptic splice products), not two genes. They are left out of the
-  fusion sheet, now `fusion_events`, and of the gene fusion counts
+  fusion sheet, now `hc_fusions`, and of the gene fusion counts
   (102 fusions on 107 events in this run, counted in the `rule` sheet).
 - The `genes` sheet lists genes with 2 or more tumors in at least one
   count.
@@ -1853,7 +1855,8 @@ and gives the cytoband of each partner (`band_5p`, `band_3p`, written
 `14q32.33`); `events_hc` lists the high-confidence events with a
 protein-coding gene in a gene column.
 
-User decision of 2026-12-09: the fusion sheet is `fusion_events`, one
+User decision of 2026-12-09 (the sheet was replaced on 2027-01-01, see
+below; its columns were kept): the fusion sheet is `fusion_events`, one
 row per LINX fusion per tumor (a `fusion.tsv` row), with LINX's
 `phased`, `join_type` (what the joined transcript would encode, from
 LINX's `breakend.tsv` `codingType` of the two transcripts and
@@ -1872,6 +1875,47 @@ number of tumors in which it is in a `coding_in_frame` fusion
 counted once per tumor, and the tumors behind each count; genes with 2
 or more tumors in at least one count (`SV_REPORT.md` section 7).
 
+User decisions of 2027-01-01: the fusion sheet is `hc_fusions`, with the
+columns of `fusion_events`. A LINX fusion is on it if
+
+- (a) its two genes are different and (b) at least one is
+  protein-coding, and
+- either (r) LINX reports it (`fusion.tsv` `reported` TRUE),
+- or (c) at least one of its SVs is a high-confidence event and (d) it
+  passes the checks LINX makes before it reports a fusion. d is not
+  applied to enhancer fusions, which have no fused transcript.
+
+The checks of d are those of `FusionReportability.determineReportability`
+(`linx-v2.3.1`) with the limits for a fusion that is not a known pair, for
+every gene: in frame, no exon skipped, the 3' break at most 10,000 bases
+in front of the 3' transcript, no single breakend, transcripts not
+interrupted by another SV of the chain, at most 4 chain links, the 3'
+transcript not nonsense-mediated decay, and not both breaks of a chain in
+one intron of the 5' transcript. Differences from LINX:
+
+- LINX's first condition, a gene on Hartwig's known fusion lists, is not
+  used;
+- LINX's wider limits for known pairs and high impact genes are not used
+  (r keeps the fusions LINX reports);
+- LINX's protein domain check is not made (user decision);
+- LINX writes one fusion per SV or pair of SVs, chosen by a score that
+  does not use the distance to the gene, so a fusion that would pass can
+  be missing from `fusion.tsv`. LINX is not rerun with other lists (user
+  decision).
+
+This selects the rows of a summary sheet; nothing is removed from
+`events_all`. Its column `fusions` has every LINX fusion of the event.
+Two new columns divide them: `hc_fusions` (on the sheet) and
+`not_hc_fusions` (not on it, each with every reason that applies).
+`high_confidence` of a fusion is one value, TRUE if at least one of its
+SVs is a high-confidence event (before, one value per SV).
+`recurrent_gene` has the new columns `tumors_hc` and `samples_hc`, the
+tumors with an `hc_fusions` row of the gene, and `tumors_hc_fusion` of
+`genes` now counts the same. The run stops if its checks of d differ from
+LINX's own `reportableReasons` where LINX used the same limits, or if a
+fusion name of an event is not in exactly one of the two columns. Full
+rule, reason codes and checks: `SV_REPORT.md` sections 7 and 9.
+
 The high-confidence set follows the project rule: it is a column
 (`high_confidence`, with `n_flags` and the four `flag_*` columns), and
 the `events_all` sheet keeps every PASS event. The flag rule is the
@@ -1880,8 +1924,23 @@ and the BAM part of `flag_other_patients` were removed with the BAM
 recount, and in a cohort of one group `flag_other_patients` is not
 defined (empty) and the rule uses the other three flags (section 1.4).
 
-**Result.** 2026-12-30, `postOA.sh` job 2794927 (second run of the
-cohort), the first report with four flags: 20,190 PASS events, 8,839
+**Result.** 2027-01-01, test job 3318511, the first report with
+`hc_fusions`, on the SV table of a run with 15 groups (9 with a normal;
+built 2026-12-31): 22,229 PASS events, 10,741 high confidence,
+`events_hc` 7,711 events, `genes` 3,395 genes, `recurrent_gene` 499
+genes (35 in 2 or more tumors by `tumors_hc`). Of 2,456 LINX fusions,
+2,351 pass a and b. Of those, 2,324 are not enhancer fusions: 658 pass d
+and 416 pass c and d. 12 of the 27 enhancer fusions pass c. 6 are
+reported by LINX, 3 of them on the sheet by r alone. `hc_fusions` has 431
+rows: 267 coding_in_frame, 137 promoter_swap, 14 after_5p_stop, 12
+enhancer, 1 coding_exon_skipping; 23 are made by two SVs. In a cohort of
+one tumor: 309 of 1,626 LINX fusions. Both checked with separate code
+from LINX's own tables and against the report of the commit before the
+change (`SV_REPORT.md` section 9).
+
+**Result with four flags, before `hc_fusions`.** 2026-12-30, `postOA.sh`
+job 2794927 (14 groups, another run), the first report with four flags:
+20,190 PASS events, 8,839
 high confidence (no flag). Flags set, and set alone: region 5,171 and
 2,617, LINX ARTIFACT 5,101 and 3,634, other patients 3,356 and 1,639,
 population 1,213 and 469 (`SV_REPORT.md` section 6.6). `events_hc` has

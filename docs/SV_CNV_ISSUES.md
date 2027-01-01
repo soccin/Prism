@@ -663,7 +663,9 @@ A fusion's two genes came from sheet `fusions_real` (later
 `putative_fusions`) by fusion name. The events CSV has only the
 names. If a name had two different gene pairs the script stopped. (That sheet was replaced on 2026-12-09 by
 `fusion_events`, which has the genes on every row, one row per fusion
-per tumor; a rebuilt combined report would read them there.)
+per tumor, and on 2027-01-01 by `hc_fusions`, which has only part of
+the fusions; a rebuilt combined report would take the genes of every
+fusion from the SV table, `fusion_gene_5p` and `fusion_gene_3p`.)
 
 ### 2.10 Small variants are not in the altered count
 

@@ -168,6 +168,8 @@ and the driver gene panel PURPLE used (from
 
 ### 2.3 The workbook
 
+Column widths: `prism_methods.md` section 8.
+
 | Sheet | One row is | Rows (this run) |
 |---|---|---|
 | `somatic_variants` | an ORANGE `somaticVariants` record, fields as written, plus `catalog_*` (the catalog row of `driverLikelihood`) and `vcf_*` (TIER, QUAL, tumor AF, MAPPABILITY, GND_FREQ, PON_COUNT, CLNSIG, LPS, KT) | 107 |
@@ -256,6 +258,8 @@ together on this run: 42 seconds, 1.3 GB (job script outside Prism,
 `/scratch/core001/bic/socci/prismsnv01/snvReports.sh`).
 
 ### 3.4 The workbook
+
+Column widths: `prism_methods.md` section 8.
 
 | Sheet | One row is | Rows (this run) |
 |---|---|---|

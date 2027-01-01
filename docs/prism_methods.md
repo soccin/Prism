@@ -2256,3 +2256,32 @@ tumors without a matched normal; 107 with `driver` TRUE, all of
 ORANGE's variants. 34 protein-changing variants of genes that are not
 protein_coding left out. `genes`: 2,322 genes, 254 with 2 or more
 tumors, at most 6.
+
+## 8. `scripts/xlsxWidths.R`: column widths of the workbooks
+
+The six report scripts above and `cohortReport.R` set the column widths
+of their workbooks with one function, `column_widths(df, filter)`. It
+changes only how a sheet looks, never a value. A width is the larger of
+
+- the bold header, plus 3 units on a sheet with filter buttons, else
+  plus 1.5;
+- the widest value of all rows, plus 1.5;
+
+and at most 60 units; a wider column is cut off on screen (the cell
+still holds the whole value). One unit is the width of a digit in the
+base font, Arial 10. Text is measured with the metrics of Helvetica,
+which are those of Arial. A number is measured as a cell of format
+General shows it: at most 11 characters with the decimal point
+(`1.697168831`), or scientific notation. `openxlsx` adds 0.71 to every
+width when it saves the file. A column of a type with no display rule
+(a date, for example) stops the run.
+
+Widths that are fixed instead: 100 for the wrapped text column of
+`about`, `rule` and `glossary`, 12 for the six gene list columns of
+`events_hc` and `events_all` in the SV report, and every column of
+`manifest` and `glossary` in the cohort report (`TEXT_WIDTHS`).
+
+User decision of 2027-01-01: these rules, after the user opened test
+copies of the seven workbooks in Excel for Mac and confirmed the fit.
+They replace `openxlsx`'s automatic widths and two rules based on
+character counts, which cut off headers and values.

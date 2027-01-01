@@ -107,7 +107,9 @@ sbatch ./Prism/scripts/buildSifImage.sh \
 Nextflow and Singularity write under `~` (and `work/` under the
 launch directory) by default. These are set in `conf/ENV.sh`, which
 `runOncoanalyser.sh` and `00.SETUP.sh` source. Source it yourself
-before calling `Prism/bin/nextflow` by hand.
+before calling `Prism/bin/nextflow` by hand. For a run by hand that
+includes PURPLE, also set `PRISM_DIR` to the absolute path of the Prism
+folder (section 6); `conf/ENV.sh` does not set it.
 Pipeline folders live under `/scratch/core001/bic/socci/Oncoanalyser/`;
 the Singularity cache is the existing shared
 `/scratch/core001/bic/socci/singularity-cache`.
@@ -337,6 +339,15 @@ What it sets:
 - `withName: 'PURPLE' { memory = { 96.GB * task.attempt } }`. PURPLE
   loads the whole somatic VCF into the Java heap, and the default
   36 GB failed with `OutOfMemoryError` on a tumor-only sample.
+- PURPLE's `containerOptions` mounts `conf/circos_housekeeping.conf`
+  into the container as `/usr/local/etc/etc/housekeeping.conf`. Circos,
+  which draws PURPLE's plot, stops above 25,000 points per track, so
+  PURPLE exited 1 on a tumor with more copy number segments than that.
+  Circos reads `etc/etc/` before `etc/`; the mounted file includes the
+  image's own `/usr/local/etc/housekeeping.conf` and raises
+  `max_points_per_track` to 100,000. The path of the file comes from
+  `PRISM_DIR`, which `runOncoanalyser.sh` exports. Without it the mount
+  source is `null/conf/circos_housekeeping.conf`, which does not exist.
 - ESVEE: 24 CPUs (not scaled by attempt) and `216.GB * task.attempt`
   (default 12 CPUs / 72 GB). See the notes below.
 - SAGE somatic: `24 * task.attempt` CPUs and `144.GB * task.attempt`
@@ -492,7 +503,9 @@ What `runOncoanalyser.sh` does (read the script for details):
    `SBATCH_SCRIPT_DIR` (set by the `~/bin/sbatch` wrapper), and the
    submitted path from `scontrol show job`, in that order.
 3. Checks that `Prism/bin/nextflow` is installed.
-4. Sources `conf/ENV.sh` and, if given, sets `NXF_WORK` to `WORK_DIR`.
+4. Sources `conf/ENV.sh`, exports `PRISM_DIR` (the absolute path of the
+   Prism folder, used in `conf/iris.config`) and, if given, sets
+   `NXF_WORK` to `WORK_DIR`.
 5. Saves the samplesheet as `oncoanalyser_input.run.csv` if the project
    folder has no saved copy yet.
 6. Sets up the head job temp folder (below).

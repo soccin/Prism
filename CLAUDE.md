@@ -94,7 +94,7 @@ shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh Prism/deliverLocal.sh P
 Rscript --vanilla -e "for (f in Sys.glob(c('Prism/scripts/*.R', 'Prism/docs/scripts/*.R', 'Prism/docs/dbScheme/scripts/*.R', 'Prism/examples/*.R'))) invisible(parse(f))"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' Prism/scripts/tsvToParquet.py
 Prism/bin/nextflow -log /localscratch/soccin/<task>/lint.log lint Prism/conf/iris.config
-Prism/bin/nextflow -log /localscratch/soccin/<task>/config.log -c Prism/conf/iris.config config -flat
+PRISM_DIR=$PWD/Prism Prism/bin/nextflow -log /localscratch/soccin/<task>/config.log -c Prism/conf/iris.config config -flat
 ```
 
 - `bash -n` checks only its first file: one call per script, for the
@@ -103,7 +103,8 @@ Prism/bin/nextflow -log /localscratch/soccin/<task>/config.log -c Prism/conf/iri
   is expected.
 - `-c` goes before `config`. In the `config -flat` output,
   `beforeScript` and `singularity.runOptions` must show
-  `$SLURM_JOB_ID` literally.
+  `$SLURM_JOB_ID` literally, and PURPLE's `containerOptions` an
+  absolute path (`null/...` means `PRISM_DIR` is not set).
 - Without `-log`, `lint` and `config` rotate the run's `.nextflow.log`
   in the current folder.
 - After a change to `svCohort.R`, rerun `checkSvCohort.R`. It does not
@@ -127,7 +128,8 @@ Prism/bin/nextflow -log /localscratch/soccin/<task>/config.log -c Prism/conf/iri
    `conf/iris.config` (`is_prism_dir`, copied in `qcCohort.sh`,
    `cohortReport.sh` and `postOA.sh`; change all four together).
 2. Sources `conf/ENV.sh` (`NXF_VER`, `NXF_HOME`, a new timestamped
-   `NXF_WORK`, the Singularity cache).
+   `NXF_WORK`, the Singularity cache) and exports `PRISM_DIR`, the
+   absolute path of `PDIR`, for `conf/iris.config`.
 3. Saves a read-only copy of the project folder's first samplesheet,
    `oncoanalyser_input.run.csv`, and never replaces it. A run with a
    different samplesheet prints a `WARNING:` and proceeds (user
@@ -150,6 +152,8 @@ Each config file has one job:
 - `conf/genome_GRCh38_hmf.config`: local reference data paths.
 - `conf/params.yaml`: `mode`, `genome`, `outdir`. No `input`; the
   samplesheet is always a command-line argument.
+- `conf/circos_housekeeping.conf`: raises Circos' limit of points per
+  track; `conf/iris.config` mounts it into the PURPLE container.
 
 ## Post-processing
 
@@ -270,6 +274,8 @@ On a pipeline or tool upgrade, also check:
 - in `qcCohort.sh`, the QSEE image, `QSEE_JAR`, the input file list
   and `QSEE_KNOWN_MISSING` (the last also when the HMF resources
   change);
+- the Circos paths in the PURPLE image (`/usr/local/etc/`), used in
+  `conf/iris.config` and `conf/circos_housekeeping.conf`;
 - every tool rule the reports recompute (ORANGE, PURPLE, LINX), in the
   tool's source, and `docs/ACTUAL_METHODS.md`.
 

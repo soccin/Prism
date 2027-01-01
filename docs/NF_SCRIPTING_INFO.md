@@ -47,6 +47,7 @@ Prism/
   conf/
     ENV.sh                   environment variables
     iris.config              SLURM and Singularity settings
+    circos_housekeeping.conf Circos limit, mounted in PURPLE's container
     genome_GRCh38_hmf.config reference data paths
     params.yaml              pipeline parameters
   scripts/              helpers (samplesheet builder, post-pipeline R, Python and bash scripts)
@@ -287,7 +288,7 @@ From the project folder:
 bash -n Prism/runOncoanalyser.sh
 shellcheck -x Prism/runOncoanalyser.sh Prism/00.SETUP.sh
 Prism/bin/nextflow lint Prism/conf/iris.config
-Prism/bin/nextflow -c Prism/conf/iris.config config -flat
+PRISM_DIR=$PWD/Prism Prism/bin/nextflow -c Prism/conf/iris.config config -flat
 ```
 - **`shellcheck`** reports SC1091 for `source "$PDIR/conf/ENV.sh"`; that
   is expected.
@@ -514,6 +515,10 @@ the head job and all tasks on the cmobic partitions run with QOS
   - `source "$PDIR/conf/ENV.sh"`; do not copy its exports into the
     script.
   - Every repo file by `$PDIR/...`.
+  - A repo file that a task needs (section 10): export the repo folder
+    as `PRISM_DIR`, made absolute with `readlink -f`. Tasks run in other
+    folders, and `PDIR` is relative if `SBATCH_SCRIPT_DIR` was set by
+    hand to a relative path.
   - The samplesheet as an absolute path.
   - Outputs relative to the folder the script is started from.
 - **Output:** print at the start:
@@ -608,6 +613,27 @@ Each file has one job:
   retries, Singularity, temp setup). No pipeline parameters.
 - `conf/genome_<genome>.config`: reference paths.
 - `conf/params.yaml`: `mode`, `genome`, `outdir`. No `input`.
+- `conf/circos_housekeeping.conf`: not a Nextflow config. It is mounted
+  into the PURPLE container (below).
+
+**Changing a tool's own config file inside a container:** mount a file
+from the repo with `containerOptions` in a `withName:` block:
+
+```groovy
+containerOptions = "-B ${env('PRISM_DIR')}/conf/circos_housekeeping.conf:/usr/local/etc/etc/housekeeping.conf"
+```
+
+- What went wrong: Circos stops above 25,000 points per track, so PURPLE
+  exited 1 on a tumor with more copy number segments than that. A retry
+  with more memory does not help.
+- Circos reads `etc/etc/` before `etc/`. The mounted file includes the
+  image's own `housekeeping.conf` and overrides one value, so the other
+  settings stay those of the image.
+- `env('PRISM_DIR')` is read when Nextflow parses the config. If it is
+  not set, the path starts with `null/` and Nextflow gives no error;
+  check it with `config -flat` (section 5).
+- The paths inside the container belong to the image. Check them when
+  the image changes.
 
 **oncoanalyser `errorStrategy`:**
 
@@ -710,8 +736,9 @@ Copy Prism's files into the new repo, then change:
   exit codes, and `resourceLimits` against the new pipeline's largest
   process. The queue closure, the QOS rule (`clusterOptions`), the
   `executor` block and the Singularity settings carry over. Drop the
-  oncoanalyser `withName:` blocks (PURPLE, ESVEE, SAGE somatic); size
-  the new pipeline's processes from its first run (section 17).
+  oncoanalyser `withName:` blocks (PURPLE, ESVEE, SAGE somatic) and
+  `conf/circos_housekeeping.conf`; size the new pipeline's processes
+  from its first run (section 17).
 - **Run script:** the pipeline name, `-revision`, and the config and
   params files it passes.
 - **Pipeline-specific files to rewrite:** `conf/params.yaml`, the genome
@@ -817,6 +844,15 @@ From oncoanalyser 3.0.0; look up the new pipeline's values.
   SAGE somatic on 24 CPUs, `queueSize = 200`. Both ran in the full
   rerun of 2026-11-29 to 11-30; its trace is not yet checked
   (issue #11).
+- **2027-01-01, Circos limit** (section 10), both runs at `5339a55`,
+  before the merge with v1.2.0:
+  - A full run on a tumor with 25,414 copy number segments (job 3040705,
+    30 tasks, 10h41m): PURPLE passed and wrote its Circos plot.
+  - A run from a small FASTQ pair (21 tasks): all passed, and the PURPLE
+    task had the mount. PURPLE found no copy number fit in so little
+    data and drew no plot, so this run does not test the limit.
+  - Not tested: the version merged with v1.2.0, and a relative
+    `SBATCH_SCRIPT_DIR`.
 - Record results here when these are run.
 
 ## 15. Working with this user

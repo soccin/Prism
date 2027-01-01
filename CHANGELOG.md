@@ -4,6 +4,36 @@ Versions follow [Semantic Versioning](https://semver.org). Each run
 writes the Prism version (`git describe`) on the `PRISM=` line of its
 log.
 
+## v1.2.1 (2027-01-01)
+
+Fixes a stop at PURPLE on tumors with very many copy number segments.
+The post-processing, the pipeline and the pinned versions are unchanged
+from v1.2.0.
+
+### Upgrade from v1.2.0
+
+- `conf/iris.config` now needs the environment variable `PRISM_DIR`, the
+  absolute path of the Prism folder. `runOncoanalyser.sh` sets it. Set
+  it yourself only if you call `nextflow run` by hand with this config
+  for a run that includes PURPLE.
+
+### Fixed
+
+- PURPLE failed on a tumor with more than 25,000 copy number segments,
+  the limit of Circos, which draws its plot. The limit is now 100,000:
+  `conf/iris.config` mounts `conf/circos_housekeeping.conf` into the
+  PURPLE container. Tested with a full run on a tumor with 25,414
+  segments (2027-01-01), before the fix was merged with v1.2.0.
+
+### Known limits
+
+- A tumor with more than 100,000 copy number segments is above the new
+  limit too. Raise `max_points_per_track` in
+  `conf/circos_housekeeping.conf`.
+- The fix was tested before it was merged with v1.2.0. The merged
+  version has not had a pipeline run.
+- The known limits of v1.2.0 still apply.
+
 ## v1.2.0 (2026-12-31)
 
 Runs the whole post-processing in one job, `postOA.sh`, on any cohort:

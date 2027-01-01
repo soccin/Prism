@@ -96,6 +96,9 @@ if [ ! -x "$PDIR/bin/nextflow" ]; then
 fi
 
 source "$PDIR/conf/ENV.sh"
+# Used in conf/iris.config. Absolute, because tasks run in other folders.
+PRISM_DIR=$(readlink -f "$PDIR")
+export PRISM_DIR
 if [ -n "${2:-}" ]; then
     if [ ! -d "$2" ]; then
         echo "WORK_DIR not found: $2" >&2

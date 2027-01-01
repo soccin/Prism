@@ -27,12 +27,13 @@ suppressPackageStartupMessages({
 
 # Load column_widths() from the folder of this script (getSDIR() of
 # ~/.Rprofile does not exist under Rscript --vanilla).
-commandArgs(trailingOnly = FALSE) |>
+# R writes a space in the path as ~+~.
+script_file <- commandArgs(trailingOnly = FALSE) |>
   str_subset("^--file=") |>
   str_remove("^--file=") |>
-  path_dir() |>
-  path("xlsxWidths.R") |>
-  source()
+  str_replace_all(fixed("~+~"), " ")
+if (length(script_file) != 1) stop("Run this script with Rscript, not with source()", call. = FALSE)
+source(path(path_dir(script_file), "xlsxWidths.R"))
 
 # ---- arguments ---------------------------------------------------------
 
@@ -140,14 +141,8 @@ log_msg("{nrow(samples)} samples in {out_dir}")
 fix_file <- path(res_dir, "cohort_report.FIX.txt")
 
 virus_fix_text <- function(no_virus) {
-  # This script is in the folder scripts of Prism (getSDIR() of ~/.Rprofile
-  # does not exist under Rscript --vanilla).
-  prism_dir <- commandArgs(trailingOnly = FALSE) |>
-    str_subset("^--file=") |>
-    str_remove("^--file=") |>
-    path_abs() |>
-    path_dir() |>
-    path_dir()
+  # This script is in the folder scripts of Prism.
+  prism_dir <- script_file |> path_abs() |> path_dir() |> path_dir()
   job <- Sys.getenv("SLURM_JOB_ID")
   manifest_arg <- if (is.null(opts$manifest)) "" else str_glue(" -m {path_abs(opts$manifest)}")
   c(

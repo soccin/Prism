@@ -31,12 +31,13 @@ suppressPackageStartupMessages({
 
 # Load column_widths() from the folder of this script (getSDIR() of
 # ~/.Rprofile does not exist under Rscript --vanilla).
-commandArgs(trailingOnly = FALSE) |>
+# R writes a space in the path as ~+~.
+script_file <- commandArgs(trailingOnly = FALSE) |>
   str_subset("^--file=") |>
   str_remove("^--file=") |>
-  path_dir() |>
-  path("xlsxWidths.R") |>
-  source()
+  str_replace_all(fixed("~+~"), " ")
+if (length(script_file) != 1) stop("Run this script with Rscript, not with source()", call. = FALSE)
+source(path(path_dir(script_file), "xlsxWidths.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 oa_dir <- if (length(args) > 0) args[1] else "out"

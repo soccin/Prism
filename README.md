@@ -48,8 +48,8 @@ script lists its options.
    ```
 
    Results go to `out/`. The job log is `oncoanalyser.<jobid>.out`.
-   A project folder takes one samplesheet: a run with a different one
-   stops. Start a new cohort in a new project folder.
+   Start a new cohort in a new project folder: a run with a different
+   samplesheet prints a warning and adds its groups to the same `out/`.
 
 3. Hard link each group's reports (ORANGE PDF, QSEE, LINX HTML, PURPLE
    and CUPPA plots) into `results/`:
@@ -166,6 +166,7 @@ another cluster or user, change:
 
 ## Version
 
-1.1.0. A run logs the Prism version (`git describe`) on the `PRISM=`
+1.2.0. A run logs the Prism version (`git describe`) on the `PRISM=`
 line of its log. Changes and known limits of each release are in
-`CHANGELOG.md`; open work is in `ISSUES.md`.
+`CHANGELOG.md`; open work is in the GitHub issues:
+https://github.com/soccin/Prism/issues

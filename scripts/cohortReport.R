@@ -14,6 +14,10 @@
 # events and structural variants are not in this report (user decision
 # 2026-12-11): the SV, CNV and SNV reports hold them (svReport.R,
 # prismCnvReport.R, prismSnvReport.R and the ORANGE reports).
+#
+# Stops if a sample has no Virus Interpreter file, because without it the
+# sample would read as one without a virus. It then writes the groups, the
+# cause and the steps to fix it as RES/cohort_report.FIX.txt, and no report.
 
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -117,6 +121,66 @@ if (nrow(samples) == 0) {
   stop(str_glue("No groups with a PURPLE purity file in {out_dir}"), call. = FALSE)
 }
 log_msg("{nrow(samples)} samples in {out_dir}")
+
+# ---- virus files -------------------------------------------------------
+
+# Every sample needs its Virus Interpreter file (user decision 2026-12-31).
+# The file exists, with a header and no rows, for a sample in which no virus
+# was found; a missing file means that the result is not known. The error
+# message only points to the file that explains it.
+fix_file <- path(res_dir, "cohort_report.FIX.txt")
+
+virus_fix_text <- function(no_virus) {
+  # This script is in the folder scripts of Prism (getSDIR() of ~/.Rprofile
+  # does not exist under Rscript --vanilla).
+  prism_dir <- commandArgs(trailingOnly = FALSE) |>
+    str_subset("^--file=") |>
+    str_remove("^--file=") |>
+    path_abs() |>
+    path_dir() |>
+    path_dir()
+  job <- Sys.getenv("SLURM_JOB_ID")
+  manifest_arg <- if (is.null(opts$manifest)) "" else str_glue(" -m {path_abs(opts$manifest)}")
+  c(
+    str_glue("cohortReport stopped on {format(Sys.time(), '%Y-%m-%d %H:%M')}, ",
+             "{if (job == '') 'not run as a SLURM job' else str_c('job ', job)}. No report was written."),
+    "",
+    str_glue("{nrow(no_virus)} of {nrow(samples)} samples have no Virus Interpreter file."),
+    "Group, and the file expected:",
+    "",
+    str_c("  ", no_virus$group, "\n    ", no_virus$virus_file),
+    "",
+    "Cause: one of two. The pipeline writes this file for every tumor, also",
+    "when it finds no virus.",
+    "  - The pipeline run did not finish for these groups.",
+    "  - The run was made without this step (for example with",
+    "    --processes_exclude virusinterpreter) or for a sequencing platform",
+    "    other than Illumina, for which the pipeline does not run it.",
+    "",
+    "To fix:",
+    "  1. Resume the pipeline run, with the same samplesheet and the work folder",
+    "     of that run (line NXF_WORK= in its log, oncoanalyser.<jobid>.out):",
+    str_glue("       cd {path_dir(out_dir)}"),
+    str_glue("       sbatch {prism_dir}/runOncoanalyser.sh INPUT.csv WORK_DIR"),
+    "  2. When it has finished, check that the files above exist.",
+    "  3. Run the post-processing again:",
+    str_glue("       sbatch {prism_dir}/postOA.sh{manifest_arg} {out_dir}"),
+    "     or only this report:",
+    str_glue("       sbatch {prism_dir}/cohortReport.sh{manifest_arg} {out_dir}")
+  )
+}
+
+no_virus <- samples |> filter(!file_exists(virus_file))
+if (nrow(no_virus) > 0) {
+  write_lines(virus_fix_text(no_virus), fix_file)
+  # Short: R cuts an error message at 1,000 characters.
+  stop(
+    "cohortReport stopped: ", nrow(no_virus), " of ", nrow(samples),
+    " samples have no Virus Interpreter file.\n",
+    "No report was written. Which groups and how to fix it:\n  ", fix_file,
+    call. = FALSE
+  )
+}
 
 purity <- read_per_sample(samples, "purity_file")
 samples <- samples |>
@@ -302,6 +366,7 @@ samples_sheet <- samples |>
   left_join(virus_per_sample, by = "sample_name") |>
   left_join(dpyd, by = "sample_name") |>
   mutate(
+    # Every sample has a virus file (checked above): no row means no virus.
     ebv = replace_na(ebv, FALSE),
     dpyd_haplotypes = replace_na(dpyd_haplotypes, "not assessed"),
     dpyd_function = replace_na(dpyd_function, "not assessed")

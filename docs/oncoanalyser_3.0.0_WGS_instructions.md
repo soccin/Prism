@@ -348,7 +348,7 @@ What it sets:
   alignment used about half of `cmobic_cpu`, which fits about 91
   12-CPU tasks; 200 fills it, and the rest wait in SLURM with QOS
   `priority`. Run at 200 in the full rerun of 2026-11-29; its trace
-  is not yet checked (see `ISSUES.md` 2).
+  is not yet checked (issue #11).
 - Singularity enabled, `autoMounts`, `cacheDir` on shared storage,
   `pullTimeout = '2h'`.
 - No writes to the node's `/tmp`. Each task (one SLURM job) gets its
@@ -413,7 +413,7 @@ Notes:
   ESVEE, where it is above the request.
 - SAGE somatic used 97% of 12 CPUs for 1 to 5.3 h. The gain from
   24 CPUs is expected but not yet measured; the trace of the full
-  rerun of 2026-11-29 has the data (`ISSUES.md` 2).
+  rerun of 2026-11-29 has the data (issue #11).
 - ESVEE asks for 32 CPUs / 96 GB in Hartwig's settings. That is less
   memory than the 144 GB on which the group above was still killed.
 - The docs' retry example uses `check_max(...)`, an old nf-core
@@ -460,23 +460,17 @@ sbatch ./Prism/runOncoanalyser.sh oncoanalyser_input.csv /scratch/core001/bic/so
 The script converts INPUT.csv to an absolute path and passes it as
 `--input`.
 
-One samplesheet per project folder. The first run saves a read-only
-copy of it as `oncoanalyser_input.run.csv` in the project folder. Every
-later run compares its samplesheet with that copy, byte for byte; the
-path does not matter. If they differ in any way, the script stops
-before Nextflow starts (exit 1) and names both files. A cohort is not
-extended in place: a second samplesheet would add its groups to the
-same `out/`, and every post-processing step reads all of `out/`. When
-the script stops there, do one of these:
-
-- Resume the earlier run with the saved samplesheet:
-  `sbatch ./Prism/runOncoanalyser.sh oncoanalyser_input.run.csv WORK_DIR`.
-- Run the new samplesheet in a new project folder.
-- Only if the earlier run has stopped, left no results in `out/` (at
-  most `out/pipeline_info/`) and is not to be resumed, for example
-  after an error in its samplesheet: remove the saved copy
-  (`rm -f oncoanalyser_input.run.csv`) and submit again. The message
-  gives this step only when `out/` holds no results.
+The first run saves a read-only copy of its samplesheet as
+`oncoanalyser_input.run.csv` in the project folder. Every later run
+compares its samplesheet with that copy, byte for byte; the path does
+not matter. If they differ in any way, or the copy cannot be read, the
+script prints a warning that names both files, and the run proceeds
+(user decision 2026-12-31, supersedes 2026-12-30, when the run
+stopped). `out/` then holds the groups of both samplesheets, and every
+post-processing step reads all of `out/`. If that is not wanted, stop
+the run and run the new samplesheet in a new project folder. The saved
+copy is never replaced, so every later run with another samplesheet
+prints the warning again.
 
 A project folder with `out/` and no saved copy was run before Prism
 had this check. The script cannot tell which samplesheet that run used;
@@ -499,12 +493,13 @@ What `runOncoanalyser.sh` does (read the script for details):
    submitted path from `scontrol show job`, in that order.
 3. Checks that `Prism/bin/nextflow` is installed.
 4. Sources `conf/ENV.sh` and, if given, sets `NXF_WORK` to `WORK_DIR`.
-5. Saves the samplesheet as `oncoanalyser_input.run.csv`, or compares
-   it with the copy an earlier run saved, and stops if they differ
-   (above). A run that stops here creates nothing.
+5. Saves the samplesheet as `oncoanalyser_input.run.csv` if the project
+   folder has no saved copy yet.
 6. Sets up the head job temp folder (below).
 7. Prints `PRISM=` (Prism folder and git version), `INPUT=`,
-   `NXF_WORK=` and `TMPDIR=`, then whether it saved the samplesheet.
+   `NXF_WORK=` and `TMPDIR=`, then whether it saved the samplesheet,
+   and the warning if the samplesheet differs from the saved copy
+   (above).
 8. Runs:
 
    ```bash
@@ -530,7 +525,9 @@ and in `.nextflow.log`. Results go to `./out` in the project directory.
 The head job writes its temporary files (Nextflow JVM, Singularity image
 pulls) to a new `/localscratch/soccin/oncoanalyser/head_XXXXXX` folder (made by
 `mktemp`, so it works with `sbatch` or run directly) on its node, never
-`/tmp`; the path is printed as `TMPDIR=...` in the job log. No automatic
+`/tmp`; the path is printed on the `TMPDIR=` line of the job log. `TMPDIR`
+itself is `/localscratch`: every task job inherits it, and SLURM logs an
+error for a `TMPDIR` that does not exist on the task's node. No automatic
 cleanup.
 
 `-t 7-00:00:00` is the `cmobic_cpu` walltime limit; the head job
@@ -584,10 +581,13 @@ only if every step is OK (sbatch only; only a file with exactly that
 name is moved); a failed job, or one stopped by a check before the first
 step, leaves it in the project folder, where it shows the failure.
 Before it starts, the job checks for `Rscript`, the R package
-`nanoparquet`, and `python3` with `pyarrow`. It asks for 4 CPUs, 32 GB
-and 3 hours (`cmobic_short`); one tumor/normal group took 2 minutes 18
-seconds (job 2794932) and 14 groups took 9 minutes 16 seconds (job
-2794927), both on 2026-12-30. A rerun replaces the files it writes.
+`nanoparquet`, and `python3` with `pyarrow`. It asks for 4 CPUs, 16 GB
+and 2 hours (`cpushort,cmobic_short`); one tumor/normal group took 2
+minutes 18 seconds (job 2794932), 14 groups took 9 minutes 16 seconds
+(job 2794927), both on 2026-12-30, and 66 groups 21 minutes 53 seconds
+with this request (job 3026471, 2026-12-31). The most memory a run has
+used is 6.2 GB (66 groups, job 2839133). A rerun replaces the files it
+writes.
 
 Each step can also be run alone, as below. To run QSEE (Hartwig's QC
 tool) once over all groups:
@@ -684,6 +684,10 @@ at most 50 characters); `manifest` and `glossary` have fixed widths
   is missing from the manifest or listed twice, or if a `sample_class`
   is empty. Manifest rows of samples that are not in the run are
   dropped without a message.
+- The run also stops, and writes no report, if a sample has no Virus
+  Interpreter file (`virusinterpreter/<sample>.virus.annotated.tsv`).
+  `res/prism/cohort/cohort_report.FIX.txt` then names the groups and
+  gives the steps.
 - `matched_normal` is PURPLE's `runMode` (`TUMOR_GERMLINE`).
 - `qc` lists the QSEE measures with status WARN or FAIL.
 - DPYD status is from PEACH, which needs the normal; samples without
@@ -966,11 +970,14 @@ variants in either. `docs/SNV_REPORT.md` describes both.
 **The run stopped at the column list.** The summary of `postOA.sh`
 shows `svCohort FAILED`, and below it `the SV table's columns differ
 from the column list`. No SV table was written. Usually a record of the
-cohort uses a VCF key that no cohort used before; then nothing is wrong
-with the data or the run, and the new column must be accepted once, by
-hand. The file the message names,
-`res/prism/db/sv_cohort_filtered.columns.FIX.txt`, says what differs
-and why, and has these commands with the paths filled in:
+cohort uses a VCF key that has no column yet: this is the first cohort
+to use it, or a new version of PURPLE or ESVEE writes it. The script
+cannot tell which. Check the tool versions of the run
+(`out/pipeline_info/*_versions.yml`) and the type and `list_sep` of the
+new rows before you accept the new column. The file the message names,
+`res/prism/db/sv_cohort_filtered.columns.FIX.txt`, says what differs,
+the likely cause and what to check, and has these commands with the
+paths filled in:
 
 1. See what differs:
    `diff Prism/docs/sv_cohort_filtered.columns.csv res/prism/db/sv_cohort_filtered.columns.new.csv`
@@ -979,10 +986,22 @@ and why, and has these commands with the paths filled in:
 3. Commit it: `git -C Prism commit docs/sv_cohort_filtered.columns.csv`
 4. Submit `postOA.sh` again with the same arguments.
 
-Other cohorts then get the new column too, empty. If the file names
-another cause (a change to `scripts/svCohort.R`, a new tool version or
-new region tracks), accept the change only if it is intended. The two
-files stay in `res/prism/db/` until you remove them.
+Other cohorts whose VCF headers define the key then get the new column
+too, empty. If the file names another cause (a change to
+`scripts/svCohort.R`, a new tool version or new region tracks), accept
+the change only if it is intended. The two files stay in
+`res/prism/db/` until you remove them; a later run that completes prints
+a NOTE that they are from an earlier run.
+
+**The run stopped at a column type.** The message says `columns without
+a declared type` (a tool wrote a column that Prism does not know) or
+`values that do not fit the type of their column`, and names the
+columns. No SV table was written. The type of every ESVEE and LINX
+column is declared in `SOURCE_TYPE` and `LIST_ELEMENT_TYPE` in
+`scripts/svCohort.R`; the message says which list to change. Do that
+only if the tool now writes this (a new tool version, for example); set
+the type from the tool's source. The next run then stops once at the
+column list, as above.
 
 ## 8. Optional controls
 

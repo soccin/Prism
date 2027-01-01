@@ -16,10 +16,12 @@ From `runOncoanalyser.sh`:
   - `PRISM=`: the Prism folder and its git version (`git describe`)
   - `INPUT=`: the samplesheet, as an absolute path
   - `NXF_WORK=`: the work folder
-  - `TMPDIR=`: the head job temp folder
+  - `TMPDIR=`: `/localscratch` (the value task jobs inherit), then
+    the head job temp folder
 - `oncoanalyser_input.run.csv`: read-only copy of the samplesheet of
-  the first run. Later runs must use a samplesheet with the same
-  content (`oncoanalyser_3.0.0_WGS_instructions.md` section 7)
+  the first run, never replaced. A later run whose samplesheet has
+  other content prints a warning in its log and proceeds
+  (`oncoanalyser_3.0.0_WGS_instructions.md` section 7)
 - `.nextflow.log`, `.nextflow/`: Nextflow log and run history
 - `/scratch/core001/bic/socci/Oncoanalyser/<YYYYMMDD_HHMMSS>`: the
   Nextflow work folder, a new one for each run
@@ -62,6 +64,9 @@ From `cohortReport.sh`.
   counts over the cohort, and the virus, QC, signature and HLA tables.
   No mutations, copy number events or structural variants.
 - `data/<table>.csv`: the same tables as CSV
+- `cohort_report.FIX.txt`: only after a run that stopped because a
+  sample has no Virus Interpreter file; it names the groups and says
+  how to fix it. No script removes it
 
 Described in `oncoanalyser_3.0.0_WGS_instructions.md` section 7.
 
@@ -84,7 +89,10 @@ From `postOA.sh`.
 - `sv_cohort_filtered.columns.FIX.txt` and
   `sv_cohort_filtered.columns.new.csv`: only after a run that stopped
   because the table's columns differ from the column list; the first
-  says what differs and how to fix it
+  says what differs and how to fix it. No script removes them; a later
+  run that completes prints a NOTE that they can be removed
+- `bam_evidence/`: only from builds before the BAM read counts were
+  removed (2026-12-30). No script uses it or removes it
 - `manifest.tsv`: what each file holds, where it comes from, and its
   groups and rows
 - `samples.tsv`: tumor, normal, run mode and LINX version per group

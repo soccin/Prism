@@ -1,9 +1,9 @@
 #!/bin/bash
 #SBATCH -J postOA
-#SBATCH -p cmobic_short
+#SBATCH -p cpushort,cmobic_short
 #SBATCH -c 4
-#SBATCH --mem=32G
-#SBATCH -t 03:00:00
+#SBATCH --mem=16G
+#SBATCH -t 02:00:00
 #SBATCH -o postOA.%j.out
 
 # Prism: the whole post-processing of a finished oncoanalyser run, in one
@@ -90,7 +90,9 @@
 # docs/sv_cohort_filtered.columns.csv (svCohort then writes the new one as
 # sv_cohort_filtered.columns.new.csv, and what differs and how to fix it
 # as sv_cohort_filtered.columns.FIX.txt), if a value does not fit its
-# column's type, if a check of checkSvCohort fails, or if a
+# column's type, if a check of checkSvCohort fails, if a sample has no
+# Virus Interpreter file (cohortReport then writes what to do to
+# ROOT/res/prism/cohort/cohort_report.FIX.txt), or if a
 # report's own checks fail.
 # The Hartwig resource folder (sv_prep_blacklist, unmap_regions,
 # DriverGenePanel) is read from ref_data_hmf_data_path in the newest
@@ -287,7 +289,8 @@ run_step() {
         STATUS[$name]="FAILED (exit ${codes[0]})"
     fi
     if [ "${codes[1]}" -eq 0 ]; then
-        WARNINGS[$name]=$(grep -aE "$WARNING_RE" "$log" | grep -avcE "$EXPECTED_RE")
+        # grep exits 1 when it counts 0 lines; that is not an error.
+        WARNINGS[$name]=$(grep -aE "$WARNING_RE" "$log" | grep -avcE "$EXPECTED_RE") || true
     else
         WARNINGS[$name]="?"
         echo "$name: could not write $log; warnings not counted" >&2

@@ -198,6 +198,34 @@ def convert(table: pa.Table, dictionary: pa.Table) -> pa.Table:
     return pa.Table.from_arrays(arrays, names=table.column_names)
 
 
+def dictionary_columns(table: pa.Table) -> bool | list[str]:
+    """Return which columns pq.write_table may dictionary-encode.
+
+    nanoparquet 0.5.2 (R) crashes (segmentation fault) on a dictionary-encoded
+    list of integers or doubles that has no non-null element in any row, for
+    example linx_fusion_chainLength in a cohort without LINX fusions.
+
+    Args:
+        table: The typed table.
+
+    Returns:
+        True (every column, the pyarrow default) if there is no such column,
+        else the Parquet paths of all other columns.
+    """
+    paths = []
+    for name in table.column_names:
+        kind = table.schema.field(name).type
+        if not pa.types.is_list(kind):
+            paths.append(name)
+            continue
+        elements = pc.list_flatten(table[name])
+        if elements.null_count < len(elements) or not (
+            pa.types.is_integer(kind.value_type) or pa.types.is_floating(kind.value_type)
+        ):
+            paths.append(f"{name}.list.element")
+    return True if len(paths) == table.num_columns else paths
+
+
 def verify(source: pa.Table, path: str) -> None:
     """Read the Parquet file back and check rows, nulls and list lengths.
 
@@ -237,7 +265,7 @@ def main(argv: list[str]) -> int:
         source = read_strings(args.table)
         dictionary = read_strings(args.dictionary)
         typed = convert(source, dictionary)
-        pq.write_table(typed, args.out, compression="zstd")
+        pq.write_table(typed, args.out, compression="zstd", use_dictionary=dictionary_columns(typed))
         verify(source, args.out)
     except ConversionError as e:
         print(f"tsvToParquet: {e}", file=sys.stderr)

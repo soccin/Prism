@@ -45,6 +45,15 @@ suppressPackageStartupMessages({
   library(fs)
 })
 
+# Load column_widths() from the folder of this script (getSDIR() of
+# ~/.Rprofile does not exist under Rscript --vanilla).
+commandArgs(trailingOnly = FALSE) |>
+  str_subset("^--file=") |>
+  str_remove("^--file=") |>
+  path_dir() |>
+  path("xlsxWidths.R") |>
+  source()
+
 args <- commandArgs(trailingOnly = TRUE)
 oa_dir <- if (length(args) > 0) args[1] else "out"
 db_dir <- if (length(args) > 1) args[2] else "res/prism/db"
@@ -612,16 +621,12 @@ wb <- openxlsx::createWorkbook()
 openxlsx::modifyBaseFont(wb, fontName = "Arial", fontSize = 10)
 for (nm in names(sheets)) {
   openxlsx::addWorksheet(wb, nm)
-  openxlsx::writeData(wb, nm, sheets[[nm]], withFilter = !nm %in% c("about", "glossary"),
+  has_filter <- !nm %in% c("about", "glossary")
+  openxlsx::writeData(wb, nm, sheets[[nm]], withFilter = has_filter,
                       headerStyle = openxlsx::createStyle(textDecoration = "bold"))
   openxlsx::freezePane(wb, nm, firstRow = TRUE)
-  # Widths from the header and the first rows: "auto" over every row of
-  # all_events is slow.
-  widths <- map_int(names(sheets[[nm]]), \(col) {
-    vals <- c(col, format(head(sheets[[nm]][[col]], 1000)))
-    min(60L, max(8L, max(nchar(vals), na.rm = TRUE) + 2L))
-  })
-  openxlsx::setColWidths(wb, nm, cols = seq_along(sheets[[nm]]), widths = widths)
+  openxlsx::setColWidths(wb, nm, cols = seq_along(sheets[[nm]]),
+                         widths = column_widths(sheets[[nm]], filter = has_filter))
 }
 for (nm in c("about", "glossary")) {
   openxlsx::setColWidths(wb, nm, cols = 2 + (nm == "glossary"), widths = 100)
